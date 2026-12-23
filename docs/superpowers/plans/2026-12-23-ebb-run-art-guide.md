@@ -1,6 +1,6 @@
 # Ebb Run art guide (research notes, 2026-12-23)
 
-Built from search results and summaries. The source pages have not been opened from this session unless a note says so.
+Roblox's export settings, general specifications and polished-assets pages were read on 2026-12-23. Asset pack contents are from search results. Kenney's site refused the download from here, so get that pack in a browser.
 
 ## Pro habits
 1. Lock one style board first: chunky low-poly, one palette, one light setup.
@@ -12,9 +12,16 @@ Built from search results and summaries. The source pages have not been opened f
 
 ## Blender to Roblox
 - Model in Blender, export FBX or glTF.
-- FBX: Apply Scalings = FBX Unit Scale; Add Leaf Bones off. [Export settings](https://create.roblox.com/docs/art/modeling/export-requirements)
-- Sources disagree on scale settings, so import one test crate and measure it before making the kit.
+- FBX: Path Mode = Copy with Embed Textures; Apply Scalings = FBX Unit Scale; Add Leaf Bones off; Bake Animation off unless animating. [Export settings](https://create.roblox.com/docs/art/modeling/export-requirements)
+- Import scale is easy to get wrong, so import one test crate and measure it before making the kit.
 - Blender runs here without a screen (`pip install bpy`, 5.3.1 imported successfully): models can be scripted, rendered to preview images and exported.
+
+- Meshes: at most 20,000 triangles, watertight, no zero thickness. One animation per export. [Specifications](https://create.roblox.com/docs/art/modeling/specifications)
+- Modular pieces need consistent pivots and sizes that divide by the smallest piece (5 studs in Roblox's sample kit).
+- Textures: 1024x1024 at most; smaller is cheaper.
+
+## Style test
+`ebb-run/art/style_test.py` renders `style_test.png`. It is a throwaway mood check rendered in Blender, not how Roblox will look.
 
 ## Made in Blender vs elsewhere
 - Blender: models, UVs, creature rigs and animation, preview and thumbnail renders.
