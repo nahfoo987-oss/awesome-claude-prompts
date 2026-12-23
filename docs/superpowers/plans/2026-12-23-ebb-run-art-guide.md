@@ -36,3 +36,9 @@ Roblox's export settings, general specifications and polished-assets pages were 
 
 ## Palette
 Deep sea #1F4E5F, shallows #5FB3B3, wet sand #8C7A62, dry sand #D9C29A, plaster #EFE6D2, terracotta #B8583C, driftwood #6E5A4B, moss #6F8A4E, lantern #F2B441 (things you can use).
+
+## How AI-using developers handle art (search summaries, mostly tool vendors and tutorials; unverified)
+- Fix the style first: concept images or a style guide before any model.
+- AI generates rough forms; a person cleans, reduces triangles and recolours in Blender. [Roblox jam write-up using Meshy](https://hackernoon.com/what-i-learned-shipping-30-ai-generated-game-assets-to-roblox-in-a-48-hour-game-jam-using-meshy)
+- Claude can drive Blender through scripts: render, look, adjust, repeat. [Guide](https://www.strayspark.studio/blog/blender-mcp-ai-assisted-3d-modeling-step-by-step-2026)
+- Our split: scripted Blender for buildings, props and terrain; Meshy (optional, spends credits) for creatures if ours look too simple.
