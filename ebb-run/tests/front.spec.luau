@@ -1,0 +1,10 @@
+local Tide = require("../src/shared/Tide")
+local D = Tide.DURATIONS
+assert(Tide.front("calm", 5) == Tide.NEAR)
+assert(Tide.front("out", D.out) == Tide.NEAR)
+assert(Tide.front("out", 1) == Tide.FAR)
+assert(math.abs(Tide.front("returning", D.returning) - Tide.FAR) < 0.001)
+assert(math.abs(Tide.front("returning", 0) - Tide.NEAR) < 0.001)
+-- a player who turns back at once stays ahead of the water at walking speed (16)
+assert((Tide.FAR - Tide.NEAR) / D.returning < 16)
+print("front ok")

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Items")
 local Items = require(ReplicatedStorage.Shared.Items)
+local Tide = require(ReplicatedStorage.Shared.Tide) :: any
 local craftRemote = ReplicatedStorage:WaitForChild("Craft") :: RemoteEvent
 local stateRemote = ReplicatedStorage:WaitForChild("State") :: RemoteEvent
 local player = Players.LocalPlayer
@@ -13,23 +14,35 @@ local player = Players.LocalPlayer
 local INK = Color3.fromHex("14262E")
 local PAPER = Color3.fromHex("EFE6D2")
 local LANTERN = Color3.fromHex("F2B441")
+local BRASS = Color3.fromHex("B98A3A")
+local LEATHER = Color3.fromHex("3B2A20")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Hud"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
+local function edge(parent: Instance, radius: UDim, thickness: number)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = parent
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = BRASS
+	stroke.Thickness = thickness
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+end
+
 local function panel(position: UDim2, size: UDim2, anchor: Vector2): Frame
 	local f = Instance.new("Frame")
 	f.Position = position
 	f.Size = size
 	f.AnchorPoint = anchor
-	f.BackgroundColor3 = INK
-	f.BackgroundTransparency = 0.25
+	f.BackgroundColor3 = LEATHER
+	f.BackgroundTransparency = 0.12
 	f.BorderSizePixel = 0
 	f.Parent = gui
-	local corner = Instance.new("UICorner")
-	corner.Parent = f
+	edge(f, UDim.new(0, 10), 2)
 	return f
 end
 
@@ -47,27 +60,57 @@ local function text(parent: Instance, height: number, order: number): TextLabel
 	return label
 end
 
-local function column(f: Frame)
-	local list = Instance.new("UIListLayout")
-	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 4)
-	list.Parent = f
+-- words float over the world with a soft outline, no box behind them
+local function caption(position: UDim2, anchor: Vector2, size: number): TextLabel
+	local label = text(gui, size + 6, 0)
+	label.Size = UDim2.new(0.5, 0, 0, size + 6)
+	label.Position = position
+	label.AnchorPoint = anchor
+	label.TextSize = size
+	label.TextStrokeColor3 = INK
+	label.TextStrokeTransparency = 0.45
+	return label
 end
 
-local top = panel(UDim2.new(0.5, 0, 0, 8), UDim2.new(0.6, 0, 0, 56), Vector2.new(0.5, 0))
-column(top)
-local phaseLabel = text(top, 30, 1)
-phaseLabel.TextSize = 20
-local hint = text(top, 20, 2)
-hint.TextSize = 13
+-- brass tide dial: the water in the glass is the water in the bay
+local dial = Instance.new("CanvasGroup")
+dial.AnchorPoint = Vector2.new(0.5, 0)
+dial.Position = UDim2.new(0.5, 0, 0, 8)
+dial.Size = UDim2.fromOffset(68, 68)
+dial.BackgroundColor3 = PAPER
+dial.Parent = gui
+edge(dial, UDim.new(1, 0), 4)
+local sea = Instance.new("Frame")
+sea.AnchorPoint = Vector2.new(0.5, 1)
+sea.Position = UDim2.fromScale(0.5, 1)
+sea.BackgroundColor3 = Color3.fromHex("3E8FA0")
+sea.BorderSizePixel = 0
+sea.Parent = dial
+local clock = text(dial, 68, 0)
+clock.Size = UDim2.fromScale(1, 1)
+clock.TextSize = 24
+clock.TextColor3 = INK
+local phaseLabel = caption(UDim2.new(0.5, 0, 0, 84), Vector2.new(0.5, 0), 17)
+local hint = caption(UDim2.new(0.5, 0, 0, 106), Vector2.new(0.5, 0), 14)
 
-local bag = panel(UDim2.new(0, 8, 0, 72), UDim2.new(0.28, 0, 0, 230), Vector2.new(0, 0))
-column(bag)
-local carriedLabel = text(bag, 70, 1)
-local bankedLabel = text(bag, 72, 2)
-local helperLabel = text(bag, 40, 3)
-local saveLabel = text(bag, 34, 4)
+-- one slim leather strip; the corners stay free for touch controls
+local strip = panel(UDim2.new(0.5, 0, 1, -10), UDim2.new(0.42, 0, 0, 44), Vector2.new(0.5, 1))
+local rows = Instance.new("UIListLayout")
+rows.HorizontalAlignment = Enum.HorizontalAlignment.Center
+rows.VerticalAlignment = Enum.VerticalAlignment.Center
+rows.SortOrder = Enum.SortOrder.LayoutOrder
+rows.Parent = strip
+local carriedLabel = text(strip, 20, 1)
+carriedLabel.TextSize = 14
+carriedLabel.TextTruncate = Enum.TextTruncate.AtEnd
+carriedLabel.TextWrapped = false
+local helperLabel = text(strip, 18, 2)
+helperLabel.TextSize = 12
+helperLabel.TextTruncate = Enum.TextTruncate.AtEnd
+helperLabel.TextWrapped = false
+local saveLabel = caption(UDim2.new(1, -12, 0, 8), Vector2.new(1, 0), 12)
+saveLabel.Size = UDim2.new(0.2, 0, 0, 18)
+saveLabel.TextXAlignment = Enum.TextXAlignment.Right
 saveLabel.TextColor3 = LANTERN
 
 local forgePanel = panel(UDim2.new(1, -8, 0.42, 0), UDim2.new(0.34, 0, 0.55, 0), Vector2.new(1, 0.5))
@@ -85,6 +128,10 @@ scrollList.SortOrder = Enum.SortOrder.LayoutOrder
 scrollList.Padding = UDim.new(0, 6)
 scrollList.Parent = scroll
 
+local bankedLabel = text(scroll, 0, -1)
+bankedLabel.AutomaticSize = Enum.AutomaticSize.Y
+bankedLabel.TextSize = 14
+
 local ids = {}
 for id in Items.recipes do
 	table.insert(ids, id)
@@ -100,7 +147,7 @@ for order, id in ids do
 	local button = Instance.new("TextButton")
 	button.Size = UDim2.new(1, -12, 0, 52)
 	button.LayoutOrder = order
-	button.BackgroundColor3 = LANTERN
+	button.BackgroundColor3 = PAPER
 	button.TextColor3 = INK
 	button.Font = Enum.Font.Merriweather
 	button.TextSize = 14
@@ -160,10 +207,14 @@ stateRemote.OnClientEvent:Connect(function(state)
 end)
 
 RunService.RenderStepped:Connect(function()
-	phaseLabel.Text = string.format("%s  %d", TITLES[phase], math.ceil(math.max(0, endsAt - os.clock())))
+	local remaining = math.clamp(endsAt - os.clock(), 0, Tide.DURATIONS[phase])
+	local level = (Tide.water(phase, remaining) - Tide.LOW) / (Tide.HIGH - Tide.LOW)
+	sea.Size = UDim2.fromScale(1, 0.12 + 0.76 * level + 0.02 * math.sin(os.clock() * 2))
+	clock.Text = tostring(math.ceil(remaining))
+	phaseLabel.Text = TITLES[phase]
 	hint.Text = HINTS[phase]
 	phaseLabel.TextColor3 = if phase == "returning" then LANTERN else PAPER
-	phaseLabel.TextSize = if phase == "returning" then 22 + 4 * math.abs(math.sin(os.clock() * 4)) else 20
+	phaseLabel.TextSize = if phase == "returning" then 19 + 3 * math.abs(math.sin(os.clock() * 4)) else 17
 
 	local saltmere = Workspace:FindFirstChild("Saltmere")
 	local forge = saltmere and saltmere:FindFirstChild("Forge") :: BasePart?

@@ -4,8 +4,15 @@ For the Claude on the computer with Roblox Studio (MCP connected). The owner rej
 completely; keep the working rules and scripts. This file is the shared design bible: every agent works from it.
 
 ## Target
-Direction: **the one the owner picks**. Until they say otherwise use `art/concepts/2_saltmere_harbour.jpg`, which fits
-their written brief best (coastal Mediterranean, warm town against cool sea).
+Direction: **Saltmere Harbour**, chosen by the owner: `art/concepts/2_saltmere_harbour.jpg`.
+
+**Already built in code (23 Dec 2026), start from it, do not restart:** `Kit.luau` (houses, windows, roofs, plants),
+`Town.luau` (quay, bell tower, forge, dock, homes, hills), `World.luau` (sky, three seabeds, finds), `Beasts.luau`
+(four creatures), `Sea.client.luau` (moving sea, bell, light), new `Hud.client.luau`. `tools/preview.py` renders it
+without Studio; see `art/build/`. It has never been seen in Studio. Your job is steps 0 to 2 below as a **polish**:
+fix what looks wrong in Studio, tune light, terrain and water, measure speed (about 3,700 parts, about 60 lights),
+then replace the pieces that need real meshes first: creatures, boats, plants, egg.
+
 Also: `creatures.jpg` (four species) and `screen_mockup.jpg` (interface and how far real-time meshes should go).
 These are AI-generated concept pictures, not screenshots. Match mood, shapes, colour and materials, not every detail.
 Two known errors in them: in picture 2 the companion is just an otter (use our four species), and in the mockup the sea is in, not out.

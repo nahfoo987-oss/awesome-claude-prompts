@@ -4,7 +4,7 @@ local Tide = {}
 Tide.DURATIONS = { calm = 20, bell = 5, out = 45, returning = 15 }
 
 Tide.HIGH = 8
-Tide.LOW = -3
+Tide.LOW = 2 -- the sea waits, low, beyond the bay
 local DRAIN = 8 -- seconds for the sea to pull back once the run starts
 
 -- Height of the water surface; the seabed is at 0.
@@ -18,6 +18,15 @@ function Tide.water(phase: string, remaining: number): number
 		high = 1 - remaining / Tide.DURATIONS.returning
 	end
 	return Tide.LOW + (Tide.HIGH - Tide.LOW) * high
+end
+
+Tide.NEAR = 1 -- the quay wall
+Tide.FAR = 228 -- past the end of the walkable sand
+
+-- Where the edge of the sea stands. It runs out past the bay, then chases you home.
+function Tide.front(phase: string, remaining: number): number
+	local high = (Tide.water(phase, remaining) - Tide.LOW) / (Tide.HIGH - Tide.LOW)
+	return Tide.FAR + (Tide.NEAR - Tide.FAR) * high
 end
 
 local ORDER = { "calm", "bell", "out", "returning" }
