@@ -1,6 +1,9 @@
 --!strict
 -- Block-out of Saltmere in art direction B: dark stone, verdigris roofs, a giant bell in a broken ring.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+
+local Layout = require(ReplicatedStorage.Shared.Layout)
 
 local World = {}
 
@@ -26,6 +29,13 @@ end
 
 local function at(x: number, y: number, z: number): CFrame
 	return CFrame.new(x, y, z)
+end
+
+-- invisible walls so nobody walks off the map and loses their haul
+local function wall(parent: Instance, sizeX: number, sizeZ: number, x: number, z: number)
+	local p = part(parent, Vector3.new(sizeX, 60, sizeZ), CFrame.new(x, 26, z), "000000")
+	p.Transparency = 1
+	p.CanQuery = false
 end
 
 local function house(root: Instance, x: number, z: number, height: number)
@@ -69,6 +79,14 @@ function World.build(): Town
 	part(root, Vector3.new(260, 4, 220), at(0, -2, 110), "3E4446", Enum.Material.Sand)
 	part(root, Vector3.new(200, QUAY_TOP + 4, 80), at(0, (QUAY_TOP - 4) / 2, -40), "56605F", Enum.Material.Cobblestone)
 	part(root, Vector3.new(200, 0.8, 0.4), at(0, 8, 0.2), "57E0C8", Enum.Material.Neon)
+
+	for _, side in { -1, 1 } do
+		wall(root, 1, 220, side * 130, 110)
+		wall(root, 30, 1, side * 115, 0)
+		wall(root, 1, 80, side * 100, -40)
+	end
+	wall(root, 260, 1, 0, 220)
+	wall(root, 200, 1, 0, -80)
 
 	-- the dock runs out from the quay; standing on it banks what you carry
 	local dock = part(root, Vector3.new(14, 1, 24), at(0, QUAY_TOP - 0.5, 12), "7A5C45", Enum.Material.WoodPlanks)
@@ -122,9 +140,12 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		return CFrame.new(random:NextNumber(-90, 90), y, random:NextNumber(58, 170))
 	end
 
+	local rocks: { Layout.Rock } = {}
 	for _ = 1, 35 do
 		local size = random:NextNumber(3, 10)
-		part(folder, Vector3.new(size, size * 0.6, size), somewhere(size * 0.2) * CFrame.Angles(0, random:NextNumber(0, 6), 0), "465259", Enum.Material.Slate)
+		local cf = somewhere(size * 0.2)
+		part(folder, Vector3.new(size, size * 0.6, size), cf * CFrame.Angles(0, random:NextNumber(0, 6), 0), "465259", Enum.Material.Slate)
+		table.insert(rocks, { x = cf.X, z = cf.Z, size = size })
 	end
 	-- wreck ribs, broken columns, or a toppled stone head, one landmark per layout
 	local lx, lz = ({ -50, 45, 0 })[number], ({ 110, 95, 140 })[number]
@@ -145,13 +166,27 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		end
 	end
 
+	for _, child in folder:GetChildren() do
+		local p = child :: BasePart
+		if p.Size.Y > 6 then
+			table.insert(rocks, { x = p.Position.X, z = p.Position.Z, size = math.max(p.Size.X, p.Size.Z) })
+		end
+	end
+
 	local looks: { [string]: string } = {
 		driftwood = "A98B6E", brass = "D9A441", saltglass = "9FE8E0",
 		rope = "D9C29A", shell = "EFC3B0", tidestone = "8F7BE0", egg = "F2B441",
 	}
 	local spots: { Spot } = {}
 	local function loot(item: string)
-		local p = part(folder, Vector3.new(2, 2, 2), somewhere(1.5), looks[item], Enum.Material.Neon)
+		local cf = somewhere(1.5)
+		for _ = 1, 20 do
+			if Layout.clear(cf.X, cf.Z, rocks) then
+				break
+			end
+			cf = somewhere(1.5)
+		end
+		local p = part(folder, Vector3.new(2, 2, 2), cf, looks[item], Enum.Material.Neon)
 		p.CanCollide = false
 		p.Name = item
 		if item == "egg" then

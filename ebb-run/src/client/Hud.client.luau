@@ -137,6 +137,10 @@ local phase, endsAt = "calm", os.clock()
 stateRemote.OnClientEvent:Connect(function(state)
 	phase = state.phase
 	endsAt = os.clock() + state.remaining
+	if state.loading then
+		carriedLabel.Text = "Loading your things..."
+		return
+	end
 	carriedLabel.Text = "Carried: " .. list(state.carried)
 	bankedLabel.Text = "Home: " .. list(state.banked)
 	local helpers = {}
@@ -159,6 +163,7 @@ RunService.RenderStepped:Connect(function()
 	phaseLabel.Text = string.format("%s  %d", TITLES[phase], math.ceil(math.max(0, endsAt - os.clock())))
 	hint.Text = HINTS[phase]
 	phaseLabel.TextColor3 = if phase == "returning" then LANTERN else PAPER
+	phaseLabel.TextSize = if phase == "returning" then 22 + 4 * math.abs(math.sin(os.clock() * 4)) else 20
 
 	local saltmere = Workspace:FindFirstChild("Saltmere")
 	local forge = saltmere and saltmere:FindFirstChild("Forge") :: BasePart?

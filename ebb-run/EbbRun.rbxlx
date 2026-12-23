@@ -1,0 +1,1024 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Creatures</string>
+          <string name="Source"><![CDATA[--!strict
+-- Eggs are found on the seabed, never sold.
+local Creatures = {}
+
+Creatures.list = { "skimmer", "bellcrab", "lampfin", "mudpup" }
+
+function Creatures.hatch(owned: { [string]: boolean }, roll: number): string?
+	local left: { string } = {}
+	for _, id in Creatures.list do
+		if not owned[id] then
+			table.insert(left, id)
+		end
+	end
+	return left[math.floor(roll * #left) + 1]
+end
+
+-- Turns every egg brought home into a creature not yet owned.
+function Creatures.hatchAll(banked: { [string]: number }, owned: { [string]: boolean }, random: () -> number): { string }
+	local born: { string } = {}
+	for _ = 1, banked.egg or 0 do
+		local id = Creatures.hatch(owned, random())
+		if id then
+			owned[id] = true
+			table.insert(born, id)
+		end
+	end
+	banked.egg = nil
+	return born
+end
+
+function Creatures.nearest(from: { x: number, z: number }, loot: { { x: number, z: number } }): number?
+	local best, bestDistance = nil, math.huge
+	for i, spot in loot do
+		local d = (spot.x - from.x) ^ 2 + (spot.z - from.z) ^ 2
+		if d < bestDistance then
+			best, bestDistance = i, d
+		end
+	end
+	return best
+end
+
+return Creatures
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Forge</string>
+          <string name="Source"><![CDATA[--!strict
+local Items = require("./Items")
+
+local Forge = {}
+
+export type Item = { recipe: string, makerId: number, maker: string, madeAt: number }
+
+-- Every cost is checked before any is spent. No yields, so two requests cannot both pay.
+function Forge.craft(banked: { [string]: number }, recipeId: string, makerId: number, makerName: string, time: number): (Item?, string?)
+	local recipe = (Items.recipes :: any)[recipeId]
+	if not recipe then
+		return nil, "unknown"
+	end
+	for id, need in recipe.cost do
+		if (banked[id] or 0) < need then
+			return nil, "missing"
+		end
+	end
+	for id, need in recipe.cost do
+		local left = banked[id] - need
+		banked[id] = if left > 0 then left else nil
+	end
+	return { recipe = recipeId, makerId = makerId, maker = makerName, madeAt = time }, nil
+end
+
+return Forge
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Items</string>
+          <string name="Source"><![CDATA[--!strict
+local Items = {}
+
+Items.materials = { "driftwood", "brass", "saltglass", "rope", "shell", "tidestone" }
+
+export type Recipe = { name: string, cost: { [string]: number } }
+
+Items.recipes = {
+	lantern = { name = "Ebb Lantern", cost = { brass = 2, saltglass = 1 } },
+	compass = { name = "Drowned Compass", cost = { brass = 1, tidestone = 1 } },
+	satchel = { name = "Net Satchel", cost = { rope = 2, driftwood = 1 } },
+	charm = { name = "Shell Charm", cost = { shell = 3 } },
+} :: { [string]: Recipe }
+
+return Items
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Layout</string>
+          <string name="Source"><![CDATA[--!strict
+local Layout = {}
+
+local MARGIN = 2 -- studs between a rock's edge and loot
+
+export type Rock = { x: number, z: number, size: number }
+
+-- True when a loot spot is not buried in any rock.
+function Layout.clear(x: number, z: number, rocks: { Rock }): boolean
+	for _, rock in rocks do
+		-- half the diagonal of a square rock, whichever way it is turned
+		local reach = rock.size * 0.71 + MARGIN
+		if (x - rock.x) ^ 2 + (z - rock.z) ^ 2 < reach * reach then
+			return false
+		end
+	end
+	return true
+end
+
+return Layout
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Profile</string>
+          <string name="Source"><![CDATA[--!strict
+local Profile = {}
+
+local function key(userId: number): string
+	return "player_" .. userId
+end
+
+function Profile.blank()
+	return { version = 0, banked = {} :: { [string]: number }, items = {} :: { any }, creatures = {} :: { [string]: boolean } }
+end
+
+-- canSave is false when loading failed, so a good save is never overwritten.
+function Profile.load(store: any, userId: number, pause: (() -> ())?)
+	local ok, saved = false, nil
+	for attempt = 1, 3 do
+		ok, saved = pcall(function()
+			return store:GetAsync(key(userId))
+		end)
+		if ok then
+			break
+		end
+		if attempt < 3 and pause then
+			pause()
+		end
+	end
+	local profile = Profile.blank()
+	if ok and type(saved) == "table" then
+		for field, value in saved do
+			(profile :: any)[field] = value
+		end
+	end
+	return profile, ok
+end
+
+-- Refuses to write over a save newer than the one this session loaded.
+function Profile.save(store: any, userId: number, profile: any, canSave: boolean): boolean
+	if not canSave then
+		return false
+	end
+	local written = false
+	local ok = pcall(function()
+		store:UpdateAsync(key(userId), function(old: any)
+			written = false
+			if type(old) == "table" and (old.version or 0) > profile.version then
+				return nil
+			end
+			local data = table.clone(profile)
+			data.version = profile.version + 1
+			written = true
+			return data
+		end)
+	end)
+	if ok and written then
+		profile.version += 1
+		return true
+	end
+	return false
+end
+
+return Profile
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Run</string>
+          <string name="Source"><![CDATA[--!strict
+-- What a player is carrying on the flat, and what they have brought home.
+local Run = {}
+
+Run.REACH = 10
+
+export type Bag = { [string]: number }
+export type State = { carried: Bag, banked: Bag }
+
+function Run.new(): State
+	return { carried = {}, banked = {} }
+end
+
+function Run.pickup(run: State, itemId: string, phase: string, distance: number): boolean
+	if (phase ~= "out" and phase ~= "returning") or distance > Run.REACH then
+		return false
+	end
+	run.carried[itemId] = (run.carried[itemId] or 0) + 1
+	return true
+end
+
+function Run.bank(run: State)
+	for id, n in run.carried do
+		run.banked[id] = (run.banked[id] or 0) + n
+	end
+	table.clear(run.carried)
+end
+
+function Run.wash(run: State)
+	table.clear(run.carried)
+end
+
+return Run
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">Tide</string>
+          <string name="Source"><![CDATA[--!strict
+local Tide = {}
+
+Tide.DURATIONS = { calm = 20, bell = 5, out = 45, returning = 15 }
+
+Tide.HIGH = 8
+Tide.LOW = -3
+local DRAIN = 8 -- seconds for the sea to pull back once the run starts
+
+-- Height of the water surface; the seabed is at 0.
+function Tide.water(phase: string, remaining: number): number
+	local high = 0
+	if phase == "calm" or phase == "bell" then
+		high = 1
+	elseif phase == "out" then
+		high = 1 - math.min(1, (Tide.DURATIONS.out - remaining) / DRAIN)
+	else
+		high = 1 - remaining / Tide.DURATIONS.returning
+	end
+	return Tide.LOW + (Tide.HIGH - Tide.LOW) * high
+end
+
+local ORDER = { "calm", "bell", "out", "returning" }
+local CYCLE = 0
+for _, phase in ORDER do
+	CYCLE += (Tide.DURATIONS :: any)[phase]
+end
+
+-- Pure function of elapsed seconds, so late joiners agree with everyone else.
+function Tide.at(t: number)
+	local ebb = math.floor(t / CYCLE) + 1
+	local left = t % CYCLE
+	for _, phase in ORDER do
+		local length = (Tide.DURATIONS :: any)[phase]
+		if left < length then
+			return { phase = phase, remaining = length - left, ebb = ebb, layout = (ebb - 1) % 3 + 1 }
+		end
+		left -= length
+	end
+	error("unreachable")
+end
+
+return Tide
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="9">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="10">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="Script" referent="11">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[--!strict
+local DataStoreService = game:GetService("DataStoreService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Tide = require(ReplicatedStorage.Shared.Tide)
+local Run = require(ReplicatedStorage.Shared.Run)
+local Forge = require(ReplicatedStorage.Shared.Forge)
+local Items = require(ReplicatedStorage.Shared.Items)
+local Creatures = require(ReplicatedStorage.Shared.Creatures)
+local Profile = require(ReplicatedStorage.Shared.Profile)
+local World = require(script.Parent.World)
+
+local FORGE_REACH = 20
+local CREATURE_COLOURS: { [string]: string } = {
+	skimmer = "5FC7C0", bellcrab = "D9826A", lampfin = "F2B441", mudpup = "8C7A62",
+}
+
+local craftRemote = Instance.new("RemoteEvent")
+craftRemote.Name = "Craft"
+craftRemote.Parent = ReplicatedStorage
+local stateRemote = Instance.new("RemoteEvent")
+stateRemote.Name = "State"
+stateRemote.Parent = ReplicatedStorage
+
+local store: any
+local opened, result = pcall(function()
+	return DataStoreService:GetDataStore("EbbRunV1")
+end)
+if opened then
+	store = result
+else
+	-- unpublished place: play works, nothing is saved
+	store = { GetAsync = function() error("no data store") end }
+	warn("Ebb Run: saving is off:", result)
+end
+
+type Session = { run: any, profile: any, canSave: boolean, helper: Part? }
+local sessions: { [Player]: Session } = {}
+
+local town = World.build()
+local bellHome = town.bell.CFrame
+local seabed: Folder? = nil
+local spots: { any } = {}
+local builtEbb = 0
+local started = os.clock()
+
+local function now()
+	return Tide.at(os.clock() - started)
+end
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 then
+		return nil
+	end
+	return character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function send(player: Player)
+	local session = sessions[player]
+	local tide = now()
+	if not session then
+		-- still loading: show the tide straight away
+		stateRemote:FireClient(player, { phase = tide.phase, remaining = tide.remaining, loading = true })
+		return
+	end
+	stateRemote:FireClient(player, {
+		phase = tide.phase,
+		remaining = tide.remaining,
+		carried = session.run.carried,
+		banked = session.run.banked,
+		-- the screen shows the latest few, so send only those
+		items = table.move(session.profile.items, math.max(1, #session.profile.items - 7), #session.profile.items, 1, {}),
+		creatures = session.profile.creatures,
+		saving = session.canSave,
+	})
+end
+
+local function take(player: Player, spot: any)
+	local session, root = sessions[player], rootOf(player)
+	local index = table.find(spots, spot)
+	if not session or not root or not index then
+		return
+	end
+	-- the prompt allows 10 studs to the surface; measure from the server's own positions
+	local distance = (root.Position - spot.part.Position).Magnitude - spot.part.Size.X / 2
+	if Run.pickup(session.run, spot.item, now().phase, distance) then
+		table.remove(spots, index)
+		spot.part:Destroy()
+		send(player)
+	end
+end
+
+local function rebuild(layout: number)
+	if seabed then
+		seabed:Destroy()
+	end
+	seabed, spots = World.layout(layout, Items.materials)
+	for _, spot in spots do
+		local prompt = spot.part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+		prompt.Triggered:Connect(function(player)
+			take(player, spot)
+		end)
+	end
+end
+
+-- saves for one user run one at a time, and a rejoin waits for them
+local pending: { [number]: number } = {}
+local writing: { [number]: boolean } = {}
+
+local function save(player: Player)
+	local session = sessions[player]
+	if not session or not session.canSave then
+		return
+	end
+	local id = player.UserId
+	pending[id] = (pending[id] or 0) + 1
+	while writing[id] do
+		task.wait()
+	end
+	writing[id] = true
+	if not Profile.save(store, id, session.profile, session.canSave) then
+		warn("Ebb Run: save failed or was out of date for user", id)
+	end
+	writing[id] = nil
+	pending[id] -= 1
+end
+
+local function join(player: Player)
+	send(player)
+	while (pending[player.UserId] or 0) > 0 do
+		task.wait()
+	end
+	local profile, canSave = Profile.load(store, player.UserId, function()
+		task.wait(2)
+	end)
+	if not canSave then
+		warn("Ebb Run: could not load user", player.UserId, "- this session will not be saved")
+	end
+	if not player.Parent then
+		return
+	end
+	local run = Run.new()
+	run.banked = profile.banked
+	sessions[player] = { run = run, profile = profile, canSave = canSave }
+	player.CharacterAdded:Connect(function()
+		-- dying on the flat loses what you carried, like the tide would
+		Run.wash(run)
+	end)
+	send(player)
+end
+
+local function leave(player: Player)
+	save(player)
+	local session = sessions[player]
+	if session and session.helper then
+		session.helper:Destroy()
+	end
+	sessions[player] = nil
+end
+
+Players.PlayerAdded:Connect(join)
+Players.PlayerRemoving:Connect(leave)
+for _, player in Players:GetPlayers() do
+	task.spawn(join, player)
+end
+game:BindToClose(function()
+	for player in sessions do
+		save(player)
+	end
+end)
+
+craftRemote.OnServerEvent:Connect(function(player, recipeId)
+	local session, root = sessions[player], rootOf(player)
+	if not session or not root or type(recipeId) ~= "string" then
+		return
+	end
+	if (root.Position - town.forge.Position).Magnitude > FORGE_REACH then
+		return
+	end
+	local item = Forge.craft(session.run.banked, recipeId, player.UserId, player.DisplayName, os.time())
+	if item then
+		table.insert(session.profile.items, item)
+		send(player)
+		task.spawn(save, player)
+	end
+end)
+
+local function onDock(position: Vector3): boolean
+	local offset = town.dock.CFrame:PointToObjectSpace(position)
+	return math.abs(offset.X) <= town.dock.Size.X / 2
+		and math.abs(offset.Z) <= town.dock.Size.Z / 2
+		and offset.Y > 0 and offset.Y < 8
+end
+
+local function moveHelper(player: Player, session: Session, root: BasePart)
+	local owned = next(session.profile.creatures)
+	if not owned then
+		return
+	end
+	local helper = session.helper
+	if not helper then
+		local p = Instance.new("Part")
+		p.Name = player.Name .. "Helper"
+		p.Shape = Enum.PartType.Ball
+		p.Size = Vector3.new(2, 2, 2)
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Color = Color3.fromHex(CREATURE_COLOURS[owned] or "5FC7C0")
+		p.Position = root.Position
+		p.Parent = Workspace
+		session.helper = p
+		helper = p
+	end
+	local positions = {}
+	for _, spot in spots do
+		table.insert(positions, { x = spot.part.Position.X, z = spot.part.Position.Z })
+	end
+	local target = root.Position + Vector3.new(3, 1, 0)
+	local nearest = Creatures.nearest({ x = root.Position.X, z = root.Position.Z }, positions)
+	local phase = now().phase
+	if nearest and (phase == "out" or phase == "returning") then
+		local toward = Vector3.new(positions[nearest].x - root.Position.X, 0, positions[nearest].z - root.Position.Z)
+		if toward.Magnitude > 0.1 then
+			target = root.Position + toward.Unit * math.min(7, toward.Magnitude) + Vector3.new(0, 1, 0)
+		end
+	end
+	local body = helper :: Part
+	body.Position = body.Position:Lerp(target, 0.35)
+end
+
+local function light(dusk: boolean)
+	Lighting.ClockTime = if dusk then 17.6 else 14
+	Lighting.Brightness = 2.5
+	Lighting.OutdoorAmbient = Color3.fromHex(if dusk then "6B5A72" else "9A9388")
+end
+
+local sinceSend = 0
+local sinceSave = os.clock()
+while true do
+	local tide = now()
+	-- a new seabed appears when the sea has covered the last one
+	if tide.ebb ~= builtEbb then
+		builtEbb = tide.ebb
+		rebuild(tide.layout)
+	end
+	town.water.Position = Vector3.new(0, Tide.water(tide.phase, tide.remaining) - 0.5, 151)
+	town.bell.CFrame = if tide.phase == "bell" then bellHome * CFrame.Angles(0, 0, math.sin(os.clock() * 7) * 0.35) else bellHome
+	light(tide.phase ~= "calm")
+	-- the sea turns bright as it comes back, a warning you can see from the flat
+	town.water.Color = Color3.fromHex(if tide.phase == "returning" then "57E0C8" else "1D6B6C")
+
+	for player, session in sessions do
+		local root = rootOf(player)
+		if not root then
+			continue
+		end
+		local position = root.Position
+		if (tide.phase == "calm" or tide.phase == "bell") and position.Z > 0 and position.Y < 10 then
+			Run.wash(session.run)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = CFrame.new(World.SPAWN)
+			send(player)
+		elseif onDock(position) and next(session.run.carried) then
+			Run.bank(session.run)
+			local born = Creatures.hatchAll(session.run.banked, session.profile.creatures, function()
+				return math.random()
+			end)
+			send(player)
+			if #born > 0 then
+				task.spawn(save, player)
+			end
+		end
+		moveHelper(player, session, root)
+	end
+
+	sinceSend += 1
+	if sinceSend >= 5 then
+		sinceSend = 0
+		for _, player in Players:GetPlayers() do
+			send(player)
+		end
+	end
+	if os.clock() - sinceSave > 120 then
+		sinceSave = os.clock()
+		for player in sessions do
+			task.spawn(save, player)
+		end
+	end
+	task.wait(0.1)
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">World</string>
+          <string name="Source"><![CDATA[--!strict
+-- Block-out of Saltmere in art direction B: dark stone, verdigris roofs, a giant bell in a broken ring.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Layout = require(ReplicatedStorage.Shared.Layout)
+
+local World = {}
+
+local QUAY_TOP = 12
+World.SPAWN = Vector3.new(0, QUAY_TOP + 4, -35)
+
+local function colour(hex: string): Color3
+	return Color3.fromHex(hex)
+end
+
+local function part(parent: Instance, size: Vector3, cf: CFrame, hex: string, material: Enum.Material?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = colour(hex)
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function at(x: number, y: number, z: number): CFrame
+	return CFrame.new(x, y, z)
+end
+
+-- invisible walls so nobody walks off the map and loses their haul
+local function wall(parent: Instance, sizeX: number, sizeZ: number, x: number, z: number)
+	local p = part(parent, Vector3.new(sizeX, 60, sizeZ), CFrame.new(x, 26, z), "000000")
+	p.Transparency = 1
+	p.CanQuery = false
+end
+
+local function house(root: Instance, x: number, z: number, height: number)
+	part(root, Vector3.new(16, height, 14), at(x, QUAY_TOP + height / 2, z), "6B6F68", Enum.Material.Slate)
+	for i = 0, 3 do
+		local shrink = i * 4
+		part(root, Vector3.new(19 - shrink, 3, 17 - shrink), at(x, QUAY_TOP + height + 1.5 + i * 3, z), "3F8575")
+	end
+	for _, dx in { -4, 4 } do
+		part(root, Vector3.new(3, 4, 0.4), at(x + dx, QUAY_TOP + 6, z + 7.1), "FFB154", Enum.Material.Neon)
+	end
+end
+
+local function greatBell(root: Instance): BasePart
+	local centre = Vector3.new(-26, QUAY_TOP + 34, -62)
+	for i = 0, 27 do
+		if i ~= 7 and i ~= 8 then -- the break in the ring
+			local a = i / 28 * math.pi * 2
+			local cf = CFrame.new(centre + Vector3.new(math.cos(a) * 28, math.sin(a) * 28, 0)) * CFrame.Angles(0, 0, a)
+			part(root, Vector3.new(6, 7, 8), cf, "56605F", Enum.Material.Slate)
+			if i % 4 == 0 then
+				part(root, Vector3.new(0.8, 4, 0.4), cf * CFrame.new(0, 0, 4.1), "57E0C8", Enum.Material.Neon)
+			end
+		end
+	end
+	part(root, Vector3.new(1, 16, 1), at(centre.X, centre.Y + 17, centre.Z), "2D2A26", Enum.Material.Metal)
+	local bell = part(root, Vector3.new(14, 11, 14), at(centre.X, centre.Y + 3, centre.Z), "9A7A38", Enum.Material.Metal)
+	local lip = Instance.new("CylinderMesh")
+	lip.Parent = bell
+	return bell
+end
+
+export type Town = { water: Part, bell: BasePart, forge: BasePart, dock: BasePart }
+
+function World.build(): Town
+	local root = Instance.new("Folder")
+	root.Name = "Saltmere"
+	root.Parent = Workspace
+
+	-- seabed and quay, with the painted high-water line that gives the game its name
+	part(root, Vector3.new(260, 4, 220), at(0, -2, 110), "3E4446", Enum.Material.Sand)
+	part(root, Vector3.new(200, QUAY_TOP + 4, 80), at(0, (QUAY_TOP - 4) / 2, -40), "56605F", Enum.Material.Cobblestone)
+	part(root, Vector3.new(200, 0.8, 0.4), at(0, 8, 0.2), "57E0C8", Enum.Material.Neon)
+
+	for _, side in { -1, 1 } do
+		wall(root, 1, 220, side * 130, 110)
+		wall(root, 30, 1, side * 115, 0)
+		wall(root, 1, 80, side * 100, -40)
+	end
+	wall(root, 260, 1, 0, 220)
+	wall(root, 200, 1, 0, -80)
+
+	-- the dock runs out from the quay; standing on it banks what you carry
+	local dock = part(root, Vector3.new(14, 1, 24), at(0, QUAY_TOP - 0.5, 12), "7A5C45", Enum.Material.WoodPlanks)
+	dock.Name = "Dock"
+	for _, x in { -6, 6 } do
+		for _, z in { 6, 22 } do
+			part(root, Vector3.new(1.4, QUAY_TOP - 1, 1.4), at(x, (QUAY_TOP - 1) / 2, z), "5B4636", Enum.Material.Wood)
+			part(root, Vector3.new(1.8, 0.8, 1.8), at(x, 8, z), "EFE6D2")
+		end
+	end
+	local rise, run = QUAY_TOP, 30
+	local slope = math.atan2(rise, run)
+	part(root, Vector3.new(10, 1, math.sqrt(rise * rise + run * run)),
+		at(0, rise / 2 - 0.5, 24 + run / 2) * CFrame.Angles(slope, 0, 0), "8A6E57", Enum.Material.WoodPlanks)
+
+	house(root, 32, -30, 14)
+	house(root, 56, -44, 20)
+	house(root, -62, -28, 14)
+	local bell = greatBell(root)
+
+	local forge = part(root, Vector3.new(7, 5, 7), at(22, QUAY_TOP + 2.5, -10), "4A5355", Enum.Material.Basalt)
+	forge.Name = "Forge"
+	part(root, Vector3.new(3, 2, 0.4), at(22, QUAY_TOP + 2, -6.3), "FF6A1E", Enum.Material.Neon)
+	part(root, Vector3.new(2, 8, 2), at(23, QUAY_TOP + 9, -11), "7A5F30", Enum.Material.Metal)
+
+	local spawnPad = Instance.new("SpawnLocation")
+	spawnPad.Anchored = true
+	spawnPad.Size = Vector3.new(10, 1, 10)
+	spawnPad.CFrame = at(World.SPAWN.X, QUAY_TOP + 0.5, World.SPAWN.Z)
+	spawnPad.Color = colour("6A6F69")
+	spawnPad.Parent = root
+
+	local water = part(root, Vector3.new(400, 1, 300), at(0, 7.5, 151), "1D6B6C", Enum.Material.Glass)
+	water.Name = "Water"
+	water.Transparency = 0.35
+	water.CanCollide = false
+	water.CanQuery = false
+
+	return { water = water, bell = bell, forge = forge, dock = dock }
+end
+
+export type Spot = { part: Part, item: string }
+
+-- Three hand-seeded seabed layouts: the same layout number always looks the same.
+function World.layout(number: number, materials: { string }): (Folder, { Spot })
+	local folder = Instance.new("Folder")
+	folder.Name = "Seabed"
+	folder.Parent = Workspace
+	local random = Random.new(number * 101)
+	local function somewhere(y: number): CFrame
+		return CFrame.new(random:NextNumber(-90, 90), y, random:NextNumber(58, 170))
+	end
+
+	local rocks: { Layout.Rock } = {}
+	for _ = 1, 35 do
+		local size = random:NextNumber(3, 10)
+		local cf = somewhere(size * 0.2)
+		part(folder, Vector3.new(size, size * 0.6, size), cf * CFrame.Angles(0, random:NextNumber(0, 6), 0), "465259", Enum.Material.Slate)
+		table.insert(rocks, { x = cf.X, z = cf.Z, size = size })
+	end
+	-- wreck ribs, broken columns, or a toppled stone head, one landmark per layout
+	local lx, lz = ({ -50, 45, 0 })[number], ({ 110, 95, 140 })[number]
+	for i = 0, 5 do
+		if number == 1 then
+			for _, side in { -1, 1 } do
+				part(folder, Vector3.new(1.5, 16, 1.5), at(lx + side * 6, 7, lz + i * 5) * CFrame.Angles(0, 0, side * 0.4), "5B4636", Enum.Material.Wood)
+			end
+		elseif number == 2 then
+			local h = random:NextNumber(6, 18)
+			part(folder, Vector3.new(4, h, 4), at(lx + (i % 3) * 9, h / 2, lz + (i // 3) * 12), "646B66", Enum.Material.Marble)
+		end
+	end
+	if number == 3 then
+		part(folder, Vector3.new(18, 20, 18), at(lx, 8, lz), "5E6A66", Enum.Material.Slate)
+		for _, side in { -1, 1 } do
+			part(folder, Vector3.new(4, 1, 0.5), at(lx + side * 4, 12, lz - 9.2), "57E0C8", Enum.Material.Neon)
+		end
+	end
+
+	for _, child in folder:GetChildren() do
+		local p = child :: BasePart
+		if p.Size.Y > 6 then
+			table.insert(rocks, { x = p.Position.X, z = p.Position.Z, size = math.max(p.Size.X, p.Size.Z) })
+		end
+	end
+
+	local looks: { [string]: string } = {
+		driftwood = "A98B6E", brass = "D9A441", saltglass = "9FE8E0",
+		rope = "D9C29A", shell = "EFC3B0", tidestone = "8F7BE0", egg = "F2B441",
+	}
+	local spots: { Spot } = {}
+	local function loot(item: string)
+		local cf = somewhere(1.5)
+		for _ = 1, 20 do
+			if Layout.clear(cf.X, cf.Z, rocks) then
+				break
+			end
+			cf = somewhere(1.5)
+		end
+		local p = part(folder, Vector3.new(2, 2, 2), cf, looks[item], Enum.Material.Neon)
+		p.CanCollide = false
+		p.Name = item
+		if item == "egg" then
+			p.Shape = Enum.PartType.Ball
+			p.Size = Vector3.new(3.5, 3.5, 3.5)
+		end
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Take"
+		prompt.ObjectText = item
+		prompt.MaxActivationDistance = 8
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = p
+		table.insert(spots, { part = p, item = item })
+	end
+	for i = 1, 18 do
+		loot(materials[(i - 1) % #materials + 1])
+	end
+	loot("egg")
+	return folder, spots
+end
+
+return World
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="13">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="14">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="15">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="LocalScript" referent="16">
+          <Properties>
+            <string name="Name">Hud</string>
+            <string name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Items")
+local Items = require(ReplicatedStorage.Shared.Items)
+local craftRemote = ReplicatedStorage:WaitForChild("Craft") :: RemoteEvent
+local stateRemote = ReplicatedStorage:WaitForChild("State") :: RemoteEvent
+local player = Players.LocalPlayer
+
+local INK = Color3.fromHex("14262E")
+local PAPER = Color3.fromHex("EFE6D2")
+local LANTERN = Color3.fromHex("F2B441")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Hud"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function panel(position: UDim2, size: UDim2, anchor: Vector2): Frame
+	local f = Instance.new("Frame")
+	f.Position = position
+	f.Size = size
+	f.AnchorPoint = anchor
+	f.BackgroundColor3 = INK
+	f.BackgroundTransparency = 0.25
+	f.BorderSizePixel = 0
+	f.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.Parent = f
+	return f
+end
+
+local function text(parent: Instance, height: number, order: number): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -16, 0, height)
+	label.LayoutOrder = order
+	label.BackgroundTransparency = 1
+	label.TextColor3 = PAPER
+	label.Font = Enum.Font.Merriweather
+	label.TextSize = 16
+	label.TextWrapped = true
+	label.Text = ""
+	label.Parent = parent
+	return label
+end
+
+local function column(f: Frame)
+	local list = Instance.new("UIListLayout")
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 4)
+	list.Parent = f
+end
+
+local top = panel(UDim2.new(0.5, 0, 0, 8), UDim2.new(0.6, 0, 0, 56), Vector2.new(0.5, 0))
+column(top)
+local phaseLabel = text(top, 30, 1)
+phaseLabel.TextSize = 20
+local hint = text(top, 20, 2)
+hint.TextSize = 13
+
+local bag = panel(UDim2.new(0, 8, 0, 72), UDim2.new(0.28, 0, 0, 230), Vector2.new(0, 0))
+column(bag)
+local carriedLabel = text(bag, 70, 1)
+local bankedLabel = text(bag, 72, 2)
+local helperLabel = text(bag, 40, 3)
+local saveLabel = text(bag, 34, 4)
+saveLabel.TextColor3 = LANTERN
+
+local forgePanel = panel(UDim2.new(1, -8, 0.42, 0), UDim2.new(0.34, 0, 0.55, 0), Vector2.new(1, 0.5))
+forgePanel.Visible = false
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.fromScale(1, 1)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.CanvasSize = UDim2.new()
+scroll.Parent = forgePanel
+local scrollList = Instance.new("UIListLayout")
+scrollList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+scrollList.SortOrder = Enum.SortOrder.LayoutOrder
+scrollList.Padding = UDim.new(0, 6)
+scrollList.Parent = scroll
+
+local ids = {}
+for id in Items.recipes do
+	table.insert(ids, id)
+end
+table.sort(ids)
+for order, id in ids do
+	local recipe = Items.recipes[id]
+	local costs = {}
+	for material, n in recipe.cost do
+		table.insert(costs, n .. " " .. material)
+	end
+	table.sort(costs)
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(1, -12, 0, 52)
+	button.LayoutOrder = order
+	button.BackgroundColor3 = LANTERN
+	button.TextColor3 = INK
+	button.Font = Enum.Font.Merriweather
+	button.TextSize = 14
+	button.TextWrapped = true
+	button.Text = recipe.name .. "\n" .. table.concat(costs, ", ")
+	button.Parent = scroll
+	local corner = Instance.new("UICorner")
+	corner.Parent = button
+	button.Activated:Connect(function()
+		craftRemote:FireServer(id)
+	end)
+end
+local made = text(scroll, 0, 100)
+made.AutomaticSize = Enum.AutomaticSize.Y
+
+local function list(bagTable: { [string]: number }): string
+	local parts = {}
+	for id, n in bagTable do
+		table.insert(parts, n .. " " .. id)
+	end
+	table.sort(parts)
+	return if #parts > 0 then table.concat(parts, ", ") else "nothing"
+end
+
+local TITLES: { [string]: string } = {
+	calm = "Tide is in", bell = "The bell rings", out = "The Ebb", returning = "The tide returns",
+}
+local HINTS: { [string]: string } = {
+	calm = "Visit the forge", bell = "Head for the dock", out = "Take what glows", returning = "Run to the dock!",
+}
+
+local phase, endsAt = "calm", os.clock()
+
+stateRemote.OnClientEvent:Connect(function(state)
+	phase = state.phase
+	endsAt = os.clock() + state.remaining
+	if state.loading then
+		carriedLabel.Text = "Loading your things..."
+		return
+	end
+	carriedLabel.Text = "Carried: " .. list(state.carried)
+	bankedLabel.Text = "Home: " .. list(state.banked)
+	local helpers = {}
+	for id in state.creatures do
+		table.insert(helpers, id)
+	end
+	table.sort(helpers)
+	helperLabel.Text = if #helpers > 0 then "Helpers: " .. table.concat(helpers, ", ") else "Bring an egg home"
+	saveLabel.Text = if state.saving then "" else "Saving is off"
+	local lines = {}
+	for i = #state.items, math.max(1, #state.items - 7), -1 do
+		local item = state.items[i]
+		local recipe = Items.recipes[item.recipe]
+		table.insert(lines, (if recipe then recipe.name else item.recipe) .. ", made by " .. item.maker)
+	end
+	made.Text = if #lines > 0 then "Your work:\n" .. table.concat(lines, "\n") else ""
+end)
+
+RunService.RenderStepped:Connect(function()
+	phaseLabel.Text = string.format("%s  %d", TITLES[phase], math.ceil(math.max(0, endsAt - os.clock())))
+	hint.Text = HINTS[phase]
+	phaseLabel.TextColor3 = if phase == "returning" then LANTERN else PAPER
+	phaseLabel.TextSize = if phase == "returning" then 22 + 4 * math.abs(math.sin(os.clock() * 4)) else 20
+
+	local saltmere = Workspace:FindFirstChild("Saltmere")
+	local forge = saltmere and saltmere:FindFirstChild("Forge") :: BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	forgePanel.Visible = forge ~= nil and root ~= nil and (root.Position - forge.Position).Magnitude <= 20
+end)
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="17">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="NeedsPivotMigration">false</bool>
+      <bool name="StreamingEnabled">false</bool>
+    </Properties>
+  </Item>
+</roblox>

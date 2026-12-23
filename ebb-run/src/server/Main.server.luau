@@ -62,16 +62,19 @@ end
 
 local function send(player: Player)
 	local session = sessions[player]
+	local tide = now()
 	if not session then
+		-- still loading: show the tide straight away
+		stateRemote:FireClient(player, { phase = tide.phase, remaining = tide.remaining, loading = true })
 		return
 	end
-	local tide = now()
 	stateRemote:FireClient(player, {
 		phase = tide.phase,
 		remaining = tide.remaining,
 		carried = session.run.carried,
 		banked = session.run.banked,
-		items = session.profile.items,
+		-- the screen shows the latest few, so send only those
+		items = table.move(session.profile.items, math.max(1, #session.profile.items - 7), #session.profile.items, 1, {}),
 		creatures = session.profile.creatures,
 		saving = session.canSave,
 	})
@@ -128,6 +131,7 @@ local function save(player: Player)
 end
 
 local function join(player: Player)
+	send(player)
 	while (pending[player.UserId] or 0) > 0 do
 		task.wait()
 	end
@@ -248,6 +252,8 @@ while true do
 	town.water.Position = Vector3.new(0, Tide.water(tide.phase, tide.remaining) - 0.5, 151)
 	town.bell.CFrame = if tide.phase == "bell" then bellHome * CFrame.Angles(0, 0, math.sin(os.clock() * 7) * 0.35) else bellHome
 	light(tide.phase ~= "calm")
+	-- the sea turns bright as it comes back, a warning you can see from the flat
+	town.water.Color = Color3.fromHex(if tide.phase == "returning" then "57E0C8" else "1D6B6C")
 
 	for player, session in sessions do
 		local root = rootOf(player)
@@ -276,7 +282,7 @@ while true do
 	sinceSend += 1
 	if sinceSend >= 5 then
 		sinceSend = 0
-		for player in sessions do
+		for _, player in Players:GetPlayers() do
 			send(player)
 		end
 	end
