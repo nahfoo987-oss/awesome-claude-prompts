@@ -70,6 +70,23 @@ local helperLabel = text(bag, 40, 3)
 local saveLabel = text(bag, 34, 4)
 saveLabel.TextColor3 = LANTERN
 
+-- On a phone the bag panel must end above the movement thumbstick, which rests from about y 220 on the
+-- smallest screens. Small viewports get a shorter panel with smaller text.
+local camera = Workspace.CurrentCamera or Workspace:WaitForChild("Camera")
+local function fit()
+	local small = camera.ViewportSize.Y < 500
+	bag.Size = UDim2.new(0.28, 0, 0, if small then 140 else 230)
+	for _, label in { carriedLabel, bankedLabel, helperLabel, saveLabel } do
+		label.TextSize = if small then 13 else 16
+	end
+	carriedLabel.Size = UDim2.new(1, -16, 0, if small then 36 else 70)
+	bankedLabel.Size = UDim2.new(1, -16, 0, if small then 52 else 72)
+	helperLabel.Size = UDim2.new(1, -16, 0, if small then 18 else 40)
+	saveLabel.Size = UDim2.new(1, -16, 0, if small then 16 else 34)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+fit()
+
 local forgePanel = panel(UDim2.new(1, -8, 0.42, 0), UDim2.new(0.34, 0, 0.55, 0), Vector2.new(1, 0.5))
 forgePanel.Visible = false
 local scroll = Instance.new("ScrollingFrame")

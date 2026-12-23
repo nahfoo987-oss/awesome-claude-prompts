@@ -9,5 +9,15 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
 5. Try a phone size in the device emulator: buttons must not cover the movement controls.
 6. After publishing with API access on: rejoin and check your items and helpers are still there.
 
-Never run in Studio yet. Known gap: a quick rejoin on a different server can lose that session's progress
+## Play-test log (Studio 0.751, one player, unpublished place)
+Checked and working: Play starts with no errors from Ebb Run (only "saving is off", expected unpublished);
+one full round (bell, drain, ramp, loot by prompt, egg, dock banks the haul, egg hatches a helper that follows you);
+crafting by clicking a forge button; staying out through the returning tide (teleported to spawn, carried items
+lost, banked items and crafted items kept).
+Fixed: on the smallest phone preset (iPhone 7, 667x375) the bag panel covered the movement thumbstick; the panel
+is now shorter with smaller text on viewports under 500px high. The forge panel clears the jump button.
+Not checked: step 4 (two players), step 6 (saving and rejoin; needs a published place), a real phone, frame rate,
+sound. Pathing note for automated tests: walking in a straight line gets stuck on seabed rocks; use PathfindingService.
+
+Known gap: a quick rejoin on a different server can lose that session's progress
 (a session lock such as ProfileStore fixes it; do this before a public release).
