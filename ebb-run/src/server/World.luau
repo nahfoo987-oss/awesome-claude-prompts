@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Layout = require(ReplicatedStorage.Shared.Layout)
-local Kit = require(script.Parent.Kit)
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local Town = require(script.Parent.Town)
 local C, M = Kit.COLOURS, Enum.Material
 local part, trim, cyl, egg = Kit.part, Kit.trim, Kit.cyl, Kit.egg
@@ -54,6 +54,7 @@ local function sky()
 	Lighting.EnvironmentSpecularScale = 0.8
 	Lighting.ClockTime = 14
 	Lighting.GeographicLatitude = 32
+	Lighting.Ambient = Color3.fromHex("6B6256") -- so rooms are never black
 	Lighting.OutdoorAmbient = Color3.fromHex("8E93A0")
 	local clouds = Instance.new("Clouds")
 	clouds.Cover = 0.52
@@ -77,7 +78,7 @@ function World.build(): Built
 		wall(root, 1, 80, side * 100, -40)
 	end
 	wall(root, 260, 1, 0, 220)
-	wall(root, 200, 1, 0, -50)
+	wall(root, 200, 1, 0, -79) -- behind the terrace houses
 
 	local town = Town.build(root)
 
@@ -123,6 +124,10 @@ local function find(folder: Instance, item: string, cf: CFrame): Part
 	local core = trim(folder, size, cf, GLOW[item])
 	core.Transparency = 1
 	core.Name = item
+	if item == "egg" then
+		core:SetAttribute("Kind", "egg")
+		core:AddTag("Sculpt")
+	end
 	if item == "egg" then
 		egg(core, Vector3.new(3.2, 4.4, 3.2), cf * CFrame.new(0, 0.6, 0), C.shallow, M.CeramicTiles)
 		for i, y in { -0.4, 0.7, 1.7 } do

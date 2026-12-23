@@ -53,7 +53,7 @@ local Random = { new = function(seed)
 end }
 local OUT = {}
 local Instance = { new = function(class)
-	local o = { ClassName = class, Transparency = 0, GetChildren = function() return {} end }
+	local o = { ClassName = class, Transparency = 0, GetChildren = function() return {} end, SetAttribute = function() end, AddTag = function() end }
 	table.insert(OUT, o)
 	return setmetatable(o, { __newindex = function(t, k, v)
 		rawset(t, k, v)
@@ -64,7 +64,7 @@ local FILLS = {}
 local Terrain = { SetMaterialColor = function() end,
 	FillBall = function(_, c, r, m) table.insert(FILLS, { c.X, c.Y, c.Z, r, m }) end,
 	FillBlock = function() end }
-local services = { Workspace = { Terrain = Terrain }, Lighting = {}, ReplicatedStorage = { Shared = { Layout = "Layout", Tide = "Tide" } } }
+local services = { Workspace = { Terrain = Terrain }, Lighting = {}, ReplicatedStorage = { Shared = { Layout = "Layout", Tide = "Tide", Kit = "Kit" } } }
 local game = { GetService = function(_, n) return services[n] end }
 local script = { Parent = { Kit = "Kit", Town = "Town", World = "World" } }
 local MODS, LOADED = {}, {}
@@ -98,12 +98,15 @@ for _, o in OUT do
 		print("P|" .. table.concat(t, "|"))
 	end
 end
+for _, o in OUT do
+	if o.ClassName == "PointLight" then local p = o.Parent.CFrame.p; print("L|" .. o.Color .. "|" .. p[1] .. "|" .. p[2] .. "|" .. p[3] .. "|" .. o.Range) end
+end
 for _, f in FILLS do print("T|" .. table.concat(f, "|")) end
 '''
 
 def world(luau, layout, beasts):
     src = MOCK
-    for name, path in (("Layout", "shared/Layout"), ("Kit", "server/Kit"), ("Town", "server/Town"), ("World", "server/World"), ("Beasts", "server/Beasts")):
+    for name, path in (("Layout", "shared/Layout"), ("Kit", "shared/Kit"), ("Town", "server/Town"), ("World", "server/World"), ("Beasts", "shared/Beasts")):
         body = open(f"{HERE}/src/{path}.luau").read().replace("export type", "type")
         src += f"MODS.{name} = function()\n{body}\nend\n"
     src += TAIL.replace("LAYOUT", str(layout)).replace("SHOW_BEASTS", "true" if beasts else "false")
@@ -144,6 +147,19 @@ def mat(hexa, kind, trans):
     mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"
     mix.inputs["A"].default_value = tuple(x * 0.72 for x in c[:3]) + (1,); mix.inputs["B"].default_value = tuple(min(1, x * 1.18) for x in c[:3]) + (1,)
     nt.links.new(n.outputs["Fac"], mix.inputs["Factor"]); nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+    def bump(node, out, strength):
+        bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = strength; bp.inputs["Distance"].default_value = 0.25
+        nt.links.new(node.outputs[out], bp.inputs["Height"]); nt.links.new(bp.outputs[0], b.inputs["Normal"])
+    if kind in ("Cobblestone", "Limestone", "Slate", "Brick", "Pavement"):
+        v = nt.nodes.new("ShaderNodeTexVoronoi"); v.feature = "DISTANCE_TO_EDGE"; v.inputs["Scale"].default_value = {"Cobblestone": .75, "Pavement": .4}.get(kind, .5)
+        nt.links.new(g.outputs["Position"], v.inputs["Vector"]); rp = nt.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.elements[1].position = .1
+        rp.color_ramp.elements[0].color = (.45, .45, .45, 1) if kind in ("Cobblestone", "Pavement") else (.8, .8, .8, 1)
+        nt.links.new(v.outputs["Distance"], rp.inputs[0]); mu = nt.nodes.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1
+        nt.links.new(mix.outputs["Result"], mu.inputs["A"]); nt.links.new(rp.outputs[0], mu.inputs["B"]); nt.links.new(mu.outputs["Result"], b.inputs["Base Color"]); bump(rp, 0, .6)
+    elif kind in ("Wood", "WoodPlanks"):
+        tc = nt.nodes.new("ShaderNodeTexCoord"); wv = nt.nodes.new("ShaderNodeTexWave"); wv.inputs["Scale"].default_value = .35; wv.inputs["Distortion"].default_value = 3
+        nt.links.new(g.outputs["Position"], wv.inputs["Vector"]); nt.links.new(wv.outputs["Fac"], mix.inputs["Factor"]); bump(wv, "Fac", .3)
+    elif kind in ("Plaster", "Sand", "Grass"): n.inputs["Detail"].default_value = 12; bump(n, "Fac", .5)
     if trans: b.inputs["Alpha"].default_value = 1 - trans
     MATS[k] = m
     return m
@@ -182,6 +198,11 @@ for r in rows:
     me = bpy.data.meshes.new("t"); bm.to_mesh(me); bm.free()
     me.materials.append(mat({"Grass": "7C8F4C", "Limestone": "B7A98B"}.get(r[5], "8E8471"), "Grass", 0.0))
     o = bpy.data.objects.new("t", me); scene.collection.objects.link(o); o.matrix_world = SWAP @ Matrix.Translation((x, y, z))
+if view == "inside":  # stands in for Roblox's lamps and its indoor base light
+    for r in rows:
+        if r[0] == "L" and abs(float(r[2]) + 60) < 12 and abs(float(r[4]) + 24) < 9:
+            l = bpy.data.lights.new("l", "POINT"); l.color = rgb(r[1])[:3]; l.energy = 1500; l.shadow_soft_size = 1.2
+            o = bpy.data.objects.new("l", l); o.location = (float(r[2]), -float(r[4]), float(r[3]) - 1.6); scene.collection.objects.link(o)
 def plane(size, loc, m):
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=size); me = bpy.data.meshes.new("p"); bm.to_mesh(me)
     me.materials.append(m); o = bpy.data.objects.new("p", me); o.location = loc; scene.collection.objects.link(o)
@@ -194,7 +215,7 @@ VIEWS = {  # camera, target, lens; in Roblox coordinates
     "flat": ((26, 6, 96), (-6, 21, -20), 26), "square": ((-2, 19, -6), (-26, 26, -50), 20), "forge": ((8, 17, 6), (27, 17, -20), 26),
     "dock": ((-34, 7, 46), (4, 15, -8), 24), "sea": ((0, 22, -30), (0, 8, 60), 24), "wide": ((70, 70, 170), (0, 12, -20), 28),
     "high": ((40, 24, 80), (-4, 20, -30), 26), "landmark": ((0, 8, 62), (({1: -48, 2: 44, 3: 0})[layout], 8, 112), 24),
-    "beasts": ((17.5, 6, 26), (17.5, 2.6, 0), 34), "tide": ((40, 24, 80), (0, 6, 200), 24)}
+    "house": ((-42, 18, -3), (-63, 18.5, -21), 22), "inside": ((-52.4, 18.2, -20.5), (-65, 14.5, -26), 15), "beasts": ((17.5, 6, 26), (17.5, 2.6, 0), 34), "tide": ((40, 24, 80), (0, 6, 200), 24)}
 cam_at, target, lens = VIEWS[view]
 def b(v): return Vector((v[0], -v[2], v[1]))
 cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); scene.collection.objects.link(cam); scene.camera = cam

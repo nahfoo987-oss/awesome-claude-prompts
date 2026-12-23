@@ -90,3 +90,10 @@ The special helper abilities above are ideas for later. In this pass give looks,
   `World.luau`. Work left only in the open place gets lost.
 - Run `tests/`, commit and push after each step. Say plainly what you did not do or test.
 - Not now: shops, combat, trading, breeding, AI villagers, bigger maps.
+
+## Update: creatures, houses and sound (second pass)
+- `art/sculpt.py` sculpts and paints the creatures and egg. Change a shape there and run it; do not edit `Sculpts` by hand.
+- `src/client/Beasts.client.luau` draws and animates them. `src/shared/Beasts.luau` is only the fallback.
+- `src/shared/Kit.luau` builds the houses. `open = true` gives a house a door, rooms and furniture.
+- `src/shared/Sounds.luau` lists every sound: free Creator Store audio by Pro Sound Effects and APM Music.
+- Not redone yet: boats, plants, loot, the anvil. They are still plain parts.

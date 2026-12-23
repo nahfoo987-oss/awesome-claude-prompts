@@ -1,0 +1,486 @@
+--!strict
+-- Building pieces for Saltmere. Everything is placed from a CFrame, so a whole house can be turned.
+local Kit = {}
+
+Kit.COLOURS = {
+	plaster = "EFE6D2", plasterWarm = "E6CFA8", plasterRose = "E3BFA4", terracotta = "B8583C", terracottaPale = "C97650",
+	stone = "CDBD9C", stoneDark = "9C8E76", timber = "6E5A4B", timberPale = "8F7760", tide = "38392F", moss = "6F8A4E",
+	sea = "1F4E5F", shallow = "5FB3B3", tile = "2F7F8C", brass = "B98A3A", verdigris = "4F8F7C",
+	lantern = "F2B441", iron = "35373A", wet = "8C7A62", sand = "D9C29A", leaf = "4F7440", cypress = "35573A",
+	bloom = "C9527A", coral = "D8694F", coralPale = "E8A08A", ember = "FF7A2A", glass = "2C4C57",
+}
+local C = Kit.COLOURS
+local M = Enum.Material
+
+function Kit.part(parent: Instance, size: Vector3, cf: CFrame, hex: string, material: Enum.Material?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = Color3.fromHex(hex)
+	p.Material = material or M.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+local part = Kit.part
+
+-- small trim: no collision, no shadow, cheap
+function Kit.trim(parent: Instance, size: Vector3, cf: CFrame, hex: string, material: Enum.Material?): Part
+	local p = part(parent, size, cf, hex, material)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CastShadow = false
+	return p
+end
+local trim = Kit.trim
+
+-- upright cylinder
+function Kit.cyl(parent: Instance, radius: number, height: number, cf: CFrame, hex: string, material: Enum.Material?): Part
+	local p = part(parent, Vector3.new(height, radius * 2, radius * 2), cf * CFrame.Angles(0, 0, math.pi / 2), hex, material)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+local cyl = Kit.cyl
+
+-- stretched ball, for plants, creatures and domes
+function Kit.egg(parent: Instance, size: Vector3, cf: CFrame, hex: string, material: Enum.Material?): Part
+	local p = part(parent, size, cf, hex, material)
+	p.CanCollide = false
+	p.CanQuery = false
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
+end
+local egg = Kit.egg
+
+-- a wedge is tall on its +Z side
+function Kit.wedge(parent: Instance, size: Vector3, cf: CFrame, hex: string, material: Enum.Material?): WedgePart
+	local p = Instance.new("WedgePart")
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = Color3.fromHex(hex)
+	p.Material = material or M.SmoothPlastic
+	p.Parent = parent
+	return p
+end
+
+function Kit.lamp(parent: Instance, cf: CFrame, reach: number?)
+	trim(parent, Vector3.new(1.1, 0.25, 1.1), cf * CFrame.new(0, 0.85, 0), C.iron, M.Metal)
+	trim(parent, Vector3.new(1.1, 0.2, 1.1), cf * CFrame.new(0, -0.75, 0), C.iron, M.Metal)
+	local glow = trim(parent, Vector3.new(0.75, 1.3, 0.75), cf, C.lantern, M.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromHex("FFC873")
+	light.Range = reach or 16
+	light.Brightness = 1.2
+	light.Parent = glow
+end
+
+-- half ring standing in the XY plane
+function Kit.arch(parent: Instance, cf: CFrame, radius: number, thick: number, depth: number, hex: string, material: Enum.Material?)
+	local n = 9
+	local step = math.pi / n
+	for i = 0, n - 1 do
+		local a = (i + 0.5) * step
+		trim(parent, Vector3.new(thick, 2 * (radius + thick / 2) * math.tan(step / 2), depth),
+			cf * CFrame.new(math.cos(a) * radius, math.sin(a) * radius, 0) * CFrame.Angles(0, 0, a), hex, material)
+	end
+end
+
+function Kit.gable(parent: Instance, cf: CFrame, w: number, d: number, rise: number, wallHex: string, roofHex: string)
+	local over = 1.5
+	local half = d / 2 + over
+	local full = rise * half / (d / 2)
+	local angle = math.atan2(full, half)
+	local length = math.sqrt(full * full + half * half) + 0.3
+	for _, side in { -1, 1 } do
+		Kit.wedge(parent, Vector3.new(w, rise, d / 2), cf * CFrame.new(0, rise / 2, side * d / 4) * CFrame.Angles(0, if side == 1 then math.pi else 0, 0), wallHex, M.Plaster)
+		local slab = cf * CFrame.new(0, rise - full / 2 + 0.35, side * half / 2) * CFrame.Angles(side * angle, 0, 0)
+		part(parent, Vector3.new(w + 2.4, 0.7, length), slab, roofHex, M.ClayRoofTiles)
+		for i = 0, 3 do -- each course of tiles overlaps the one below
+			trim(parent, Vector3.new(w + 2.5, 0.3, length / 4 + 0.1), slab * CFrame.new(0, 0.42, (i / 4 - 0.375) * length) * CFrame.Angles(side * -0.07, 0, 0), if i % 2 == 0 then "A94E35" else "C0644A", M.ClayRoofTiles)
+		end
+		-- raised tile ribs give the roof edge a bumpy outline
+		local ribs = math.floor((w + 2) / 1.7)
+		for i = 0, ribs do
+			local x = -(w + 2) / 2 + i * (w + 2) / ribs
+			local rib = trim(parent, Vector3.new(length, 0.7, 0.7), slab * CFrame.new(x, 0.35, 0) * CFrame.Angles(0, math.pi / 2, 0), if i % 3 == 0 then C.terracottaPale else roofHex, M.Slate)
+			rib.Shape = Enum.PartType.Cylinder
+		end
+	end
+	local ridge = trim(parent, Vector3.new(w + 2.6, 1.1, 1.1), cf * CFrame.new(0, rise + 0.75, 0), C.terracottaPale, M.Slate)
+	ridge.Shape = Enum.PartType.Cylinder
+end
+
+-- a wall whose middle-bottom is at cf, facing +Z, with openings left out of it
+type Hole = { x: number, w: number, low: number, high: number }
+local function pierced(parent: Instance, cf: CFrame, length: number, height: number, thick: number, holes: { Hole }, hex: string, material: Enum.Material)
+	table.sort(holes, function(a: Hole, b: Hole)
+		return if a.x == b.x then a.low < b.low else a.x < b.x
+	end)
+	local function fill(x0: number, x1: number, y0: number, y1: number)
+		if x1 - x0 > 0.05 and y1 - y0 > 0.05 then
+			part(parent, Vector3.new(x1 - x0, y1 - y0, thick), cf * CFrame.new((x0 + x1) / 2, (y0 + y1) / 2, -thick / 2), hex, material)
+		end
+	end
+	local edge, i = -length / 2, 1
+	while i <= #holes do
+		-- openings above each other share a column as wide as the widest
+		local x, wide, last = holes[i].x, 0, i
+		while last <= #holes and holes[last].x == x do
+			wide = math.max(wide, holes[last].w)
+			last += 1
+		end
+		fill(edge, x - wide / 2, 0, height)
+		local y = 0
+		for k = i, last - 1 do
+			local hole = holes[k]
+			fill(x - wide / 2, x + wide / 2, y, hole.low)
+			for _, side in { -1, 1 } do
+				local a, b = x + side * hole.w / 2, x + side * wide / 2
+				fill(math.min(a, b), math.max(a, b), hole.low, hole.high)
+			end
+			y = hole.high
+		end
+		fill(x - wide / 2, x + wide / 2, y, height)
+		edge = x + wide / 2
+		i = last
+	end
+	fill(edge, length / 2, 0, height)
+end
+
+-- where the plaster has fallen and the old brick shows
+local BRICKS = { "B9805C", "A96D4C", "C79A74", "9F7556" }
+local function patch(parent: Instance, cf: CFrame, seed: number)
+	trim(parent, Vector3.new(3, 1.9, 0.14), cf, C.stoneDark, M.Cobblestone)
+	for row = -1, 1 do
+		for i = -1, 1 do
+			local k = seed + row * 3 + i
+			if (k * 7) % 5 ~= 0 then
+				trim(parent, Vector3.new(1 + (k * 3 % 4) * 0.12, 0.55, 0.3), cf * CFrame.new(i * 1.2 + (row % 2) * 0.5, row * 0.66, 0.05), BRICKS[k % 4 + 1], M.Brick)
+			end
+		end
+	end
+end
+
+function Kit.window(parent: Instance, cf: CFrame, shutter: string, lit: boolean, flowers: boolean, clear: boolean?)
+	for _, side in { -1, 1 } do
+		trim(parent, Vector3.new(0.5, 4.4, 0.5), cf * CFrame.new(side * 1.4, 0, 0), C.stone, M.Limestone)
+	end
+	trim(parent, Vector3.new(4, 0.75, 0.6), cf * CFrame.new(0, 2.1, 0), C.timber, M.Wood)
+	local pane = trim(parent, Vector3.new(2.3, 3.5, 0.2), cf, if lit then "FFD08A" else C.glass, if lit and not clear then M.Neon else M.Glass)
+	if clear then
+		pane.Transparency = 0.55
+		pane.CanCollide = true
+	end
+	trim(parent, Vector3.new(0.2, 3.5, 0.45), cf, C.timber, M.Wood)
+	for _, y in { -0.6, 0.6 } do
+		trim(parent, Vector3.new(2.3, 0.18, 0.4), cf * CFrame.new(0, y, 0), C.timber, M.Wood)
+	end
+	trim(parent, Vector3.new(3.6, 0.4, 0.9), cf * CFrame.new(0, -2.0, 0.3), C.stone, M.Limestone)
+	for _, side in { -1, 1 } do -- shutters with two battens each
+		local leaf = cf * CFrame.new(side * 2.35, 0, 0.3) * CFrame.Angles(0, side * -0.3, 0)
+		trim(parent, Vector3.new(1.35, 3.8, 0.2), leaf, shutter, M.WoodPlanks)
+		for _, y in { -1.2, 1.2 } do
+			trim(parent, Vector3.new(1.3, 0.35, 0.14), leaf * CFrame.new(0, y, 0.14), C.timber, M.Wood)
+		end
+	end
+	if flowers then
+		trim(parent, Vector3.new(3.2, 0.8, 0.9), cf * CFrame.new(0, -1.9, 0.9), C.terracotta, M.Slate)
+		for i = -1, 1 do
+			egg(parent, Vector3.new(1.4, 1.2, 1.2), cf * CFrame.new(i, -1.2, 0.9), if i == 0 then C.bloom else C.leaf, M.Grass)
+		end
+	end
+end
+
+-- cf is the ground at the middle of the doorway. A door that opens is a Model on a hinge.
+function Kit.door(parent: Instance, cf: CFrame, hex: string, opens: boolean?)
+	local door = Instance.new("Model")
+	door.Name = if opens then "Door" else "ShutDoor"
+	local hinge = trim(door, Vector3.new(0.3, 6.6, 0.3), cf * CFrame.new(-2.1, 3.8, -0.2), C.iron, M.Metal)
+	door.PrimaryPart = hinge
+	local leaf = part(door, Vector3.new(4.1, 6.7, 0.35), cf * CFrame.new(0, 3.85, -0.2), hex, M.WoodPlanks)
+	leaf.Name = "Leaf"
+	for _, y in { 1.8, 5.8 } do
+		trim(door, Vector3.new(3.4, 0.35, 0.5), cf * CFrame.new(-0.3, y, -0.2), C.iron, M.Metal)
+	end
+	local handle = trim(door, Vector3.new(0.35, 0.8, 0.9), cf * CFrame.new(1.5, 3.7, -0.2), C.brass, M.Metal)
+	handle.Name = "Handle"
+	door.Parent = parent
+	for _, side in { -1, 1 } do
+		trim(parent, Vector3.new(0.9, 7.2, 0.9), cf * CFrame.new(side * 2.55, 3.6, 0), C.stone, M.Limestone)
+	end
+	trim(parent, Vector3.new(6.8, 0.9, 1), cf * CFrame.new(0, 7.6, 0), C.timber, M.Wood)
+	part(parent, Vector3.new(6, 0.5, 2), cf * CFrame.new(0, 0.25, 1), C.stone, M.Limestone)
+end
+
+local function table_(parent: Instance, cf: CFrame)
+	part(parent, Vector3.new(4.4, 0.35, 2.8), cf * CFrame.new(0, 2.6, 0), C.timberPale, M.WoodPlanks)
+	for _, x in { -1.8, 1.8 } do
+		for _, z in { -1, 1 } do
+			trim(parent, Vector3.new(0.35, 2.5, 0.35), cf * CFrame.new(x, 1.25, z), C.timber, M.Wood)
+		end
+	end
+	cyl(parent, 0.35, 0.8, cf * CFrame.new(-0.9, 3.2, 0.3), C.tile, M.CeramicTiles)
+	cyl(parent, 0.8, 0.15, cf * CFrame.new(0.7, 2.85, -0.1), C.plaster, M.CeramicTiles)
+	egg(parent, Vector3.new(1.1, 0.7, 0.8), cf * CFrame.new(0.7, 3.1, -0.1), "C98F4E", M.Sandstone)
+	for _, side in { -1, 1 } do -- stools you can sit on
+		local seat = Instance.new("Seat")
+		seat.Anchored = true
+		seat.Size = Vector3.new(1.7, 0.4, 1.7)
+		seat.CFrame = cf * CFrame.new(side * 3.2, 1.6, 0) * CFrame.Angles(0, side * math.pi / 2, 0)
+		seat.Color = Color3.fromHex(C.timberPale)
+		seat.Material = M.WoodPlanks
+		seat.TopSurface = Enum.SurfaceType.Smooth
+		seat.BottomSurface = Enum.SurfaceType.Smooth
+		seat.Parent = parent
+		cyl(parent, 0.45, 1.4, cf * CFrame.new(side * 3.2, 0.7, 0), C.timber, M.Wood)
+	end
+end
+
+local function bed(parent: Instance, cf: CFrame, hex: string)
+	part(parent, Vector3.new(3.4, 1, 6.4), cf * CFrame.new(0, 0.8, 0), C.timber, M.WoodPlanks)
+	part(parent, Vector3.new(3.1, 0.6, 6), cf * CFrame.new(0, 1.5, 0), C.plaster, M.Fabric)
+	part(parent, Vector3.new(3.3, 0.35, 3.9), cf * CFrame.new(0, 1.8, 1.1), hex, M.Fabric)
+	part(parent, Vector3.new(2.3, 0.5, 1.1), cf * CFrame.new(0, 2, -2.2), "F6F0E2", M.Fabric)
+	part(parent, Vector3.new(3.4, 2.8, 0.35), cf * CFrame.new(0, 1.7, -3.3), C.timber, M.WoodPlanks)
+end
+
+local function shelf(parent: Instance, cf: CFrame)
+	for i, y in { 3.4, 5.4 } do
+		trim(parent, Vector3.new(5, 0.25, 1), cf * CFrame.new(0, y, 0.5), C.timber, M.WoodPlanks)
+		for k = -2, 2 do
+			local tall = 0.6 + (k * k + i) % 3 * 0.3
+			cyl(parent, 0.32, tall, cf * CFrame.new(k * 0.95, y + 0.12 + tall / 2, 0.5), ({ C.tile, C.terracotta, C.verdigris, C.brass })[(k + i + 4) % 4 + 1], M.CeramicTiles).CanCollide = false
+		end
+	end
+end
+
+export type House = { w: number, d: number, h: number, wall: string?, shutter: string?, awning: string?, balcony: boolean?, far: boolean?, open: boolean? }
+
+local function rooms(parent: Instance, cf: CFrame, o: House, floors: number, cloth: string, doorX: number)
+	local w, d, h = o.w, o.d, o.h
+	part(parent, Vector3.new(w - 1.6, 0.5, d - 1.6), cf * CFrame.new(0, 0.25, 0), C.timberPale, M.WoodPlanks)
+	local base = cf * CFrame.new(0, 0.5, 0)
+	local away = if doorX < -1 then 1 else -1 -- furnish the side the door does not open on
+	trim(parent, Vector3.new(6, 0.08, 4.4), base * CFrame.new(away * w * 0.2, 0.05, 0.4), cloth, M.Fabric)
+	trim(parent, Vector3.new(5.2, 0.1, 3.6), base * CFrame.new(away * w * 0.2, 0.06, 0.4), C.plaster, M.Fabric)
+	table_(parent, base * CFrame.new(away * w * 0.2, 0, 0.4))
+	shelf(parent, base * CFrame.new(away * w * 0.2, 0, -d / 2 + 0.8))
+	Kit.barrel(parent, base * CFrame.new(-away * (w / 2 - 2.6), 0, d / 2 - 3.4))
+	local ceiling = if floors > 1 then 8.8 else h - 0.7
+	for i = -1, 1 do
+		trim(parent, Vector3.new(0.6, 0.7, d - 2), cf * CFrame.new(i * w * 0.3, ceiling - 0.4, 0), C.timber, M.Wood)
+	end
+	Kit.lamp(parent, cf * CFrame.new(0, ceiling - 1.5, 0), 20)
+	if floors > 1 then
+		-- upstairs, reached by a ladder through a gap in the back corner
+		local gapX, gap = -away * (w / 2 - 2.7), 3.4
+		local back = -d / 2 + 0.8 + gap
+		part(parent, Vector3.new(w - 1.6, 0.6, d / 2 - 0.8 - back), cf * CFrame.new(0, 9, (d / 2 - 0.8 + back) / 2), C.timberPale, M.WoodPlanks)
+		local rest = w - 1.6 - gap - 0.2
+		part(parent, Vector3.new(rest, 0.6, gap), cf * CFrame.new(away * ((w - 1.6) / 2 - rest / 2), 9, back - gap / 2), C.timberPale, M.WoodPlanks)
+		local ladder = Instance.new("TrussPart")
+		ladder.Anchored = true
+		ladder.Size = Vector3.new(2, 10, 2)
+		ladder.CFrame = cf * CFrame.new(gapX, 5.5, -d / 2 + 1.9)
+		ladder.Color = Color3.fromHex(C.timber)
+		ladder.Material = M.Wood
+		ladder.Parent = parent
+		bed(parent, cf * CFrame.new(away * (w / 2 - 3), 9.3, -d / 2 + 4.6), cloth)
+		Kit.crate(parent, cf * CFrame.new(-away * (w / 2 - 2.4), 9.3, d / 2 - 2.6), 2)
+		Kit.lamp(parent, cf * CFrame.new(0, h - 2.2, 0), 16)
+	else
+		bed(parent, base * CFrame.new(-away * (w / 2 - 3), 0, -d / 2 + 4.6), cloth)
+	end
+end
+
+-- cf is the ground at the middle of the house; the front looks along +Z
+function Kit.house(parent: Instance, cf: CFrame, o: House)
+	local w, d, h = o.w, o.d, o.h
+	local wall, shutter = o.wall or C.plaster, o.shutter or C.tile
+	Kit.gable(parent, cf * CFrame.new(0, h, 0), w, d, d * 0.3, wall, C.terracotta)
+	part(parent, Vector3.new(w + 0.8, 0.7, d + 0.8), cf * CFrame.new(0, h - 0.35, 0), C.stone, M.Limestone)
+	part(parent, Vector3.new(2, 5, 2), cf * CFrame.new(w * 0.3, h + d * 0.3, -d * 0.2), wall, M.Plaster)
+	part(parent, Vector3.new(2.6, 0.6, 2.6), cf * CFrame.new(w * 0.3, h + d * 0.3 + 2.7, -d * 0.2), C.terracotta, M.Slate)
+	local columns = math.max(2, math.floor(w / 6))
+	local floors = math.max(1, math.floor(h / 8))
+	if o.far then
+		part(parent, Vector3.new(w, h, d), cf * CFrame.new(0, h / 2, 0), wall, M.Plaster)
+		for i = 1, columns do
+			local x = (i - (columns + 1) / 2) * w / columns
+			trim(parent, Vector3.new(1.8, 2.8, 0.3), cf * CFrame.new(x, h * 0.55, d / 2), C.glass, M.Glass)
+			for _, side in { -1, 1 } do
+				trim(parent, Vector3.new(0.9, 3, 0.35), cf * CFrame.new(x + side * 1.4, h * 0.55, d / 2), shutter, M.WoodPlanks)
+			end
+		end
+		return
+	end
+
+	local doorAt = math.ceil(columns / 2)
+	local function column(i: number): number
+		return (i - (columns + 1) / 2) * w / columns
+	end
+	local doorX = column(doorAt)
+	local onBalcony = o.balcony and floors > 1
+	if o.open then
+		local front: { Hole }, side: { Hole } = {}, {}
+		for f = 0, floors - 1 do
+			for i = 1, columns do
+				if i ~= doorAt then
+					table.insert(front, { x = column(i), w = 2.4, low = 3.8 + f * 7, high = 7.4 + f * 7 })
+				elseif f == 0 then
+					table.insert(front, { x = doorX, w = 4.3, low = 0, high = 7.3 })
+				elseif onBalcony then
+					table.insert(front, { x = doorX, w = 3.6, low = 9.3, high = h - 0.8 })
+				else
+					table.insert(front, { x = doorX, w = 2.4, low = 10.8, high = 14.4 })
+				end
+			end
+			table.insert(side, { x = 0, w = 2.4, low = 3.8 + f * 7, high = 7.4 + f * 7 })
+		end
+		pierced(parent, cf * CFrame.new(0, 0, d / 2), w, h, 0.8, front, wall, M.Plaster)
+		pierced(parent, cf * CFrame.new(0, 0, -d / 2) * CFrame.Angles(0, math.pi, 0), w, h, 0.8, {}, wall, M.Plaster)
+		for _, s in { -1, 1 } do
+			pierced(parent, cf * CFrame.new(s * w / 2, 0, 0) * CFrame.Angles(0, s * math.pi / 2, 0), d - 1.6, h, 0.8, table.clone(side), wall, M.Plaster)
+		end
+		rooms(parent, cf, o, floors, shutter, doorX)
+	else
+		part(parent, Vector3.new(w, h, d), cf * CFrame.new(0, h / 2, 0), wall, M.Plaster)
+	end
+
+	-- stone footing, left open at the door
+	local foot = 2.8
+	for _, s in { -1, 1 } do
+		part(parent, Vector3.new(0.4, foot, d + 0.8), cf * CFrame.new(s * (w / 2 + 0.2), foot / 2, 0), C.stoneDark, M.Cobblestone)
+		local from, to = doorX + s * 2.3, s * (w / 2 + 0.4)
+		part(parent, Vector3.new(math.abs(to - from), foot, 0.4), cf * CFrame.new((from + to) / 2, foot / 2, d / 2 + 0.2), C.stoneDark, M.Cobblestone)
+		for i = 0, math.floor(h / 1.5) - 3 do -- interlocking corner stones
+			local long = if i % 2 == 0 then 2.1 else 1.3
+			trim(parent, Vector3.new(long, 1.3, 0.35), cf * CFrame.new(s * (w / 2 - long / 2 + 0.15), foot + 0.8 + i * 1.5, d / 2 + 0.05), if i % 3 == 0 then C.stoneDark else C.stone, M.Limestone)
+			trim(parent, Vector3.new(0.35, 1.3, 3.4 - long), cf * CFrame.new(s * (w / 2 + 0.05), foot + 0.8 + i * 1.5, d / 2 - (3.4 - long) / 2 + 0.15), if i % 3 == 1 then C.stoneDark else C.stone, M.Limestone)
+		end
+		for f = 0, floors - 1 do
+			Kit.window(parent, cf * CFrame.new(s * (w / 2 + 0.1), 5.6 + f * 7, 0) * CFrame.Angles(0, s * math.pi / 2, 0), shutter, false, false, o.open)
+		end
+		patch(parent, cf * CFrame.new(s * (w / 2 + 0.05), h * 0.72, -d * 0.3) * CFrame.Angles(0, s * math.pi / 2, 0), 5 + s)
+	end
+	if not onBalcony then -- fallen plaster between the windows
+		for i = 1, columns - 1 do
+			patch(parent, cf * CFrame.new((column(i) + column(i + 1)) / 2, h - 2.7, d / 2 + 0.05), i * 2 + math.floor(w))
+		end
+	end
+	local beams = math.floor(w / 2)
+	for i = 0, beams do -- roof beams poke out under the eaves
+		trim(parent, Vector3.new(0.6, 0.7, 1.7), cf * CFrame.new((i / beams - 0.5) * (w - 0.8), h - 1.05, d / 2 + 0.7), C.timber, M.Wood)
+	end
+
+	for f = 0, floors - 1 do
+		for i = 1, columns do
+			local x = column(i)
+			if i == doorAt and f == 0 then
+				Kit.door(parent, cf * CFrame.new(x, 0, d / 2 + 0.1), shutter, o.open)
+				Kit.lamp(parent, cf * CFrame.new(x + 3.6, 7, d / 2 + 1))
+			elseif i == doorAt and onBalcony then
+				if not o.open then
+					trim(parent, Vector3.new(3.6, h - 10.1, 0.3), cf * CFrame.new(x, (h + 8.5) / 2, d / 2 + 0.1), shutter, M.WoodPlanks)
+				end
+				for _, s in { -1, 1 } do -- shutters folded back
+					trim(parent, Vector3.new(1.7, h - 10.4, 0.25), cf * CFrame.new(x + s * 2.7, (h + 8.5) / 2, d / 2 + 0.25), shutter, M.WoodPlanks)
+				end
+			else
+				Kit.window(parent, cf * CFrame.new(x, 5.6 + f * 7, d / 2 + 0.1), shutter, (i + f) % 3 == 0, f > 0, o.open)
+			end
+		end
+	end
+	if onBalcony then
+		local y = 9
+		part(parent, Vector3.new(w * 0.7, 0.6, 3.4), cf * CFrame.new(0, y, d / 2 + 1.7), C.timber, M.WoodPlanks)
+		part(parent, Vector3.new(w * 0.7, 0.35, 0.35), cf * CFrame.new(0, y + 3, d / 2 + 3.2), C.timber, M.Wood)
+		for i = 0, 8 do
+			trim(parent, Vector3.new(0.25, 2.8, 0.25), cf * CFrame.new((i / 8 - 0.5) * w * 0.68, y + 1.6, d / 2 + 3.2), C.timber, M.Wood)
+		end
+		for _, side in { -1, 1 } do
+			trim(parent, Vector3.new(0.6, 0.6, 4.2), cf * CFrame.new(side * w * 0.28, y - 1.6, d / 2 + 1.3) * CFrame.Angles(-0.8, 0, 0), C.timber, M.Wood)
+		end
+	end
+	if o.awning then
+		for i = 0, 5 do
+			trim(parent, Vector3.new(w * 0.12, 0.25, 5.5), cf * CFrame.new((i - 2.5) * w * 0.12, 8.8, d / 2 + 2.6) * CFrame.Angles(0.3, 0, 0), if i % 2 == 0 then o.awning else C.plaster, M.Fabric)
+		end
+		for _, side in { -1, 1 } do
+			trim(parent, Vector3.new(0.35, 8, 0.35), cf * CFrame.new(side * w * 0.33, 4, d / 2 + 5), C.timber, M.Wood)
+		end
+		-- a stall under the awning
+		local stall = cf * CFrame.new(w * 0.27, 0, d / 2 + 3)
+		part(parent, Vector3.new(5, 0.3, 2.2), stall * CFrame.new(0, 2.8, 0), C.timberPale, M.WoodPlanks)
+		part(parent, Vector3.new(4.6, 2.6, 1.8), stall * CFrame.new(0, 1.3, 0), C.timber, M.WoodPlanks)
+		for i = -2, 2 do
+			egg(parent, Vector3.new(0.7, 0.45, 1.5), stall * CFrame.new(i * 0.9, 3.15, 0) * CFrame.Angles(0, i * 0.15, 0), if i % 2 == 0 then "8FB2B8" else C.coralPale, M.Slate)
+		end
+	end
+end
+
+function Kit.barrel(parent: Instance, cf: CFrame)
+	cyl(parent, 1.2, 3, cf * CFrame.new(0, 1.5, 0), C.timberPale, M.WoodPlanks)
+	for _, y in { 0.6, 2.4 } do
+		cyl(parent, 1.28, 0.25, cf * CFrame.new(0, y, 0), C.iron, M.Metal)
+	end
+end
+
+function Kit.crate(parent: Instance, cf: CFrame, s: number)
+	part(parent, Vector3.new(s, s, s), cf * CFrame.new(0, s / 2, 0), C.timberPale, M.WoodPlanks)
+	for _, y in { 0.15, s - 0.15 } do
+		trim(parent, Vector3.new(s + 0.25, 0.4, s + 0.25), cf * CFrame.new(0, y, 0), C.timber, M.Wood)
+	end
+end
+
+function Kit.cypress(parent: Instance, cf: CFrame, h: number)
+	cyl(parent, 0.5, 3, cf * CFrame.new(0, 1.5, 0), C.timber, M.Wood)
+	egg(parent, Vector3.new(h * 0.26, h, h * 0.26), cf * CFrame.new(0, 1.5 + h / 2, 0), C.cypress, M.Grass)
+	egg(parent, Vector3.new(h * 0.31, h * 0.6, h * 0.31), cf * CFrame.new(0, 1.2 + h * 0.32, 0), C.leaf, M.Grass)
+end
+
+-- many small tilted leaf clumps read as a plant; a few big balls read as balloons
+function Kit.bush(parent: Instance, cf: CFrame, s: number, bloom: boolean?)
+	for i = 0, 10 do
+		local a, up = i * 2.4, (i % 4) / 3
+		local reach = s * 0.55 * (1 - up * 0.55)
+		local size = s * (0.62 - up * 0.14)
+		local clump = cf * CFrame.new(math.cos(a) * reach, s * (0.15 + up * 0.55), math.sin(a) * reach * 0.8)
+		egg(parent, Vector3.new(size, size * 0.62, size * 0.8), clump * CFrame.Angles(a, a * 1.7, 0.5), if i % 3 == 0 then C.cypress else C.leaf, M.Grass)
+		if bloom then
+			egg(parent, Vector3.new(1, 0.7, 1) * (s * 0.2), clump * CFrame.new(0, size * 0.3, size * 0.3), if i % 4 == 0 then "E58BB0" else C.bloom, M.Fabric)
+		end
+	end
+end
+
+-- flowers falling down a wall
+function Kit.trail(parent: Instance, cf: CFrame, length: number, bloom: boolean)
+	for i = 0, math.floor(length * 1.6) do
+		local drop = i / 1.6
+		local x = math.sin(i * 2.3) * (1.5 - drop / length)
+		egg(parent, Vector3.new(1.3, 0.9, 0.7), cf * CFrame.new(x, -drop, 0) * CFrame.Angles(0, 0, i), if bloom and i % 3 ~= 0 then C.bloom else C.leaf, M.Grass)
+	end
+end
+
+-- a rowing boat, bow toward +Z
+function Kit.boat(parent: Instance, cf: CFrame, hex: string)
+	part(parent, Vector3.new(3, 0.4, 9), cf * CFrame.new(0, 0.3, 0), C.timber, M.WoodPlanks)
+	for _, side in { -1, 1 } do
+		for i, hexNow in { C.plaster, hex } do
+			local y, lean = 0.2 + i * 0.95, side * -0.35
+			part(parent, Vector3.new(0.3, 1.1, 9), cf * CFrame.new(side * (1.5 + i * 0.33), y, -0.5) * CFrame.Angles(0, 0, lean), hexNow, M.WoodPlanks)
+			part(parent, Vector3.new(0.3, 1.1, 4.2), cf * CFrame.new(side * (0.75 + i * 0.2), y + 0.15, 5.6) * CFrame.Angles(0, side * -0.46, 0) * CFrame.Angles(0, 0, lean), hexNow, M.WoodPlanks)
+		end
+	end
+	part(parent, Vector3.new(4, 2, 0.4), cf * CFrame.new(0, 1.2, -5), hex, M.WoodPlanks)
+	for _, z in { -2.5, 1.5 } do
+		trim(parent, Vector3.new(4.1, 0.3, 1.1), cf * CFrame.new(0, 1.7, z), C.timberPale, M.WoodPlanks)
+	end
+end
+
+return Kit

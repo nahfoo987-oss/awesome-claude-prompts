@@ -11,7 +11,7 @@ local Items = require(ReplicatedStorage.Shared.Items)
 local Creatures = require(ReplicatedStorage.Shared.Creatures)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local World = require(script.Parent.World)
-local Beasts = require(script.Parent.Beasts)
+local Doors = require(script.Parent.Doors)
 
 local FORGE_REACH = 20
 
@@ -34,10 +34,11 @@ else
 	warn("Ebb Run: saving is off:", result)
 end
 
-type Session = { run: any, profile: any, canSave: boolean, helper: Model? }
+type Session = { run: any, profile: any, canSave: boolean, helper: Part? }
 local sessions: { [Player]: Session } = {}
 
 local town = World.build()
+Doors.start(Workspace)
 local seabed: Folder? = nil
 local spots: { any } = {}
 local builtEbb = 0
@@ -200,9 +201,18 @@ local function moveHelper(player: Player, session: Session, root: BasePart)
 	end
 	local helper = session.helper
 	if not helper then
-		local body = Beasts.make(owned)
+		-- each player's screen draws the creature on this invisible part
+		local body = Instance.new("Part")
 		body.Name = player.Name .. "Helper"
-		body:PivotTo(CFrame.new(root.Position))
+		body.Size = Vector3.one
+		body.Transparency = 1
+		body.Anchored = true
+		body.CanCollide = false
+		body.CanQuery = false
+		body.CanTouch = false
+		body.CFrame = CFrame.new(root.Position)
+		body:SetAttribute("Kind", owned)
+		body:AddTag("Sculpt")
 		body.Parent = Workspace
 		session.helper = body
 		helper = body
@@ -220,12 +230,12 @@ local function moveHelper(player: Player, session: Session, root: BasePart)
 			target = root.Position + toward.Unit * math.min(7, toward.Magnitude) + Vector3.new(0, -3, 0)
 		end
 	end
-	local body = helper :: Model
-	local pose = body:GetPivot()
+	local body = helper :: Part
+	local pose = body.CFrame
 	local place = pose.Position:Lerp(target, 0.35)
 	local step = Vector3.new(target.X - pose.X, 0, target.Z - pose.Z)
 	-- bodies are built facing +Z, so look the opposite way
-	body:PivotTo(if step.Magnitude > 0.5 then CFrame.lookAt(place, place - step) else pose - pose.Position + place)
+	body.CFrame = if step.Magnitude > 0.5 then CFrame.lookAt(place, place - step) else pose - pose.Position + place
 end
 
 local sinceSend = 0

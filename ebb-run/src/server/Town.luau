@@ -1,8 +1,9 @@
 --!strict
 -- Saltmere Harbour: plaster, terracotta and tile above a dark high-water line.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local Kit = require(script.Parent.Kit)
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local C, M = Kit.COLOURS, Enum.Material
 local part, trim, cyl, egg = Kit.part, Kit.trim, Kit.cyl, Kit.egg
 
@@ -266,16 +267,16 @@ end
 
 local function homes(root: Instance)
 	local house = Kit.house
-	house(root, at(-60, TOP, -24, 0.08), { w = 20, d = 14, h = 16, balcony = true, wall = C.plasterWarm })
-	house(root, at(-85, TOP, -26, -0.05), { w = 17, d = 14, h = 11, awning = C.terracotta, shutter = "4C6E86" })
-	house(root, at(58, TOP, -26, -0.08), { w = 20, d = 14, h = 17, balcony = true, shutter = "4C6E86" })
-	house(root, at(84, TOP, -24, 0.06), { w = 17, d = 13, h = 11, awning = C.tile, wall = C.plasterRose })
+	house(root, at(-60, TOP, -24, 0.08), { w = 20, d = 14, h = 16, balcony = true, wall = C.plasterWarm, open = true })
+	house(root, at(-85, TOP, -26, -0.05), { w = 17, d = 14, h = 11, awning = C.terracotta, shutter = "4C6E86", open = true })
+	house(root, at(58, TOP, -26, -0.08), { w = 20, d = 14, h = 17, balcony = true, shutter = "4C6E86", open = true })
+	house(root, at(84, TOP, -24, 0.06), { w = 17, d = 13, h = 11, awning = C.tile, wall = C.plasterRose, open = true })
 	house(root, at(-80, UPPER, -66), { w = 18, d = 13, h = 15, wall = C.plasterRose })
 	house(root, at(-56, UPPER, -68), { w = 15, d = 13, h = 11 })
-	house(root, at(-8, UPPER, -67), { w = 18, d = 13, h = 12, awning = C.tile, wall = C.plasterWarm })
-	house(root, at(14, UPPER, -66), { w = 14, d = 13, h = 17 })
+	house(root, at(-8, UPPER, -67), { w = 18, d = 13, h = 12, awning = C.tile, wall = C.plasterWarm, open = true })
+	house(root, at(14, UPPER, -66), { w = 14, d = 13, h = 17, open = true })
 	house(root, at(38, UPPER, -68), { w = 17, d = 13, h = 12, wall = C.plasterRose })
-	house(root, at(60, UPPER, -66), { w = 16, d = 13, h = 17, shutter = "4C6E86", balcony = true })
+	house(root, at(60, UPPER, -66), { w = 16, d = 13, h = 17, shutter = "4C6E86", balcony = true, open = true })
 	house(root, at(83, UPPER, -67), { w = 18, d = 13, h = 12, wall = C.plasterWarm })
 	-- the town climbs the hill behind; nobody goes there yet
 	local random = Random.new(12)

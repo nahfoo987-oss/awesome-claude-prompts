@@ -10,6 +10,18 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
 5. Try a phone size in the device emulator: buttons must not cover the movement controls.
 6. After publishing with API access on: rejoin and check your items and helpers are still there.
 
+## New and not yet seen in Studio
+- Creatures and the egg are sculpted meshes, built on each player's screen from `src/shared/Sculpts`. Output must not
+  say "sculpted creatures are off". **Before publishing, turn on Experience Settings > Security > Allow Mesh / Image
+  APIs**, or players get the old simple bodies. The longer-term fix is to import `assets/*.glb` and use those.
+- Look at each creature up close: right way out, painted, feet on the ground, legs and tails moving. Four live in town
+  (mudpup in the square, bellcrab by the forge, skimmer by the tower, lampfin on the west quay); more appear on the sand.
+- Seven houses open: the four on the quay and three on the terrace. Try each door, sit on a stool, climb the ladder,
+  step onto a balcony. Check the camera is comfortable indoors.
+- Sounds: sea, gulls, wind, guitar, forge fire, bell, water leaving and returning, pickup, banking, anvil, hatching,
+  door, creature calls. Nobody has listened to them in the game yet; set levels in `src/shared/Sounds.luau`.
+- About 5,500 parts now. Measure frame rate on a phone before adding more.
+
 ## Play-test log (Studio 0.751, one player, unpublished place)
 This run was on the old block-out, before Saltmere Harbour and the new interface. The rules are the same, but
 repeat steps 0 to 5 on the new build, above all the phone layout.
