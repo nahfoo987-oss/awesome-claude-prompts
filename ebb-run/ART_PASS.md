@@ -1,37 +1,85 @@
-# Art pass: make Ebb Run stop looking like blocks
+# Art pass: make Ebb Run look like a finished game
 
-For the Claude on the computer with Roblox Studio (MCP connected). The owner says the block-out looks bad. Fix that.
+For the Claude on the computer with Roblox Studio (MCP connected). The owner rejected the block-out. Rebuild the look
+completely; keep the working rules and scripts. This file is the shared design bible: every agent works from it.
 
 ## Target
-Art direction B, "Bell of the Drowned": `art/dir_drowned.png` (renderer `art/directions.py`), with brighter daylight
-while the tide is in. Maritime fantasy, handcrafted stylized realism, readable from one screenshot.
-Weathered stone, timber, brass, verdigris roofs, teal glow, warm windows, a visible high-water line on structures.
+Direction: **the one the owner picks**. Until they say otherwise use `art/concepts/2_saltmere_harbour.jpg`, which fits
+their written brief best (coastal Mediterranean, warm town against cool sea).
+Also: `creatures.jpg` (four species) and `screen_mockup.jpg` (interface and how far real-time meshes should go).
+These are AI-generated concept pictures, not screenshots. Match mood, shapes, colour and materials, not every detail.
+Two known errors in them: in picture 2 the companion is just an otter (use our four species), and in the mockup the sea is in, not out.
 
-## Before building
-1. Check which tools and skills you have. Use every one that helps (Blender, Roblox Studio, art direction,
-   frontend design, game UI, research). Search for missing ones; read any third-party skill or repo before installing.
-2. Look up current Roblox guidance on lighting, terrain water, SurfaceAppearance and mesh import.
-3. Gather references (DREDGE, Sea of Thieves, A Short Hike, Arcane Odyssey, Deepwoken). Study, never copy.
+**Maritime fantasy, handcrafted stylized realism.** Recognizable from one screenshot. Not a simulator, not generic
+medieval, not a pile of mismatched packs. Plain low-poly blocks are not an art style.
 
-## Order of work. Screenshot in Studio after each step and compare with the target
-1. Atmosphere (biggest change, cheapest): Future lighting, Atmosphere, Bloom, ColorCorrection, SunRays, sky,
-   terrain sand and rock, terrain water or a proper water surface with foam that still drains and returns.
-2. One finished corner seen from the dock: bell ring, one house, forge, dock, a patch of seabed.
-   STOP and show the owner. Continue only when they like it.
-3. The rest of Saltmere, the three seabed layouts, loot, the egg, four creatures with distinct silhouettes.
-4. Interface: small, nautical, readable on a phone. Sound: bell, ambience, returning water, with licences.
+| Thing | Rule |
+|---|---|
+| Colours | deep sea 1F4E5F, shallows 5FB3B3, wet sand 8C7A62, dry sand D9C29A, plaster EFE6D2, terracotta B8583C, driftwood 6E5A4B, moss 6F8A4E, lantern F2B441 |
+| Materials | weathered timber, glazed ceramic, brass, stone, salt |
+| Signature | a dark high-water line at the same height on every wall, post and stair |
+| Light | warm town, cool sea; lantern gold only marks useful things |
+| Feeling | peaceful, mysterious, sometimes unsettling |
+| Screen | brass tide dial, small item strip, nothing else; no gradients, shop buttons or pop-ups; touch corners free |
 
-## Assets
-- Sources: Roblox Creator Store free assets, Kenney, Quaternius, Poly Haven, ambientCG.
-- Creator Store models can carry harmful scripts. Delete every Script, LocalScript and ModuleScript inside an
-  inserted model, avoid anything with `require(<number>)`, and check before saving.
-- Recolour to one palette. The bell, forge, egg and creatures are our own, made in Blender (install it if missing).
-- Keep a list in `assets/SOURCES.md`: name, link, author, licence.
-- Meshes: at most 20,000 triangles. If you cannot import a mesh yourself, export the FBX and give the owner exact clicks.
+## Use the Studio tools for this
+From https://create.roblox.com/docs/studio/mcp (18 Dec 2026):
+- `search_asset` + `insert_asset`: free Creator Store models, textures, audio.
+- `generate_mesh`: textured mesh from words. `store_image` + `generate_procedural_model`: build from a concept picture.
+- `generate_material`: plaster, terracotta, ceramic, wet sand, timber, in our colours.
+- `screen_capture` after every step, at player eye height. Video for the tide moving.
+- `start_stop_play`, `character_navigation`, `get_console_output`: check the game still works.
+- `skill`, `http_get`: Roblox's own guidance on lighting, performance and devices.
+
+## Other resources: what each is for
+Check licence, last update and usefulness before adopting anything. Use what helps; do not install overlapping tools.
+
+| Job | Use | Skip for now |
+|---|---|---|
+| Original meshes, rigs, animation | Blender with Blender MCP or Python (`art/directions.py` is an example) | Sverchok, unless a kit needs it |
+| Town, ruins, props, plants | Quaternius (pages below say CC0), Kenney, Creator Store | random packs that clash |
+| Textures and light | Poly Haven, ambientCG, Material Maker | photo-real textures as they come |
+| Small meshes | Blender decimate, then Meshoptimizer if needed | |
+| Sound | Creator Store audio, Freesound, OpenGameArt (check each licence) | |
+| Human animation | Mixamo (check terms), `generate_animation` | |
+| Interface study | Game UI Database, DREDGE, Sea of Thieves | copying any of them |
+| Code | Rojo (in use), StyLua, Selene, Luau LSP; Fusion for the new interface; ProfileStore before public release | Matter, Jecs, Nevermore, Zap, Charm, Vide, React Lua, roblox-ts |
+| Layout | hand-made seabeds | WaveFunctionCollapse, noise terrain, Recast, LDtk |
+
+Quaternius packs that fit, CC0 on their page 23 Dec 2026: `piratekit` (71), `ultimatemodularruins` (90),
+`stylizednaturemegakit` (116), `medievalvillagemegakit` (304), `cutefish` (52, background life only),
+all at `https://quaternius.com/packs/<name>.html`. Repaint them to our palette and add the high-water line so they match.
+
+Skills: look through what is installed and use those for art direction, Blender, colour, lighting, materials,
+character design, interface, Roblox and sound. Do not install dozens blindly. If you use several agents, split by
+place, creatures, interface and sound, plus one critic who compares each screenshot with the target. Only one edits
+the open Studio place at a time.
+
+## Must be our own work
+Bell tower, forge, egg, four creatures, crafted items. Packs are for background pieces.
+- **skimmer**: flat glider on stilt legs with terracotta sail fins; skims shallow water; spots far loot.
+- **bellcrab**: crab wearing a verdigris bell; rocks and wrecks; rings when the tide turns.
+- **lampfin**: tall upright fish with a lantern fin; dark places; lights hidden things.
+- **mudpup**: chubby mud salamander with coral gills and moss; soft sand; digs.
+The special helper abilities above are ideas for later. In this pass give looks, idle and movement only.
+
+## Order. Stop where it says stop
+0. Save a "before" screenshot. Finish or stop any running play-test first and commit its fixes.
+1. Light, sky, air haze, terrain sand and rock, water with foam that still drains and returns.
+2. **One finished corner**: bell tower, forge, one house, dock with high-water line, a patch of seabed with
+   tide pools. Take three eye-level screenshots beside the concept picture. Have a critic list what still looks
+   cheap, fix it, repeat until the list is short. **STOP. Show the owner.**
+3. After a yes: gathering square, three recognizable buildings, clear views to the sea, three designed seabeds.
+4. The Ebb as an event: bell, birds scatter, water pulls back, wet sand shines, new sounds; return is seen and heard early.
+5. Creatures, egg and hatching; forge with sparks, hammer and maker's mark; the new interface; sound.
 
 ## Do not break
-- `World.build()` still returns `water`, `bell`, `forge`, `dock`, and gameplay keeps working.
-- The place is built from this folder by Rojo, so save art as `.rbxm` under `assets/`, map it in
-  `default.project.json`, and have `World.luau` clone it. Work done only in the open place gets lost.
-- Run the tests in `tests/`, play-test per `STUDIO_CHECK.md`, check frame rate with a phone preset.
-- Commit and push on this branch after each step. Say what you could not do or test; never claim a check you did not run.
+- Creator Store models can hide harmful scripts. Delete every Script, LocalScript and ModuleScript inside anything
+  inserted, and check before saving.
+- Record every outside asset in `assets/SOURCES.md`: name, link, author, licence.
+- Meshes at most 20,000 triangles; reuse meshes; check speed with a phone preset.
+- `World.build()` still returns `water`, `bell`, `forge`, `dock`. Do not change `Tide`, `Run`, `Forge` or `Profile` rules.
+- The place is built by Rojo: save art as `.rbxm` under `assets/`, map it in `default.project.json`, clone it from
+  `World.luau`. Work left only in the open place gets lost.
+- Run `tests/`, commit and push after each step. Say plainly what you did not do or test.
+- Not now: shops, combat, trading, breeding, AI villagers, bigger maps.
