@@ -1,9 +1,11 @@
-"""Throwaway style test: renders one Ebb Run scene. Usage: python style_test.py out.png [samples]"""
+"""Throwaway style test: renders one Ebb Run scene. Usage: python style_test.py out.png [samples] [dusk|bright]"""
 import math, random, sys
 import bpy, bmesh
 from mathutils import Vector, noise
 
 random.seed(11)
+MOOD = sys.argv[3] if len(sys.argv) > 3 else "dusk"
+BRIGHT = MOOD == "bright"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -80,7 +82,7 @@ def terrain():
     nt.links.new(at.outputs["Alpha"], b.inputs["Roughness"])
     me = o.data; me.materials[0] = m
     col = me.color_attributes.new("col", "FLOAT_COLOR", "POINT")
-    wet, dry, pool = Vector(rgb("7E6A55")), Vector(rgb("DDC08F")), Vector(rgb("3F9C9A"))
+    wet, dry, pool = (Vector(rgb(c)) for c in (("C79E6B", "F6DA9C", "35C4C0") if BRIGHT else ("7E6A55", "DDC08F", "3F9C9A")))
     for i, v in enumerate(me.vertices):
         x, y, z = v.co
         t = max(0.0, min(1.0, (z - 0.05) / 0.7))
@@ -112,9 +114,9 @@ def wave(y0, high, colour):
         for _ in range(2):
             blob(random.uniform(.06, .16), mat("F4FBF8", .9, .2), a.lerp(b, random.random()) + Vector((0, random.uniform(-.5, .1), random.uniform(-.4, .25))), sub=1)
 
-wave(24, 3.0, "2FA39F")
-wave(19.5, .7, "4FBBB0")
-box((140, 80, 1), mat("1F5F72", 0.15), (0, 67, -0.15), bevel=0)
+wave(24, 3.0, "17B3C4" if BRIGHT else "2FA39F")
+wave(19.5, .7, "5FD8D0" if BRIGHT else "4FBBB0")
+box((140, 80, 1), mat("1C86B8" if BRIGHT else "2C5868", 0.15), (0, 67, -0.15), bevel=0)
 
 # dock with rails and rope
 for i in range(30):
@@ -274,6 +276,28 @@ for cx_, cz_ in ((-34, 17), (-6, 23), (22, 16), (44, 22)):
     for _ in range(9):
         blob(random.uniform(1.6, 3.4), mat("FFEBDD", 1.0, .35), (cx_ + random.uniform(-6, 6), 95 + random.uniform(-3, 3), cz_ + random.uniform(-1, 1.2)), (1.3, 1, .6), sub=2, jag=.08)
 
+
+# depth: pines on the headlands, hazy far coast, visible sun
+def pine(x, y, z, h):
+    cone(h * .07, h * .05, h * .3, mat("5B4636"), (x, y, z + h * .15), 6)
+    green = random.choice(("3E8A4C", "57A04A", "2F7350") if BRIGHT else ("31463A", "3D5540", "8A4A2E"))
+    for k in range(3):
+        cone(h * (.3 - k * .06), 0.0, h * .38, mat(green), (x, y, z + h * (.38 + k * .22)), 7)
+for mx, my, mr, mh, n in ((-30, 25, 9, 5.5, 26), (33, 31, 10, 6.5, 40)):
+    for _ in range(n):
+        a = random.uniform(0, math.tau); r = random.uniform(.15, .8) * mr
+        if mx < 0 and math.hypot(math.cos(a) * r - 1, math.sin(a) * r + 1) < 3.2:
+            continue
+        pine(mx + math.cos(a) * r, my + math.sin(a) * r, mh * (1 - r / mr) + 1.2, random.uniform(2.2, 4.0))
+for y_, colour, lift in ((105, "5C8FA0" if BRIGHT else "7E6673", .25), (130, "8DB8C8" if BRIGHT else "A98889", .45)):
+    for _ in range(16):
+        x = random.uniform(-110, 110)
+        if -12 < x < 34:
+            continue
+        blob(random.uniform(7, 14), mat(colour, 1.0, lift), (x, y_ + random.uniform(-4, 4), -1), (1.5, 1, random.uniform(.35, .6)), sub=2, jag=.18)
+if not BRIGHT:
+    blob(5.0, mat("FFE2A8", 1.0, 5), (14, 150, 9.5), sub=4, jag=0)
+
 # warm low sun, gradient sky, low camera near player height
 sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.2; sun.color = (1.0, 0.72, 0.46); sun.angle = 0.05
 so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(64), 0, math.radians(-55)); scene.collection.objects.link(so)
@@ -283,14 +307,16 @@ tc = nt.nodes.new("ShaderNodeTexCoord"); sep = nt.nodes.new("ShaderNodeSeparateX
 ramp = nt.nodes.new("ShaderNodeValToRGB")
 nt.links.new(tc.outputs["Generated"], sep.inputs[0]); nt.links.new(sep.outputs["Z"], ramp.inputs[0])
 els = ramp.color_ramp.elements
-els[0].position, els[0].color = 0.0, rgb("FFD6A5"); els[1].position, els[1].color = 0.38, rgb("3F78B5")
-els.new(0.11).color = rgb("A9D3DE")
+els[0].position, els[0].color = 0.0, rgb("D4F0FA" if BRIGHT else "FFBE86"); els[1].position, els[1].color = 0.38, rgb("2F8FE0" if BRIGHT else "55618C")
+els.new(0.11).color = rgb("8FD3F5" if BRIGHT else "E5A8A0")
 nt.links.new(ramp.outputs[0], bg.inputs["Color"]); bg.inputs["Strength"].default_value = 0.85
 cam = bpy.data.cameras.new("cam"); cam.lens = 30
 cam.dof.use_dof = True; cam.dof.aperture_fstop = 1.2; cam.dof.focus_distance = 14.5
 co = bpy.data.objects.new("cam", cam); scene.collection.objects.link(co); scene.camera = co
+if BRIGHT:
+    sun.color = (1.0, 0.93, 0.82); sun.energy = 4.6; so.rotation_euler = (math.radians(42), 0, math.radians(-35))
 co.location = Vector((5.0, -15.5, 6.0))
-co.rotation_euler = (Vector((-0.8, 3.0, 1.5)) - co.location).to_track_quat("-Z", "Y").to_euler()
+co.rotation_euler = (Vector((-0.8, 3.0, 2.5)) - co.location).to_track_quat("-Z", "Y").to_euler()
 
 scene.render.engine = "CYCLES"; scene.cycles.samples = int(sys.argv[2]) if len(sys.argv) > 2 else 96
 scene.cycles.use_denoising = True

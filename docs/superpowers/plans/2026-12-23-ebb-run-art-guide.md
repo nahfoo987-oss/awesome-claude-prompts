@@ -21,7 +21,7 @@ Roblox's export settings, general specifications and polished-assets pages were 
 - Textures: 1024x1024 at most; smaller is cheaper.
 
 ## Style test
-`ebb-run/art/style_test.py` renders `style_test.png`. It is a throwaway mood check rendered in Blender, not how Roblox will look.
+`ebb-run/art/style_test.py` renders `style_dusk.png` and `style_bright.png`. It is a throwaway mood check rendered in Blender, not how Roblox will look.
 
 ## Made in Blender vs elsewhere
 - Blender: models, UVs, creature rigs and animation, preview and thumbnail renders.
