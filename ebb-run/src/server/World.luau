@@ -161,7 +161,7 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Take"
 		prompt.ObjectText = item
-		prompt.MaxActivationDistance = 10
+		prompt.MaxActivationDistance = 8
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = p
 		table.insert(spots, { part = p, item = item })

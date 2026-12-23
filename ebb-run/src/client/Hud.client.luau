@@ -62,10 +62,13 @@ phaseLabel.TextSize = 20
 local hint = text(top, 20, 2)
 hint.TextSize = 13
 
-local bag = panel(UDim2.new(0, 8, 0, 72), UDim2.new(0.28, 0, 0, 150), Vector2.new(0, 0))
+local bag = panel(UDim2.new(0, 8, 0, 72), UDim2.new(0.28, 0, 0, 230), Vector2.new(0, 0))
 column(bag)
 local carriedLabel = text(bag, 70, 1)
 local bankedLabel = text(bag, 72, 2)
+local helperLabel = text(bag, 40, 3)
+local saveLabel = text(bag, 34, 4)
+saveLabel.TextColor3 = LANTERN
 
 local forgePanel = panel(UDim2.new(1, -8, 0.42, 0), UDim2.new(0.34, 0, 0.55, 0), Vector2.new(1, 0.5))
 forgePanel.Visible = false
@@ -136,6 +139,13 @@ stateRemote.OnClientEvent:Connect(function(state)
 	endsAt = os.clock() + state.remaining
 	carriedLabel.Text = "Carried: " .. list(state.carried)
 	bankedLabel.Text = "Home: " .. list(state.banked)
+	local helpers = {}
+	for id in state.creatures do
+		table.insert(helpers, id)
+	end
+	table.sort(helpers)
+	helperLabel.Text = if #helpers > 0 then "Helpers: " .. table.concat(helpers, ", ") else "Bring an egg home"
+	saveLabel.Text = if state.saving then "" else "Saving is off"
 	local lines = {}
 	for i = #state.items, math.max(1, #state.items - 7), -1 do
 		local item = state.items[i]

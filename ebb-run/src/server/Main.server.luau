@@ -73,6 +73,7 @@ local function send(player: Player)
 		banked = session.run.banked,
 		items = session.profile.items,
 		creatures = session.profile.creatures,
+		saving = session.canSave,
 	})
 end
 
@@ -104,15 +105,38 @@ local function rebuild(layout: number)
 	end
 end
 
+-- saves for one user run one at a time, and a rejoin waits for them
+local pending: { [number]: number } = {}
+local writing: { [number]: boolean } = {}
+
 local function save(player: Player)
 	local session = sessions[player]
-	if session then
-		Profile.save(store, player.UserId, session.profile, session.canSave)
+	if not session or not session.canSave then
+		return
 	end
+	local id = player.UserId
+	pending[id] = (pending[id] or 0) + 1
+	while writing[id] do
+		task.wait()
+	end
+	writing[id] = true
+	if not Profile.save(store, id, session.profile, session.canSave) then
+		warn("Ebb Run: save failed or was out of date for user", id)
+	end
+	writing[id] = nil
+	pending[id] -= 1
 end
 
 local function join(player: Player)
-	local profile, canSave = Profile.load(store, player.UserId)
+	while (pending[player.UserId] or 0) > 0 do
+		task.wait()
+	end
+	local profile, canSave = Profile.load(store, player.UserId, function()
+		task.wait(2)
+	end)
+	if not canSave then
+		warn("Ebb Run: could not load user", player.UserId, "- this session will not be saved")
+	end
 	if not player.Parent then
 		return
 	end
