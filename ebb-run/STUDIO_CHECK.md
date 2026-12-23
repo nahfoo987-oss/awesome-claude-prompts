@@ -11,6 +11,9 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
 6. After publishing with API access on: rejoin and check your items and helpers are still there.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
+This run was on the old block-out, before Saltmere Harbour and the new interface. The rules are the same, but
+repeat steps 0 to 5 on the new build, above all the phone layout.
+
 Checked and working: Play starts with no errors from Ebb Run (only "saving is off", expected unpublished);
 one full round (bell, drain, ramp, loot by prompt, egg, dock banks the haul, egg hatches a helper that follows you);
 crafting by clicking a forge button; staying out through the returning tide (teleported to spawn, carried items
