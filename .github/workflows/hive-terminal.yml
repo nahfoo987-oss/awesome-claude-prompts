@@ -25,7 +25,7 @@ jobs:
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Machine
         run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; xcodebuild -version; swift --version
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: hive-terminal/.build
           key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
@@ -36,6 +36,11 @@ jobs:
           set +e
           swift build --build-tests > build.log 2>&1; r=$?
           grep -E 'error|warning: |Build' build.log | sort -u | head -80; exit $r
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: hive-terminal/.build
+          key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Unit tests
         run: |
           set -o pipefail
@@ -67,18 +72,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: hive-terminal/.build
           key: release-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
           restore-keys: release-${{ runner.os }}-${{ runner.arch }}-
       - name: Bundle
+        id: bundle
         run: scripts/bundle.sh
+      - if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: hive-terminal/.build
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Measure
         run: scripts/measure.sh "$PWD/out"
       - name: Zip
         if: always()
         run: ditto -c -k --keepParent "dist/Hive Terminal.app" out/HiveTerminal.zip; du -sh dist
+      - if: always()
+        name: Screenshots, as text
+        run: |
+          for f in out/*.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 65 -Z 1800 "$f" --out shot.jpg >/dev/null
+            echo "@@BEGIN $(basename "$f" .png)"; base64 -i shot.jpg | fold -w 4000; echo "@@END"
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: release, path: hive-terminal/out }

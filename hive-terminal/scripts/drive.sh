@@ -3,7 +3,7 @@
 # Usage: scripts/drive.sh <output directory>. Types into the front window, so leave the keyboard alone.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-OUT="$1"; mkdir -p "$OUT"
+OUT="$1"; mkdir -p "$OUT"; rm -f "$OUT"/report-*.json; quit=0
 export HIVE_HOME="$(mktemp -d)" HIVE_VERIFY_OUT="$OUT" SHELL=/bin/zsh
 BIN="$(swift build --show-bin-path)/HiveTerminal"
 for phase in 1 2; do
@@ -15,7 +15,7 @@ for phase in 1 2; do
     sample $pid 2 -file "$OUT/sample-$phase.txt" >/dev/null 2>&1; grep -m1 -A45 'Call graph' "$OUT/sample-$phase.txt"
     kill -9 $pid
   fi
-  wait $pid 2>/dev/null; echo "phase $phase exit code $?"
+  wait $pid 2>/dev/null; code=$?; echo "phase $phase exit code $code"; [ $code -eq 0 ] || quit=1
   tail -80 "$OUT/run-$phase.log"
 done
 python3 - "$OUT" <<'P'
@@ -27,3 +27,6 @@ print(f"{len(checks) - len(bad)} of {len(checks)} checks passed")
 for x in bad: print("FAILED", x["name"], x["detail"])
 sys.exit(bool(bad) or not all(map(os.path.exists, files)))
 P
+checks=$?
+[ $quit -eq 0 ] || echo "FAILED the app did not quit cleanly"
+[ $checks -eq 0 ] && [ $quit -eq 0 ]

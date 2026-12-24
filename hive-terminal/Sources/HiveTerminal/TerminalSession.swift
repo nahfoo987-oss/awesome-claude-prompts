@@ -41,7 +41,10 @@ final class HiveTerminalView: LocalProcessTerminalView {
     /// `defaults write` or `-metal YES` chooses the GPU renderer. See docs/CHECKPOINT.md for measurements.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil, UserDefaults.standard.bool(forKey: "metal") { try? setUseMetal(true) }
+        guard window != nil, UserDefaults.standard.bool(forKey: "metal") else { return }
+        do { try setUseMetal(true) } catch { FileHandle.standardError.write(Data("metal failed: \(error)\n".utf8)) }
+        // scripts/measure.sh relies on this line: without a usable GPU the view keeps drawing on the CPU.
+        FileHandle.standardError.write(Data("renderer: \(isUsingMetalRenderer ? "metal" : "core graphics")\n".utf8))
     }
 }
 
@@ -135,6 +138,12 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     func terminate() async -> SessionTerminator.Result {
         guard status == .running else { return .hangup }
         return await SessionTerminator.end(leader: pid, foreground: foregroundGroup)
+    }
+
+    /// Waits for the exit to be delivered, so history gets the real result.
+    func waitForEnd(_ limit: TimeInterval = 1.5) async {
+        let deadline = Date().addingTimeInterval(limit)
+        while status == .running, Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
     // MARK: LocalProcessTerminalViewDelegate

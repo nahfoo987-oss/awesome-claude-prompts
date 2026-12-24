@@ -42,7 +42,7 @@ final class Verifier {
         if mods.contains(.control), let u = s.unicodeScalars.first, u.value >= 97, u.value <= 122 { chars = String(UnicodeScalar(u.value - 96)!) }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
-                                        windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
+                                        windowNumber: (NSApp.modalWindow ?? window).windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
                 NSApp.postEvent(e, atStart: false)
             }
         }
@@ -83,11 +83,12 @@ final class Verifier {
 
         await type("echo from-genesis-$((6*7))")
         check("Genesis command runs in a new shell", await shows("from-genesis-42"), model.state.workspace.rawValue)
-        check("shell starts in the project", session?.directory == model.state.projectPath || text().contains("from-genesis"), session?.directory ?? "")
 
         // Typing, line editing and signals
         await until(3) { window.firstResponder === session?.view }
         check("terminal has keyboard focus", window.firstResponder === session?.view)
+        await type("echo at=$PWD")
+        check("shell starts in the project", await shows("at=" + (model.state.projectPath ?? "?")), session?.directory ?? "")
         await type("echo sum=$((40+2)) TERM=$TERM")
         check("typed command runs", await shows("sum=42 TERM=xterm-256color"))
         await type("echo abX", enter: false); await key("\u{7f}", code: 51); await type("c")
@@ -136,6 +137,7 @@ final class Verifier {
         check("new pane takes typing", await shows("right-9") && !text(first).contains("right-9"))
         await key("D", code: 2, [.command, .shift])
         check("Shift-Command-D splits down", await until(4) { model.currentTab?.panes.count == 3 })
+        if case .split(_, .horizontal, _, _, .split(_, .vertical, _, _, _))? = model.currentTab?.layout { check("splits go right, then down", true) } else { check("splits go right, then down", false) }
         let lower = model.currentTab?.focused
         await key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123, [.command, .option, .function, .numericPad])
         check("Option-Command-Left moves focus", await until(3) { model.currentTab?.focused == first?.id && window.firstResponder === first?.view && lower != first?.id })
@@ -164,23 +166,27 @@ final class Verifier {
             let drew = await until(25) { text(s).filter { !$0.isWhitespace }.count > 40 || (s?.activity.total ?? 0) > 6 }
             await pause(2.5)
             // Without a sign-in some of them print why and exit, which is a correct launch.
-            let state = s?.status == .running ? "running" : "ended by itself"
-            check("\(l.title) launches", opened && drew, "\(state), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
+            var state = "running", failed = false
+            if case .ended(let c)? = s?.status { state = "ended by itself, code \(c.map(String.init) ?? "none")"; failed = c == nil || c == 126 || c == 127 }
+            check("\(l.title) launches", opened && drew && !failed, "\(state), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
             await shot("agent-\(l.rawValue)")
             if s?.status == .running, model.asksBeforeStopping == false {
                 model.asksBeforeStopping = true
                 await key("w", code: 13, .command)
                 let asked = await until(3) { NSApp.modalWindow != nil }
                 await shot("confirm-\(l.rawValue)")
-                NSApp.stopModal(withCode: .alertSecondButtonReturn); await pause(0.4)
-                check("closing \(l.title) asks first, and Cancel keeps it", asked && s?.status == .running && session === s)
+                if asked { await key("\u{1b}", code: 53) }
+                let dismissed = await until(3) { NSApp.modalWindow == nil }
+                if !dismissed { NSApp.abortModal() }
+                await pause(0.4)
+                check("closing \(l.title) asks first, and Cancel keeps it", asked && dismissed && s?.status == .running && session === s)
                 model.asksBeforeStopping = false
             }
             let wasRunning = s?.status == .running, pid = s?.pid ?? 0, before = model.state.tabs.count, t = Date()
             await key("w", code: 13, .command)
             let gone = await until(8) { !wasRunning || (pid > 1 && kill(pid, 0) != 0) }
             await pause(0.2)
-            check("\(l.title) stops when its pane closes", gone && model.state.tabs.count == before - 1, String(format: "%.2f s", Date().timeIntervalSince(t)))
+            check(wasRunning ? "\(l.title) stops when its pane closes" : "\(l.title) pane closes after it ended by itself", gone && model.state.tabs.count == before - 1, String(format: "%.2f s", Date().timeIntervalSince(t)))
         }
 
         // A program that ignores polite signals
@@ -202,8 +208,7 @@ final class Verifier {
         // Leave a recognisable layout for phase 2.
         await until(3) { window.firstResponder === session?.view }
         await type("cd /private/tmp && echo remember-$((50+5))"); _ = await shows("remember-55")
-        await pause(2.5)
-        check("directory changes are followed", session?.directory == "/private/tmp", session?.directory ?? "")
+        check("directory changes are followed", await until(8) { session?.directory == "/private/tmp" }, session?.directory ?? "")
         if let id = session?.id, case .split(let split, _, _, _, _)? = model.currentTab?.layout { _ = id; model.setFraction(0.62, split: split) }
         await shot("shell-final")
         let children = model.sessions.values.map { "\($0.pid)" }
@@ -216,7 +221,7 @@ final class Verifier {
     func restoredPhase() async {
         await until(3) { window.isKeyWindow }
         check("layout is restored", model.currentTab?.panes.count == 3 && model.state.workspace == .shell, "\(model.currentTab?.panes.count ?? 0) panes")
-        if case .split(_, _, let f, _, _)? = model.currentTab?.layout { check("divider position is restored", abs(f - 0.62) < 0.001, "\(f)") }
+        if case .split(_, _, let f, _, _)? = model.currentTab?.layout { check("divider position is restored", abs(f - 0.62) < 0.001, "\(f)") } else { check("divider position is restored", false, "no split") }
         check("shells restart", await until(8) { model.currentTab?.panes.allSatisfy { model.sessions[$0.id]?.status == .running } == true })
         check("scrollback is restored", await until(5) { model.sessions.values.contains { self.text($0).contains("remember-55") && self.text($0).contains("restored") } })
         await until(3) { window.firstResponder === session?.view }
@@ -225,11 +230,12 @@ final class Verifier {
         let old = (try? String(contentsOfFile: output + "/pids.txt", encoding: .utf8))?.split(separator: "\n").compactMap { pid_t($0) } ?? []
         check("quitting left no processes behind", !old.isEmpty && old.allSatisfy { kill($0, 0) != 0 }, "\(old.count) checked")
         let r = model.historyRecords
-        check("history records sessions and results", r.contains { $0.launcher == .shell && $0.outcome == .exited(code: 0) } && !r.dropFirst(3).contains { $0.outcome == .running }, "\(r.count) records")
+        check("history records sessions and results", r.contains { $0.launcher == .shell && $0.outcome == .exited(code: 0) } && !r.contains { $0.outcome == .interrupted }, "\(r.count) records")
         await key("y", code: 16, .command); await pause(0.6)
         check("history opens", model.palette == .history && !model.paletteResults.isEmpty)
         await shot("history")
         await key("\u{1b}", code: 53); await pause(0.3)
+        let kept = session?.pid ?? 0
         await key("1", code: 18, [.command, .option])
         check("Option-Command-1 shows Genesis", await until(3) { model.state.workspace == .genesis })
         await until(12) { model.hardware.history.count >= 6 }
@@ -237,7 +243,7 @@ final class Verifier {
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
         await until(3) { window.firstResponder === session?.view }
         await type("echo still-$((4*4))")
-        check("sessions survive a workspace switch", await shows("still-16"))
+        check("sessions survive a workspace switch", await shows("still-16") && kept > 0 && session?.pid == kept)
 
         let stopped = model.open(.gemini)
         await until(6) { stopped.status != .running }

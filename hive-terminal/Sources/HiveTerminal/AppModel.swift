@@ -271,7 +271,7 @@ final class AppModel {
         if let session = sessions.removeValue(forKey: id) {
             session.closing = true
             closing[id] = session
-            Task { _ = await session.terminate(); try? await Task.sleep(for: .milliseconds(200)); self.closing[id] = nil }
+            Task { _ = await session.terminate(); await session.waitForEnd(); self.closing[id] = nil }
         }
         focusTerminal()
     }
@@ -444,8 +444,7 @@ final class AppModel {
         await transcriptTask?.value
         let all = Array(sessions.values) + Array(closing.values)
         for s in all { s.closing = true }
-        await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate() } } }
-        try? await Task.sleep(for: .milliseconds(100))  // lets the last exits reach the history
+        await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate(); await s.waitForEnd() } } }
     }
 
     func confirm(_ title: String, _ text: String, _ action: String) -> Bool {
