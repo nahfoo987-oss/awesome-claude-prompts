@@ -190,9 +190,7 @@ function Kit.window(parent: Instance, cf: CFrame, shutter: string, lit: boolean,
 	end
 	if flowers then
 		trim(parent, Vector3.new(3.2, 0.8, 0.9), cf * CFrame.new(0, -1.9, 0.9), C.terracotta, M.Slate)
-		for i = -1, 1 do
-			egg(parent, Vector3.new(1.4, 1.2, 1.2), cf * CFrame.new(i, -1.2, 0.9), if i == 0 then C.bloom else C.leaf, M.Grass)
-		end
+		Kit.place(parent, "posy", cf * CFrame.new(0, -1.5, 0.9), 1.1)
 	end
 end
 
@@ -438,14 +436,61 @@ function Kit.crate(parent: Instance, cf: CFrame, s: number)
 	end
 end
 
-function Kit.cypress(parent: Instance, cf: CFrame, h: number)
+-- Plants and boats are sculpted shapes from art/sculpt.py. The server only leaves an invisible marker;
+-- src/client/Scenery.client.luau draws the shape there, or one of the simple versions below.
+function Kit.place(parent: Instance, kind: string, cf: CFrame, scale: number, tint: string?): Part
+	local marker = Instance.new("Part")
+	marker.Name = kind
+	marker.Anchored = true
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker.CanTouch = false
+	marker.CastShadow = false
+	marker.Transparency = 1
+	marker.Size = Vector3.new(1, 1, 1)
+	marker.CFrame = cf
+	marker.Color = Color3.fromHex(tint or "FFFFFF")
+	marker:SetAttribute("Kind", kind)
+	marker:SetAttribute("Scale", scale)
+	marker:AddTag("Scenery")
+	marker.Parent = parent
+	return marker
+end
+
+function Kit.cypress(parent: Instance, cf: CFrame, h: number, far: boolean?)
+	Kit.place(parent, if far then "cypressfar" else "cypress", cf, h / 16)
+	if not far then -- something to bump into
+		local trunk = trim(parent, Vector3.new(1.6, 8, 1.6), cf * CFrame.new(0, 4, 0), C.timber)
+		trunk.Transparency = 1
+		trunk.CanCollide = true
+	end
+end
+
+function Kit.bush(parent: Instance, cf: CFrame, s: number, bloom: boolean?)
+	Kit.place(parent, if bloom then "bloom" else "bush", cf, s * 0.52)
+end
+
+-- flowers falling down a wall
+function Kit.trail(parent: Instance, cf: CFrame, length: number, bloom: boolean)
+	Kit.place(parent, if bloom then "trailbloom" else "trail", cf, length / 5.6)
+end
+
+-- a fishing boat, bow toward +Z, resting on the sand. Kinds: boat, boatred, boatsail (with a mast).
+function Kit.boat(parent: Instance, cf: CFrame, kind: string)
+	Kit.place(parent, kind, cf, 1)
+end
+
+-- the simple versions, for when sculpted meshes are not allowed
+local simple: { [string]: (Instance, CFrame, number, string) -> () } = {}
+function simple.cypress(parent, cf, scale, _)
+	local h = 16 * scale
 	cyl(parent, 0.5, 3, cf * CFrame.new(0, 1.5, 0), C.timber, M.Wood)
 	egg(parent, Vector3.new(h * 0.26, h, h * 0.26), cf * CFrame.new(0, 1.5 + h / 2, 0), C.cypress, M.Grass)
 	egg(parent, Vector3.new(h * 0.31, h * 0.6, h * 0.31), cf * CFrame.new(0, 1.2 + h * 0.32, 0), C.leaf, M.Grass)
 end
 
 -- many small tilted leaf clumps read as a plant; a few big balls read as balloons
-function Kit.bush(parent: Instance, cf: CFrame, s: number, bloom: boolean?)
+local function clumps(parent: Instance, cf: CFrame, s: number, bloom: boolean)
 	for i = 0, 10 do
 		local a, up = i * 2.4, (i % 4) / 3
 		local reach = s * 0.55 * (1 - up * 0.55)
@@ -459,7 +504,7 @@ function Kit.bush(parent: Instance, cf: CFrame, s: number, bloom: boolean?)
 end
 
 -- flowers falling down a wall
-function Kit.trail(parent: Instance, cf: CFrame, length: number, bloom: boolean)
+local function falling(parent: Instance, cf: CFrame, length: number, bloom: boolean)
 	for i = 0, math.floor(length * 1.6) do
 		local drop = i / 1.6
 		local x = math.sin(i * 2.3) * (1.5 - drop / length)
@@ -468,7 +513,7 @@ function Kit.trail(parent: Instance, cf: CFrame, length: number, bloom: boolean)
 end
 
 -- a rowing boat, bow toward +Z
-function Kit.boat(parent: Instance, cf: CFrame, hex: string)
+local function rowboat(parent: Instance, cf: CFrame, hex: string)
 	part(parent, Vector3.new(3, 0.4, 9), cf * CFrame.new(0, 0.3, 0), C.timber, M.WoodPlanks)
 	for _, side in { -1, 1 } do
 		for i, hexNow in { C.plaster, hex } do
@@ -482,5 +527,50 @@ function Kit.boat(parent: Instance, cf: CFrame, hex: string)
 		trim(parent, Vector3.new(4.1, 0.3, 1.1), cf * CFrame.new(0, 1.7, z), C.timberPale, M.WoodPlanks)
 	end
 end
+
+
+function simple.bush(parent, cf, scale, _)
+	clumps(parent, cf, scale / 0.52, false)
+end
+simple.cypressfar = simple.cypress
+function simple.bloom(parent, cf, scale, _)
+	clumps(parent, cf, scale / 0.52, true)
+end
+function simple.trail(parent, cf, scale, _)
+	falling(parent, cf, scale * 5.6, false)
+end
+function simple.trailbloom(parent, cf, scale, _)
+	falling(parent, cf, scale * 5.6, true)
+end
+function simple.boat(parent, cf, _, _)
+	rowboat(parent, cf, C.tile)
+end
+function simple.boatred(parent, cf, _, _)
+	rowboat(parent, cf, C.terracotta)
+end
+simple.boatsail = simple.boat
+function simple.posy(parent, cf, _, _)
+	for i = -1, 1 do
+		egg(parent, Vector3.new(1.4, 1.2, 1.2), cf * CFrame.new(i, 0, 0), if i == 0 then C.bloom else C.leaf, M.Grass)
+	end
+end
+function simple.kelp(parent, cf, scale, _)
+	for k = 0, 4 do
+		egg(parent, Vector3.new(0.7, 0.3, 3.4) * scale, cf * CFrame.Angles(0, k * 1.26, 0) * CFrame.new(0, 0.3, 1.4), C.leaf, M.Grass)
+	end
+end
+function simple.weed(parent, cf, scale, _)
+	for k = -1, 1 do
+		egg(parent, Vector3.new(0.6, 2.4, 0.4) * scale, cf * CFrame.new(k * 0.8 * scale, -1 * scale, 0.1), C.moss, M.Grass)
+	end
+end
+function simple.coral(parent, cf, scale, hex)
+	for i = 0, 5 do
+		local arm = cf * CFrame.Angles(0, i * 1.05, 0) * CFrame.Angles(0.35 + i % 2 * 0.25, 0, 0)
+		cyl(parent, 0.28 * scale, 3 * scale, arm * CFrame.new(0, 1.4 * scale, 0), hex, M.Sandstone).CanCollide = false
+	end
+end
+simple.fan = simple.coral
+Kit.simple = simple
 
 return Kit

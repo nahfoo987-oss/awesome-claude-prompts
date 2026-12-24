@@ -71,7 +71,9 @@ local function quay(root: Instance)
 	for i = 0, 110 do -- weed hanging from the line, barnacles lower down
 		local x = -98 + i * 1.78
 		local long = random:NextNumber(1, 4)
-		egg(root, Vector3.new(random:NextNumber(0.4, 1.1), long, 0.5), at(x, LINE - long * 0.4, 0.7), if i % 3 == 0 then C.moss else "4F5A3C", M.Grass)
+		if i % 2 == 1 then
+			Kit.place(root, "weed", at(x, LINE + 0.1, 0.6), 0.7 + long * 0.16)
+		end
 		if i % 2 == 0 then
 			local s = random:NextNumber(0.4, 1)
 			egg(root, Vector3.new(s, s, 0.5), at(x + 0.6, random:NextNumber(0.5, 5), 0.65), "B9AE97", M.Slate)
@@ -260,8 +262,10 @@ local function dock(root: Instance): Part
 	for i = 0, 3 do
 		cyl(root, 1.3 - i * 0.1, 0.35, at(5, TOP + 0.3 + i * 0.33, 19), C.sand, M.Fabric)
 	end
-	Kit.boat(root, at(-24, 0, 14, 0.5) * CFrame.Angles(0, 0, 0.2), C.tile)
-	Kit.boat(root, at(26, 0, 11, -1.1) * CFrame.Angles(0, 0, -0.18), C.terracotta)
+	Kit.boat(root, at(-24, 0, 15, 0.5) * CFrame.Angles(0, 0, 0.2), "boat")
+	Kit.boat(root, at(27, 0, 14, -1.1) * CFrame.Angles(0, 0, -0.18), "boatred")
+	Kit.boat(root, at(-52, 0, 20, 0.95) * CFrame.Angles(0, 0, -0.16), "boatsail")
+	Kit.boat(root, at(62, 0, 18, 0.35) * CFrame.Angles(0, 0, 0.17), "boat")
 	return bank
 end
 
@@ -289,7 +293,7 @@ local function homes(root: Instance)
 		end
 		for _ = 1, 7 do
 			local x, z = random:NextNumber(-110, 115), -88 - row * 17
-			Kit.cypress(root, at(x, hillTop(x, z) - 1, z), random:NextNumber(12, 20))
+			Kit.cypress(root, at(x, hillTop(x, z) - 1, z), random:NextNumber(12, 20), true)
 		end
 	end
 end

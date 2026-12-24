@@ -53,7 +53,7 @@ local Random = { new = function(seed)
 end }
 local OUT = {}
 local Instance = { new = function(class)
-	local o = { ClassName = class, Transparency = 0, GetChildren = function() return {} end, SetAttribute = function() end, AddTag = function() end }
+	local o = { ClassName = class, Transparency = 0, GetChildren = function() return {} end, SetAttribute = function(s, k, v) rawset(s, "at" .. k, v) end, AddTag = function(s, k) rawset(s, "tag", k) end }
 	table.insert(OUT, o)
 	return setmetatable(o, { __newindex = function(t, k, v)
 		rawset(t, k, v)
@@ -96,6 +96,14 @@ for _, o in OUT do
 		for _, v in { p[1],p[2],p[3], s.X,s.Y,s.Z } do table.insert(t, n(v)) end
 		for _, v in r do table.insert(t, n(v)) end
 		print("P|" .. table.concat(t, "|"))
+	end
+end
+for _, o in OUT do
+	if o.tag == "Scenery" then
+		local t = { o.atKind, n(o.atScale), o.Color }
+		for _, v in o.CFrame.p do table.insert(t, n(v)) end
+		for _, v in o.CFrame.r do table.insert(t, n(v)) end
+		print("S|" .. table.concat(t, "|"))
 	end
 end
 for _, o in OUT do
@@ -190,6 +198,35 @@ for r in parts:
     M = Matrix(((q[0], q[1], q[2], p[0]), (q[3], q[4], q[5], p[1]), (q[6], q[7], q[8], p[2]), (0, 0, 0, 1)))
     if name == "Water" and view == "tide": M.translation = Vector((0, 1, 392))
     o.matrix_world = SWAP @ M @ Matrix.Diagonal((*s, 1))
+# sculpted boats and plants, from the same data the game reads
+import re, base64, numpy as np
+SC, SM = {}, {}
+def tinted(h):
+    if h not in SM:
+        m = bpy.data.materials.new("sculpt" + h); m.use_nodes = True; nt = m.node_tree; pb = nt.nodes["Principled BSDF"]; pb.inputs["Roughness"].default_value = .7
+        a = nt.nodes.new("ShaderNodeVertexColor"); mu = nt.nodes.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1
+        mu.inputs["B"].default_value = rgb(h); nt.links.new(a.outputs[0], mu.inputs["A"]); nt.links.new(mu.outputs["Result"], pb.inputs["Base Color"]); SM[h] = m
+    return SM[h]
+def sculpt(kind, h):
+    if (kind, h) in SC: return SC[kind, h]
+    g = re.search(r'verts = (\d+), faces = (\d+), low = \{ ([^}]*) \}, high = \{ ([^}]*) \}.*?data = "([^"]*)"', open(f"{HERE}/src/shared/Sculpts/{kind}.luau").read())
+    nv, nf = int(g[1]), int(g[2]); lo, hi = (np.array([float(x) for x in g[k].split(",")]) for k in (3, 4)); raw = base64.b64decode(g[5])
+    v = np.frombuffer(raw, "<u2", nv * 3).reshape(-1, 3) / 65535 * (hi - lo) + lo; n = np.frombuffer(raw, "i1", nv * 3, nv * 6).reshape(-1, 3) / 127
+    c = np.frombuffer(raw, "u1", nv * 3, nv * 9).reshape(-1, 3) / 255; f = np.frombuffer(raw, "<u2", nf * 3, nv * 12).reshape(-1, 3)
+    me = bpy.data.meshes.new(kind); me.from_pydata(v.tolist(), [], f.tolist()); at = me.color_attributes.new("c", "BYTE_COLOR", "POINT")
+    at.data.foreach_set("color", np.c_[np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4), np.ones(nv)].ravel())
+    me.shade_smooth(); me.normals_split_custom_set_from_vertices(n.tolist()); me.materials.append(tinted(h)); SC[kind, h] = me
+    return me
+tris = 0
+for r in rows:
+    if r[0] != "S": continue
+    kind, scale, h = r[1], float(r[2]), r[3]; p = [float(x) for x in r[4:7]]; q = [float(x) for x in r[7:16]]
+    me = sculpt(kind, h); tris += len(me.polygons); o = bpy.data.objects.new(kind, me); scene.collection.objects.link(o)
+    M = Matrix(((q[0], q[1], q[2], p[0]), (q[3], q[4], q[5], p[1]), (q[6], q[7], q[8], p[2]), (0, 0, 0, 1)))
+    if view in ("high", "boats") and kind.startswith("boat"):  # afloat and level
+        M = Matrix.Translation((p[0], 7.2, p[2])) @ Matrix.Rotation(math.atan2(q[2], q[8]), 4, "Y")
+    o.matrix_world = SWAP @ M @ Matrix.Scale(scale, 4)
+print(sum(r[0] == "S" for r in rows), "sculpted pieces,", tris, "triangles")
 for r in rows:
     if r[0] != "T": continue
     x, y, z, rad = map(float, r[1:5])
@@ -208,13 +245,14 @@ def plane(size, loc, m):
     me.materials.append(m); o = bpy.data.objects.new("p", me); o.location = loc; scene.collection.objects.link(o)
 if view != "beasts":
     plane(1500, (0, -1500, 0), mat("CDB48A", "Sand", 0.0))
-    plane(1500, (0, -1500 - (1 if view == "high" else 228), 8 if view == "high" else 2), mat("2A8C97", "Glass", 0.15 if view == "high" else 0.0))
+    plane(1500, (0, -1500 - (1 if view in ("high", "boats") else 228), 8 if view in ("high", "boats") else 2), mat("2A8C97", "Glass", 0.15 if view in ("high", "boats") else 0.0))
 else: plane(200, (0, 0, 0), mat("EFE6D2", "Plaster", 0.0))
 
 VIEWS = {  # camera, target, lens; in Roblox coordinates
     "flat": ((26, 6, 96), (-6, 21, -20), 26), "square": ((-2, 19, -6), (-26, 26, -50), 20), "forge": ((8, 17, 6), (27, 17, -20), 26),
     "dock": ((-34, 7, 46), (4, 15, -8), 24), "sea": ((0, 22, -30), (0, 8, 60), 24), "wide": ((70, 70, 170), (0, 12, -20), 28),
     "high": ((40, 24, 80), (-4, 20, -30), 26), "landmark": ((0, 8, 62), (({1: -48, 2: 44, 3: 0})[layout], 8, 112), 24),
+    "boats": ((-6, 15, 44), (-48, 9, 4), 24), "beach": ((-34, 7, 40), (-60, 5, 8), 24), "seabed": ((-4, 6, 52), (-30, 2, 90), 24), "terrace": ((-30, 20, -22), (-62, 20, -52), 24),
     "house": ((-42, 18, -3), (-63, 18.5, -21), 22), "inside": ((-52.4, 18.2, -20.5), (-65, 14.5, -26), 15), "beasts": ((17.5, 6, 26), (17.5, 2.6, 0), 34), "tide": ((40, 24, 80), (0, 6, 200), 24)}
 cam_at, target, lens = VIEWS[view]
 def b(v): return Vector((v[0], -v[2], v[1]))

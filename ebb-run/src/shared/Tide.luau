@@ -29,6 +29,11 @@ function Tide.front(phase: string, remaining: number): number
 	return Tide.FAR + (Tide.NEAR - Tide.FAR) * high
 end
 
+-- How high a boat's keel sits: on the sand until the sea reaches it, then floating with `draft` under water.
+function Tide.float(z: number, front: number, height: number, draft: number): number
+	return if front < z then math.max(0, height - draft) else 0
+end
+
 local ORDER = { "calm", "bell", "out", "returning" }
 local CYCLE = 0
 for _, phase in ORDER do

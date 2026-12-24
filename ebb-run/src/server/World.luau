@@ -176,11 +176,7 @@ end
 
 local function coral(folder: Instance, cf: CFrame, s: number, random: Random)
 	local hex = ({ C.coral, C.coralPale, C.bloom, C.lantern })[random:NextInteger(1, 4)]
-	for i = 0, 5 do
-		local arm = cf * CFrame.Angles(0, i * 1.05, 0) * CFrame.Angles(0.35 + i % 2 * 0.25, 0, 0)
-		cyl(folder, 0.28 * s, 3 * s, arm * CFrame.new(0, 1.4 * s, 0), hex, M.Sandstone).CanCollide = false
-		egg(folder, Vector3.new(1, 1, 1) * s, arm * CFrame.new(0, 3 * s, 0), hex, M.Sandstone)
-	end
+	Kit.place(folder, if random:NextInteger(1, 3) == 1 then "fan" else "coral", cf * CFrame.Angles(0, random:NextNumber(0, 6), 0), s * 1.25, hex)
 end
 
 -- Three hand-seeded seabed layouts: the same layout number always looks the same.
@@ -206,7 +202,7 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		local cf, r = somewhere(0), random:NextNumber(3, 6)
 		rock(cf.X, cf.Z, r)
 		rock(cf.X + r * 1.1, cf.Z + random:NextNumber(-3, 3), r * 0.75)
-		Kit.bush(folder, CFrame.new(cf.X + r * 0.3, r * 0.95, cf.Z - r * 0.3), r * 0.4)
+		Kit.place(folder, "kelp", CFrame.new(cf.X + r * 0.3, r * 0.98, cf.Z - r * 0.3), r * 0.24)
 		coral(folder, CFrame.new(cf.X - r - 1, 0, cf.Z - 1), random:NextNumber(0.6, 1.1), random)
 	end
 	for i = 0, 11 do -- crags close the bay off at both sides
@@ -227,9 +223,7 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	end
 	for _ = 1, 26 do
 		local cf = somewhere(0.2) * CFrame.Angles(0, random:NextNumber(0, 6), 0)
-		for k = 0, 2 do
-			egg(folder, Vector3.new(0.7, 0.3, 3.4), cf * CFrame.Angles(0, k * 0.7, 0) * CFrame.new(0, 0, 1.4), C.leaf, M.Grass)
-		end
+		Kit.place(folder, "kelp", cf * CFrame.new(0, -0.2, 0), random:NextNumber(0.7, 1.3))
 	end
 
 	-- one landmark each: a wreck, a fallen colonnade with a great compass, a drowned guardian

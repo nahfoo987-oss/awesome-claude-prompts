@@ -96,4 +96,6 @@ The special helper abilities above are ideas for later. In this pass give looks,
 - `src/client/Beasts.client.luau` draws and animates them. `src/shared/Beasts.luau` is only the fallback.
 - `src/shared/Kit.luau` builds the houses. `open = true` gives a house a door, rooms and furniture.
 - `src/shared/Sounds.luau` lists every sound: free Creator Store audio by Pro Sound Effects and APM Music.
-- Not redone yet: boats, plants, loot, the anvil. They are still plain parts.
+- Boats and plants are sculpted too. `Kit.place` leaves a marker, `src/client/Scenery.client.luau` draws, sways and floats
+  them, and `Kit.simple` holds the plain versions used when meshes are not allowed. `src/shared/Meshes.luau` builds all meshes.
+- Not redone yet: loot, the anvil, the wreck, rocks. They are still plain parts or terrain.

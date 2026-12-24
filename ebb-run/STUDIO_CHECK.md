@@ -20,7 +20,11 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
   step onto a balcony. Check the camera is comfortable indoors.
 - Sounds: sea, gulls, wind, guitar, forge fire, bell, water leaving and returning, pickup, banking, anvil, hatching,
   door, creature calls. Nobody has listened to them in the game yet; set levels in `src/shared/Sounds.luau`.
-- About 5,500 parts now. Measure frame rate on a phone before adding more.
+- Boats: four along the quay. They should rest tilted on the sand, lift and level when the sea arrives, then rock. No water
+  should show inside the hull. You should be able to stand in one.
+- Plants: trees, bushes, hanging flowers, window boxes, wall weed, kelp and coral. Nearby ones sway. Coral should be pink,
+  orange or gold; if it is all white, the tint is not reaching the mesh.
+- About 4,400 parts plus 176 sculpted pieces (roughly 320,000 triangles). Measure frame rate on a phone before adding more.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
 This run was on the old block-out, before Saltmere Harbour and the new interface. The rules are the same, but

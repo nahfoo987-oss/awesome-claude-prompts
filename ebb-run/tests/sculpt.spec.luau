@@ -23,4 +23,18 @@ for _, id in { "skimmer", "bellcrab", "lampfin", "mudpup", "egg" } do
 	end
 	assert(math.abs(lowest) < 0.15, id .. " does not stand on the ground")
 end
+
+-- boats and plants: leaves are drawn on both sides, so only size and sound data are checked
+for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan" } do
+	local total = 0
+	for _, piece in require("../src/shared/Sculpts/" .. id) do
+		local mesh = Sculpt.unpack(piece)
+		assert(#mesh.positions == piece.verts and #mesh.faces == piece.faces, id)
+		for _, f in mesh.faces do
+			assert(mesh.positions[f[1]] and mesh.positions[f[2]] and mesh.positions[f[3]], id)
+		end
+		total += piece.faces
+	end
+	assert(total <= 9000, id .. " is too heavy to repeat around the town")
+end
 print("sculpt ok")

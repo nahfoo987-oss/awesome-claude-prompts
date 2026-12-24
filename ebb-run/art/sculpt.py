@@ -1,4 +1,4 @@
-"""Sculpts the four tidal creatures and the egg from smooth shapes, paints them, and writes
+"""Sculpts the four tidal creatures, the egg, the boats and the plants from smooth shapes, paints them, and writes
 src/shared/Sculpts/<id>.luau (read by the game) and assets/<id>.glb (for importing by hand).
 Units are studs, Y is up, creatures face +Z. Usage: python art/sculpt.py [id ...]
 Needs: numpy scikit-image fast-simplification trimesh"""
@@ -316,7 +316,213 @@ def egg():
         a = i * .571; r = 1.0 + .1 * (i % 2); k.add(path([(np.cos(a)*r, .2, np.sin(a)*r), (np.cos(a+.3)*1.5, .35 + .2*(i % 3), np.sin(a+.3)*1.5), (np.cos(a+.7)*1.75, .12, np.sin(a+.7)*1.75)], (.16, .2, .06), 6), MOSS if i % 2 else hexa("3F6B4A"), .06)
     return {"body": (join(shell, k.mesh((-2.1, -.05, -2.1), (2.1, 1.1, 2.1), 1600, .05)), (0, 0, 0))}
 
-ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg}
+# ---- boats and plants: built from surfaces, not blobs ----
+def quad(a, b, c, d, cols, n=None):
+    """one four-sided face, counterclockwise from outside; cols is one colour or four"""
+    V = np.stack([a, b, c, d]); 
+    if n is None: n = np.cross(c - a, d - b); n = n / max(np.linalg.norm(n), 1e-9)
+    C = np.tile(cols, (4, 1)) if np.ndim(cols) == 1 else np.stack(cols)
+    return V, np.array([(0, 1, 2), (0, 2, 3)]), np.tile(n, (4, 1)), C
+def box(c, size, col, R=np.eye(3)):
+    out = []; h = A(*size) / 2; c = A(*c)
+    for ax in range(3):
+        for sg in (-1, 1):
+            n = np.zeros(3); n[ax] = sg; u = np.zeros(3); u[(ax + 1) % 3] = 1; v = np.cross(n, u)
+            P = [n * h + u * h * i + v * h * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            out.append(quad(*[c + R @ q for q in P], col * (1.06 if ax == 1 and sg > 0 else .9 if ax == 1 else 1), R @ n))
+    return join(*out)
+def rod(pts, radii, cols, n=10, sides=6):
+    t = np.linspace(0, len(pts) - 1, n); P = A(*pts); k = range(len(pts))
+    # smooth the bends
+    from scipy.interpolate import CubicSpline
+    P = CubicSpline(k, P)(t) if len(pts) > 2 else np.stack([np.interp(t, k, P[:, i]) for i in range(3)], 1)
+    q = np.interp(t, k, radii); c = np.stack([np.interp(t, k, A(*cols)[:, i]) for i in range(3)], 1) if np.ndim(cols) > 1 else np.tile(cols, (n, 1))
+    return join(*[lambda_mesh(P[i], P[i+1], q[i], q[i+1], c[i], sides) for i in range(n - 1)])
+def strip(L, Rr, col0, col1, N=None):
+    """a ribbon between two edges, soft along its length, drawn on both sides"""
+    m = len(L); V = np.vstack([L, Rr]); F = []
+    for i in range(m - 1): F += [(i, i + 1, i + m), (i + 1, i + m + 1, i + m)]
+    F = np.array(F); n = np.zeros_like(V); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for i in range(3): np.add.at(n, F[:, i], fn)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); n2 = -n
+    if N is not None: n = n2 = np.tile(N, (len(V), 1))
+    t = np.linspace(0, 1, m)[:, None]; C = np.vstack([col0 * (1 - t) + col1 * t] * 2)
+    return np.vstack([V, V]), np.vstack([F, F[:, ::-1] + len(V)]), np.vstack([n, n2]), np.vstack([C, C])
+
+def leaf(base, d, side, L, W, col, tip, N, fold=.25):
+    """a folded leaf; N is the soft shading direction shared by the whole plant"""
+    d = d / np.linalg.norm(d); side = side - d * (side @ d); side = side / max(np.linalg.norm(side), 1e-9); up = np.cross(side, d)
+    m = base + d * L * .45 - up * W * fold; V = np.stack([base, m + side * W / 2 + up * W * fold, base + d * L, m - side * W / 2 + up * W * fold, m])
+    C = np.stack([col * .7, col, tip, col, col * .85]); F = np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])
+    n = np.tile(N / np.linalg.norm(N), (5, 1))
+    return np.vstack([V, V]), np.vstack([F, F[:, ::-1] + 5]), np.vstack([n, n]), np.vstack([C, C])
+
+def boat(accent, second, mast=False):
+    half, out = 6.6, []; U = np.linspace(-1, 1, 23)
+    B = lambda u: 2.3 * max(0, 1 - abs(u) ** 2.5) ** .8 + .07
+    top = lambda u: 2.15 + (1.75 if u > 0 else 1.25) * abs(u) ** 2.4
+    keel = lambda u: .12 + 1.0 * abs(u) ** 5
+    def pt(u, v, sx, off=0):
+        x = (B(u) + off) * v ** .5; y = keel(u) + (top(u) - keel(u)) * v ** 1.35
+        return A(sx * x, y, u * half * (1 + .05 * v))
+    planks = [("4A3A30", 0, .2), ("5A4538", .2, .38), (accent, .38, .54), (accent, .54, .7), ("EFE3C8", .7, .79), (second, .79, 1)]
+    for sx in (1, -1):
+        for k, (h, v0, v1) in enumerate(planks):
+            c = hexa(h)
+            for i in range(len(U) - 1):  # each plank laps over the one below
+                a, b = U[i], U[i+1]; w = 1 + .05 * np.sin(i * 2.1 + k * 1.7)
+                P = [pt(a, v0, sx, .07), pt(b, v0, sx, .07), pt(b, v1, sx), pt(a, v1, sx)]
+                if sx < 0: P = [P[1], P[0], P[3], P[2]]
+                P = P[::-1] if np.cross(P[2] - P[0], P[3] - P[1])[0] * sx < 0 else P
+                low = c * .66 * w; C = [low if abs(q[1] - keel(0)) < 9 and any(np.allclose(q, z) for z in (pt(a, v0, sx, .07), pt(b, v0, sx, .07))) else np.minimum(1, c * w) for q in P]
+                out.append(quad(*P, C))
+        for i in range(len(U) - 1):  # bare wood inside, with ribs
+            a, b = U[i], U[i+1]; vs = np.linspace(.03, 1, 5)
+            for j in range(4):
+                P = [pt(a, vs[j], sx, -.1), pt(b, vs[j], sx, -.1), pt(b, vs[j+1], sx, -.1), pt(a, vs[j+1], sx, -.1)]
+                P = P[::-1] if np.cross(P[2] - P[0], P[3] - P[1])[0] * sx > 0 else P
+                out.append(quad(*P, hexa("A9835C") * (.62 + .1 * j + .05 * (i % 2))))
+        for u in np.linspace(-.72, .72, 9):
+            out.append(rod([pt(u, v, sx, -.13) for v in (.05, .35, .7, .98)], (.07,) * 4, hexa("7C5C40"), 6, 4))
+        out.append(rod([pt(u, 1, sx, .03) + A(0, .03, 0) for u in np.linspace(-1, 1, 9)], (.13,) * 9, hexa("8A6546"), 20, 6))
+    for e in (1, -1):  # tall curved posts at both ends, capped in the accent colour
+        y = top(e); z = e * half * 1.05
+        out.append(rod([(0, .1, e * half * .8), (0, .75, e * half * .97), (0, y * .6, z), (0, y + (.9 if e > 0 else .45), z + e * .16)], (.15, .17, .17, .15), hexa("6B4E38"), 10, 6))
+        out.append(rod([(0, y + (.62 if e > 0 else .2), z + e * .13), (0, y + (.98 if e > 0 else .53), z + e * .17)], (.2, .17), hexa(second), 2, 6))
+    out.append(box((0, .1, 0), (.2, .3, half * 1.6), hexa("4A3A30")))
+    vf = lambda u: max(.02, min(1, (.95 - keel(u)) / (top(u) - keel(u)))) ** (1 / 1.35)
+    UF = np.linspace(-.84, .84, 15)  # a tight floor, so the sea never shows inside
+    for a, b in zip(UF[:-1], UF[1:]):
+        wa, wb = B(a) * vf(a) ** .5, B(b) * vf(b) ** .5
+        for k in range(6):
+            x0, x1 = k / 3 - 1, (k + 1) / 3 - 1
+            out.append(quad(A(wa * x0, .95, a * half), A(wb * x0, .95, b * half), A(wb * x1, .95, b * half), A(wa * x1, .95, a * half), hexa("B08C64") * (.92 + .13 * (k % 2)), A(0, 1, 0)))
+    for z in (-3.3, -.2, 2.9): out.append(box((0, 1.6, z), (2 * B(z / half) - .1, .16, .95), hexa("B99468")))
+    for sx in (1, -1):  # oars, shipped
+        out.append(rod([(sx * .75, 1.8, -4), (sx * .95, 1.86, 2.4)], (.075, .075), hexa("C6A377"), 2, 6)); out.append(box((sx * 1.0, 1.88, 3.3), (.5, .08, 1.9), hexa(accent)))
+    s = Sculpt()
+    for k in range(3): s.add(ring((-.55, 1.08 + k * .17, 1.3), .52 - k * .05, .1), ROPE * (1 - .1 * (k % 2)), .02)
+    s.add(ball((.5, 1.22, 1.5), .3), CORAL, .02).add(ball((.72, 1.18, .95), .26), hexa("E9B44C"), .02)
+    out.append(s.mesh((-1.4, .8, .4), (1.3, 1.9, 2.1), 900, .05))
+    if mast:
+        out.append(rod([(0, .5, 1.4), (0, 11.2, 1.0)], (.2, .1), hexa("9C7650"), 6, 8)); out.append(rod([(0, 3.4, 5.6), (0, 12.6, -3.6)], (.1, .07), hexa("9C7650"), 6, 6))
+        n, m = 34, 14; a0, a1 = A(0, 3.9, 5.05), A(0, 12.2, -3.2); V, F, C = [], [], []  # the furled sail: one long gathered roll
+        for i in range(n + 1):
+            t = i / n; pinch = .72 + .28 * abs(np.sin(np.pi * t * 6)) ** .5; r = (.52 - .3 * t) * pinch * min(1, .25 + t * 9, .2 + (1 - t) * 9)
+            c = a0 + (a1 - a0) * t + A(0, -.7, -.7) * (r + .06)
+            for k in range(m):
+                q = k / m * 2 * np.pi; fold = 1 + .1 * np.sin(q * 4 + t * 17); V.append(c + r * fold * (np.cos(q) * A(1, 0, 0) + np.sin(q) * A(0, .707, .707)))
+                C.append(hexa("F0E2C2") * (.84 + .16 * np.sin(q * 4 + t * 17)) if pinch > .8 else hexa(accent))
+        for i in range(n):
+            for k in range(m): a, b = i * m + k, i * m + (k + 1) % m; F += [(a, b, b + m), (a, b + m, a + m)]
+        tm = trimesh.Trimesh(np.array(V), np.array(F), process=False); trimesh.repair.fix_normals(tm); out.append((tm.vertices.copy(), tm.faces.copy(), tm.vertex_normals.copy(), np.clip(np.array(C), 0, 1)))
+        for a, b in (((0, 11, 1), (0, 4.1, 6.9)), ((0, 11, 1), (0, 3.5, -6.8)), ((0, 11, 1), (2.2, 2.2, 0)), ((0, 11, 1), (-2.2, 2.2, 0))): out.append(lambda_mesh(A(*a), A(*b), .035, .035, ROPE * .8, 4))
+        z = np.linspace(0, 1, 7); L = np.stack([.12 * np.sin(z * 7), 12.4 - .1 * z, 1 - z * 2.1], 1); out.append(strip(L, L - np.stack([0 * z, .7 * (1 - z), 0 * z], 1), hexa(second), hexa(accent)))
+    return {"body": (join(*out), (0, 0, 0))}
+
+GR = 2.39996
+def cypress(n=520, big=.68):
+    rng = np.random.default_rng(8); out = [rod([(0, -.4, 0), (.05, 1.2, 0), (0, 3, 0)], (.42, .3, .25), hexa("6A5442"), 4, 7)]
+    prof = lambda t: 2.15 * (np.sin(np.pi * min(1, t * .93 + .07) ** .62)) ** .8 + .03
+    lo, hi = 1.1, 15.6; dark, mid, tip = hexa("20402E"), hexa("33603C"), hexa("6E9550")
+    out.append(rod([(0, lo + (hi - lo) * t, 0) for t in np.linspace(.01, .97, 9)], [prof(t) * .72 for t in np.linspace(.01, .97, 9)], dark, 12, 9))
+    for i in range(n):  # upswept sprays, overlapping like flames
+        t = (i + .5) / n; t = t ** .92; a = i * GR; rad = A(np.cos(a), 0, np.sin(a)); p = rad * prof(t) * rng.uniform(.68, .86) + A(0, lo + (hi - lo) * t - .5, 0)
+        k = rng.uniform(.8, 1.15); L = (2.3 - 1.1 * t) * k * big * 1.15
+        out.append(leaf(p, rad * .34 + A(0, 1, 0), np.cross(rad, A(0, 1, 0)), L, .95 * big * k * (1 - .35 * t), mid * rng.uniform(.8, 1.15), tip * rng.uniform(.85, 1.1), rad + A(0, .35, 0), .2))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def flower(p, n, s, col, rng):
+    """three papery bracts around a cream heart, as bougainvillea has"""
+    u = np.cross(n, A(.3, 1, .1)); u /= np.linalg.norm(u); w = np.cross(n, u); a0 = rng.uniform(0, 6); out = []
+    for k in range(3):
+        d = np.cos(a0 + k * 2.094) * u + np.sin(a0 + k * 2.094) * w
+        out.append(leaf(p, d + n * .55, np.cross(n, d), s, s * .95, col * 1.0, np.minimum(1, col * 1.25), n, .12))
+    out.append(leaf(p + n * s * .1, n, u, s * .4, s * .22, CREAM, CREAM, n, 0)); return join(*out)
+
+def bush(bloom, seed=5):
+    rng = np.random.default_rng(seed); out = []; core = trimesh.creation.icosphere(subdivisions=2, radius=1); n = core.vertices
+    out.append((n * A(1.2, 1.0, 1.2) * np.where(n[:, 1:2] < 0, .8, 1) + A(0, .85, 0), core.faces.copy(), n.copy(), np.tile(hexa("254A2E"), (len(n), 1))))
+    pink = [hexa("C2356F"), hexa("D9548C"), hexa("B02C74")]
+    N = 300
+    for i in range(N):
+        y = 1 - (i + .5) / N * 1.85; a = i * GR; q = np.sqrt(max(0, 1 - y * y)); d = A(np.cos(a) * q, y, np.sin(a) * q); lump = 1 + .2 * np.sin(a * 3 + y * 5) * q
+        p = d * A(1.4, 1.1, 1.4) * lump * rng.uniform(.8, 1.0) + A(0, .85, 0)
+        if p[1] < -.1: p[1] = -.1
+        t = rng.normal(size=3) * .55
+        out.append(leaf(p, d + t + A(0, .15, 0), np.cross(d, rng.normal(size=3)), rng.uniform(.5, .72), .4, hexa("3E6E3B") * rng.uniform(.8, 1.2), hexa("86A957"), d + A(0, .3, 0)))
+        if bloom and i % 4 == 0 or bloom and y > .3 and i % 3 == 0: out.append(flower(p + d * .22, d, rng.uniform(.3, .42), pink[i % 3], rng))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def posy():
+    """a window box: leaves and a few flowers in a row"""
+    rng = np.random.default_rng(7); out = []; pink = [hexa("C2356F"), hexa("E58BB0"), hexa("F0E3C4")]
+    for i in range(46):
+        x = (i / 45 - .5) * 2.7; d = A(rng.uniform(-.5, .5), rng.uniform(.3, 1), rng.uniform(-.2, .9)); p = A(x, rng.uniform(-.05, .25), rng.uniform(-.15, .2))
+        out.append(leaf(p, d, A(1, .2, 0), rng.uniform(.4, .65), .34, hexa("3E6E3B") * rng.uniform(.8, 1.2), hexa("86A957"), A(0, .8, .7)))
+        if i % 4 == 1: out.append(flower(p + d / np.linalg.norm(d) * .5, A(d[0] * .4, .6, .8), rng.uniform(.26, .36), pink[i // 4 % 3], rng))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def trail(bloom):
+    rng = np.random.default_rng(6); out = []; pink = [hexa("C2356F"), hexa("D9548C"), hexa("B02C74")]
+    for k, (x, long) in enumerate(((-1.3, 3.4), (-.75, 5.2), (-.15, 6.0), (.45, 4.6), (1.0, 5.4), (1.45, 2.9))):
+        f = lambda t: A(x + .28 * np.sin(t * 5 + k * 2), .35 - long * t + .35 * np.sin(min(1, t * 6) * np.pi), .22 + .2 * np.sin(t * 9 + k) ** 2 + .3 * max(0, 1 - t * 6))
+        out.append(rod([f(t) for t in np.linspace(0, 1, 7)], np.linspace(.07, .02, 7), hexa("6B5238"), 12, 4))
+        m = int(long * 7)
+        for i in range(m):
+            t = (i + .5) / m; p = f(t); sd = 1 if i % 2 else -1; nn = A(sd * .3, .25, 1)
+            out.append(leaf(p, A(sd * rng.uniform(.5, 1.1), rng.uniform(-.9, .1), rng.uniform(.2, .8)), A(0, 1, .4), rng.uniform(.42, .62), .36, hexa("3E6E3B") * rng.uniform(.8, 1.2), hexa("86A957"), nn))
+            if bloom and i % 2 == 0: out.append(flower(p + A(-sd * .12, 0, .2), A(rng.uniform(-.4, .4), .2, 1), rng.uniform(.28, .4), pink[(i + k) % 3], rng))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def ribbon(f, width, c0, c1, n=9, ruffle=.0):
+    t = np.linspace(0, 1, n); P = A(*[f(x) for x in t]); T = np.gradient(P, axis=0); S = np.cross(T, A(.15, 1, .1)); S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-9)
+    w = (width * np.sin(np.pi * (t * .9 + .08)) ** .6)[:, None]; r = np.sin(t * 26)[:, None] * ruffle * A(0, 1, 0)
+    return strip(P + S * w / 2 + r, P - S * w / 2 - r, c0, c1)
+
+def kelp():
+    rng = np.random.default_rng(2); out = []; s = Sculpt(); s.add(ball((0, .1, 0), (.34, .25, .34)), hexa("5A5330"))
+    for i in range(5): a = i * 1.26; s.add(limb((0, .15, 0), (np.cos(a) * .6, -.05, np.sin(a) * .6), .1, .05), hexa("5A5330"), .08)
+    out.append(s.mesh((-.9, -.2, -.9), (.9, .6, .9), 260, .06))
+    for i in range(13):  # stranded: it stands a little, then flops over
+        a = i * GR; L = rng.uniform(1.7, 3.1); h = rng.uniform(.8, 2.1); d = A(np.cos(a), 0, np.sin(a)); b = A(-d[2], 0, d[0]) * rng.uniform(-.7, .7)
+        out.append(ribbon(lambda t: d * L * t ** 1.25 + b * t * t + A(0, .15 + h * np.sin(np.pi * min(1, t * 1.03)) * (1 - .25 * t) + .06, 0), rng.uniform(.38, .62), hexa("5E5A2A"), hexa(("A89A3C", "7F8C3C", "C0A04A")[i % 3]), 10, .06))
+        p = d * L * .3 ** 1.25 + A(0, .3 + h * .75, 0)
+        if i % 3 == 0: out.append(lambda_mesh(p, p + A(0, .3, 0), .13, .07, hexa("C9A94E"), 6))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def weed():
+    """hangs from the high-water line, flat against the wall behind it"""
+    rng = np.random.default_rng(9); out = []
+    for i in range(12):
+        x = (i / 11 - .5) * 2.3 + rng.uniform(-.1, .1); L = rng.uniform(1.0, 3.6); k = rng.uniform(0, 6)
+        P = A(*[(x + .16 * np.sin(t * 6 + k) * t, .1 - L * t, .12 + .16 * np.sin(np.pi * t)) for t in np.linspace(0, 1, 8)]); w = (.16 * np.sin(np.pi * np.linspace(.12, .97, 8)) ** .6)[:, None] * A(1, 0, .3) * rng.uniform(.8, 1.7)
+        out.append(strip(P + w, P - w, hexa("3E4A2C") * rng.uniform(.8, 1.1), hexa(("8A9A45", "6E7F3A", "A3923F")[i % 3])))
+    return {"body": (join(*out), (0, 0, 0))}
+
+def coral():
+    """pale, so the game can tint it"""
+    s = Sculpt(); rng = np.random.default_rng(12); W, T = hexa("D8CFC8"), hexa("FFFFFF")
+    s.add(ball((0, .05, 0), (.75, .4, .7)), W * .8)
+    def grow(p, d, L, r, depth):
+        q = p + d * L; s.add(limb(p, q, r, r * .8), W if depth else T, .09)
+        if depth == 0: s.add(ball(q, r * 1.05), T, .05); return
+        for k in range(2 + (depth == 2)):
+            e = d + rng.normal(size=3) * .5 + A(0, .25, 0); grow(q, e / np.linalg.norm(e), L * rng.uniform(.62, .85), r * .78, depth - 1)
+    for i in range(5):
+        a = i * 1.257; d = A(np.cos(a) * .55, 1, np.sin(a) * .55); grow(A(np.cos(a) * .3, .2, np.sin(a) * .3), d / np.linalg.norm(d), 1.05, .2, 2)
+    return {"body": (s.mesh((-2.8, -.2, -2.8), (2.8, 4.4, 2.8), 3000, .07), (0, 0, 0))}
+
+def fan():
+    out = []; rng = np.random.default_rng(4); W, T = hexa("CFC4BC"), hexa("FFFFFF")
+    def grow(p, a, L, r, d):
+        q = p + A(np.sin(a) * L, np.cos(a) * L, rng.uniform(-.07, .07)); out.append(lambda_mesh(p, q, r, r * .75, mix(W[None], T, np.array([1 - d / 6]))[0], 5))
+        if d: [grow(q, a + s + rng.uniform(-.1, .1), L * .83, r * .74, d - 1) for s in ((-.42, .4) if d % 2 or d > 3 else (-.5, 0, .5))]
+    grow(A(0, -.1, 0), 0, .8, .17, 5); return {"body": (join(*out), (0, 0, 0))}
+
+PLANTS = {"cypress": lambda: cypress(), "cypressfar": lambda: cypress(130, 1.3), "posy": posy, "bush": lambda: bush(False), "bloom": lambda: bush(True), "trail": lambda: trail(False), "trailbloom": lambda: trail(True), "kelp": kelp, "weed": weed, "coral": coral, "fan": fan,
+          "boat": lambda: boat("2F7F8C", "E2A93B"), "boatred": lambda: boat("B8583C", "2F6E7C"), "boatsail": lambda: boat("2B5F86", "D9573F", True)}
+ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS}
 
 def pack(m):
     v, f, n, c = m; lo, hi = v.min(0), v.max(0); assert len(v) < 65536
