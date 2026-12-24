@@ -112,7 +112,7 @@ struct AtlasView: View {
             ForEach([LauncherID.claude, .codex, .gemini], id: \.self) { l in
                 if let f = l.family, model.agentState(f).isReady {
                     Button { model.open(l, in: folder) } label: {
-                        HStack(spacing: 8) { if Atmosphere.shared.marks { ProviderLogo(family: f) }; Text("Start \(l.title) here").font(.system(size: 13)).foregroundStyle(Theme.accent(f)) }.frame(height: 24).contentShape(Rectangle())
+                        HStack(spacing: 8) { if Atmosphere.shared.marks { AgentSymbol(family: f) }; Text("Start \(l.title) here").font(.system(size: 13)).foregroundStyle(Theme.accent(f)) }.frame(height: 24).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }
@@ -136,13 +136,13 @@ struct AtlasView: View {
     }
 }
 
-/// The same sign as on a tab: the agent's colour, then its maker's mark.
+/// The same sign as on a tab: the agent's colour, then its symbol.
 private struct SessionSign: View {
     let family: AgentFamily
     var body: some View {
         HStack(spacing: 5) {
             RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent(family)).frame(width: 7, height: 7)
-            if Atmosphere.shared.marks { ProviderLogo(family: family, size: 12) }
+            if Atmosphere.shared.marks { AgentSymbol(family: family, size: 12) }
         }.accessibilityLabel(family.title)
     }
 }

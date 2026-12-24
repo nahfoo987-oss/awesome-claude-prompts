@@ -15,6 +15,9 @@ final class SurveyModel {
     private(set) var grid = LabGrid([])
     var row: String?
     var column = 0
+    private(set) var experiments: [CollabExperiment] = []
+    var showsExperiments = false
+    var experiment = 0
     // Atlas
     private(set) var map: ProjectMap?
     /// Where each file of each folder is drawn, worked out once for each reading.
@@ -44,6 +47,8 @@ final class SurveyModel {
 
     func loadCases() async {
         grid = LabGrid(await EvidenceStore(home: home).cases())
+        experiments = AbundanceStore(home: home).experiments()
+        if !experiments.indices.contains(experiment) { experiment = 0 }
         if !grid.rows.contains(where: { $0.id == row }) { row = grid.rows.first?.id }
         if !grid.columns.indices.contains(column) { column = 0 }
     }

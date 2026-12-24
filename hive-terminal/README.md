@@ -12,7 +12,7 @@ A native macOS terminal for working with coding agents. Seven workspaces exist t
 
 Canvas, Compute and Inspector appear in the rail but are switched off until they're built.
 
-The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white. The provider logos belong to their owners: see [docs/NOTICES.md](docs/NOTICES.md).
+The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white. The small symbols on the agents are Hive's own, not company logos: [docs/NOTICES.md](docs/NOTICES.md) says why.
 
 ## Build and run
 

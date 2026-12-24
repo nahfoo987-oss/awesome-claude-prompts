@@ -20,6 +20,7 @@ if [ "${1:-}" = trace ]; then
   done
   echo "Open the traces in $T with Instruments."; exit 0
 fi
+HIVE_VERIFY_PROJECT="$(cd "$(mktemp -d)" && pwd -P)/sample-project"; git init -qb main "$HIVE_VERIFY_PROJECT"; export HIVE_VERIFY_PROJECT  # never one of your own
 OUT="${1:-$PWD/validation/genesis}/$STAMP"; mkdir -p "$OUT"; bad=0
 for r in ${2:-layers orb}; do
   HIVE_HOME="$(mktemp -d)" "$BIN" -confirmClose NO -dial "$r" -dialMotion full -frameTest "$OUT/$r.json" -frameSettle "${FRAME_SETTLE:-66}" >"$OUT/$r.log" 2>&1 & pid=$!

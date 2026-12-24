@@ -20,7 +20,7 @@ public struct SeasonSettings: Codable, Equatable, Sendable {
     /// Text, so a file from a newer version with another season still loads.
     public var choice = Self.automatic
     public var light = true, particles = true, terminal = true, artwork = true
-    /// Hive draws its own bodies either way. This is only about the makers' marks on them.
+    /// Hive draws its own bodies either way. This is only about the symbols on them.
     public var providerMarks = true
     public static let automatic = "automatic", off = "off"
     public init() {}

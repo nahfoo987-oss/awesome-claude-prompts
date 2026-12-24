@@ -47,7 +47,7 @@ func show(_ e: CollabEvent, full: Bool, store: CollabStore, run: UUID) async {
     func line(_ s: String) { print("\(time)  \(s)") }
     switch e.kind {
     case .task, .report, .reviewRequest, .review, .note:
-        let verdict = e.facts["verdict"].map { $0 == "approve" ? " [approves]" : " [asks for changes]" } ?? ""
+        let verdict = e.facts["verdict"].map { $0 == "approve" ? (e.facts["counts"] == "false" ? " [approves, not counted]" : " [approves]") : " [asks for changes]" } ?? ""
         line(tint(e.from, "\(e.from.title) → \(e.to?.title ?? "")") + verdict)
         for l in e.text.split(separator: "\n", omittingEmptySubsequences: false) { print("            \(l)") }
         if !e.evidence.isEmpty { print("            attached: " + e.evidence.map { "\($0.title) (\($0.bytes) bytes\($0.truncated ? ", cut short" : ""))" }.joined(separator: "; ")) }
@@ -153,6 +153,7 @@ do {
         print("Saved. It’s delivered at the start of that agent’s next turn.")
     case "accept": let r = try await engine().accept(await run(words.first).id); print("\(r.statusDetail)\nCommit \(r.commit ?? "")\nTo merge it yourself: git merge \(r.branch)")
     case "reject": print(try await engine().reject(await run(words.first).id).statusDetail)
+    case "record": try await abundance.record()
     case "context": try await abundance.context()
     case "launch": try await abundance.launch()
     case "reviewers": await abundance.reviewers(await engine())

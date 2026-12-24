@@ -45,7 +45,7 @@ public struct SwarmField: Equatable, Sendable {
                 case .task: add(from, seat(to), .plain, "task", e)
                 case .report: add(from, seat(to), .plain, "report", e)
                 case .reviewRequest: add(from, seat(to), .plain, "review request", e)
-                case .review: add(from, seat(to), approved ? .agreement : .objection, approved ? "approval" : "changes requested", e)
+                case .review: add(from, seat(to), !approved ? .objection : e.facts["counts"] == "false" ? .plain : .agreement, !approved ? "changes requested" : e.facts["counts"] == "false" ? "approval, not counted" : "approval", e)
                 default: add(from, seat(to), e.from == .hive && seat(to) == .implementer ? .failure : .plain, e.from == .hive && seat(to) == .implementer ? "check failed" : "note", e)
                 }
             default: break

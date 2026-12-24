@@ -52,7 +52,7 @@ import Testing
     }
     @Test func everyMarkIsCompleteAndInItsBox() {
         for f in AgentFamily.allCases {
-            let s = ProviderMark.outline(f), e = ends(s); #expect(s.count > 4, "\(f)")
+            let s = ProviderMark.outline(f), e = ends(s); #expect(s.count >= 8, "\(f)")
             #expect(s.last == .close || e.last == e.first, "\(f)")
             for p in e { #expect(p.x > -0.1 && p.y > -0.1 && p.x < 24.1 && p.y < 24.1, "\(f) \(p)") }
             #expect(e.map(\.x).max()! - e.map(\.x).min()! > 14, "\(f)")

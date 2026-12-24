@@ -105,7 +105,7 @@ private struct RunContext: View {
             return Step(title: title, mark: "·", detail: "", color: Theme.faint)
         }
         let checked = run.check.isEmpty ? "none" : run.checkedTree == nil || run.checkedTree != run.tree ? "" : run.checkPassed == true ? "passed" : "failed"
-        let reviewed = run.reviewedTree == nil || run.reviewedTree != run.tree ? "" : run.findings.contains { $0.severity == .blocking } ? "changes asked" : "\(run.findings.count) findings"
+        let reviewed = run.reviewedTree == nil || run.reviewedTree != run.tree ? "" : run.findings.contains { $0.severity == .blocking } ? "changes asked" : run.approvalCounts == false ? "not counted" : "\(run.findings.count) findings"
         let verified = run.verifier == nil ? "none" : run.verifiedTree == nil || run.verifiedTree != run.tree ? "" : run.verifyPassed == true ? "passed" : "failed"
         return [step(0, "Separate worktree", ""), step(1, "Implement", "round \(run.round)"), step(2, "Independent check", checked, bad: checked == "failed"),
                 step(3, "Tests from the task alone", verified, bad: verified == "failed"),
@@ -228,7 +228,7 @@ private struct MessageCard: View {
         case .task: "task"
         case .report: "report"
         case .reviewRequest: "review request"
-        case .review: e.facts["verdict"] == "approve" ? "approval" : "changes requested"
+        case .review: e.facts["verdict"] != "approve" ? "changes requested" : e.facts["counts"] == "false" ? "approval, not counted" : "approval"
         default: e.from == .you ? "message" : "note"
         }
     }

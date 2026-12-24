@@ -1,7 +1,7 @@
 import HiveCore
 import SwiftUI
 
-/// Hive's body for an agent, with the maker's mark in its clear centre. The same body at every size and in every season.
+/// Hive's body for an agent, with its symbol in the clear centre. The same body at every size and in every season.
 struct AgentGlyph: View, Equatable {
     let family: AgentFamily
     var active = true
@@ -28,7 +28,7 @@ struct AgentGlyph: View, Equatable {
             g.stroke(stars, with: .color(Theme.ink.opacity(active ? 0.8 : 0.3)), lineWidth: 0.7)
         }
         .overlay { GeometryReader { g in
-            if marks { let s = min(g.size.width, g.size.height); ProviderLogo(family: family, size: max(s * 0.33, 9)).position(x: g.size.width / 2, y: g.size.height / 2) }
+            if marks { let s = min(g.size.width, g.size.height); AgentSymbol(family: family, size: max(s * 0.33, 9)).position(x: g.size.width / 2, y: g.size.height / 2) }
         } }
         .accessibilityHidden(true)
     }
@@ -41,8 +41,8 @@ enum Crystal {
     }
 }
 
-/// A maker's mark, exactly as drawn by its maker, in plain white. No tint, glow or animation, whatever the agent is doing.
-struct ProviderLogo: View, Equatable {
+/// Hive's own symbol for a kind of agent, in plain white. The agent's colour is in its body and name.
+struct AgentSymbol: View, Equatable {
     let family: AgentFamily
     var size: CGFloat = 13
     private static let paths = Dictionary(uniqueKeysWithValues: AgentFamily.allCases.map { f in

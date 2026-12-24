@@ -12,6 +12,9 @@ hive launch claude|codex --profile P [--server S] [--skill S] [--task TEXT] [--d
                                  Changes that session only. --dry-run just prints the command
 hive calibrate REVIEWER          Test a reviewer on nine known versions. A remote one uses quota
 hive reviewers                   Results on known bugs, and which reviewer they support
+hive record RUN [--from FOLDER] [--hardware FILE]
+                                 Keep a real collaboration run in Laboratory. --from is another Hive data folder
+                                 --hardware takes the output of scripts/window-frames.swift
 hive compare --task TEXT --score COMMAND [--project DIR] [--profile P] [--model M] [--repeats N] [--budget-usd N] [--allow RULE] [--yes]
                                  The same task with your normal setup and with a profile. Uses quota
 """
@@ -116,6 +119,17 @@ hive compare --task TEXT --score COMMAND [--project DIR] [--profile P] [--model 
         let pick = EvidenceRouter(candidates: there, records: records).reviewer(allowsRemote: true)
         print("\nSupported by these results: \(pick.choice?.reviewer.title ?? "nobody"). \(pick.reason)")
         print("The set is small and its bugs are plain, so a good result is a minimum, not proof.")
+    }
+    func record() async throws {
+        let from = options("--from").last.map { CollabStore(home: URL(fileURLWithPath: $0)) } ?? CollabStore(home: home), file = options("--hardware").last
+        guard let name = words.first else { fail("Which run? See `hive list`.") }
+        let found = await from.runs().filter { $0.id.uuidString.lowercased().hasPrefix(name.lowercased()) }
+        guard found.count == 1 else { fail(found.isEmpty ? "No run starts with \(name)." : "More than one run starts with \(name).") }
+        var samples: [CollabExperiment.Sample] = []
+        if let file { guard let t = try? String(contentsOfFile: file, encoding: .utf8) else { fail("\(file) can’t be read.") }; samples = CollabExperiment.samples(t) }
+        let x = try CollabExperiment(found[0], await from.events(found[0].id), records: await EvidenceStore(home: home).records(), hardware: samples)
+        try store.save(x)
+        print("Kept in Laboratory: \(x.parts.count) agents, \(x.hardware.count) hardware readings from the time it ran. Nothing to compare it with yet, so it says nothing about efficiency.")
     }
     func calibrate(_ engine: ReviewEngine) async throws {
         guard let name = words.first else { fail("hive calibrate REVIEWER, such as ollama:qwen3:8b or claude") }

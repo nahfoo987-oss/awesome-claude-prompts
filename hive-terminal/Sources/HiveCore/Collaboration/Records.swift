@@ -68,7 +68,7 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     public enum Phase: String, Codable, Sendable { case prepare, implement, check, verify, review }
     public enum Status: String, Codable, Sendable {
         case running, interrupted, limited, failed, cancelled
-        /// The check passed and the reviewer approved. Nothing is committed yet.
+        /// The tests passed, and a reviewer whose word counts approved or independent tests did its part. Nothing is committed yet.
         case readyForApproval
         /// Hive stopped because a person has to decide.
         case needsAttention
@@ -105,6 +105,8 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     public var phase = Phase.prepare, status = Status.running, statusDetail = "", round = 1
     public var base = "", branch = "", worktree = "", gitDirectory = ""
     public var tree: String?, checkedTree: String?, checkPassed: Bool?, reviewedTree: String?
+    /// Whether the reviewer’s approval counts, by its results on known bugs. Nil without an approval, and in older runs.
+    public var approvalCounts: Bool?
     /// The independent tests, written once and used on every version.
     public struct Tests: Codable, Equatable, Sendable {
         public var path: String, command: String, evidence: EvidenceRef

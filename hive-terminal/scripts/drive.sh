@@ -28,6 +28,7 @@ checks = [x for f in files if os.path.exists(f) for x in json.load(open(f))]
 bad = [x for x in checks if not x["passed"]]
 print(f"{len(checks) - len(bad)} of {len(checks)} checks passed")
 for x in bad: print("FAILED", x["name"], x["detail"])
+if len(checks) < 60: print(f"FAILED only {len(checks)} checks ran"); bad = bad or [1]
 sys.exit(bool(bad) or not all(map(os.path.exists, files)))
 P
 checks=$?

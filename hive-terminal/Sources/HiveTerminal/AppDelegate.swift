@@ -187,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             season("Off", SeasonSettings.off), sep(),
             item("Ambient Light", #selector(toggleSeasonLight)), item("Seasonal Particles", #selector(toggleSeasonParticles)),
             item("Terminal Cursor and Selection", #selector(toggleSeasonTerminal)), item("Startup Artwork", #selector(toggleSeasonArtwork)), sep(),
-            item("Show Provider Logos", #selector(toggleMarks)),
+            item("Show Agent Symbols", #selector(toggleMarks)),
         ])
         let tabs = (1...9).map { item("Tab \($0)", #selector(selectTab(_:)), "\($0)", tag: $0) }
         menu("Window", [
@@ -228,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func about() {
-        let text = "Claude, Codex, Gemini and Ollama logos belong to Anthropic, OpenAI, Google and Ollama. They show which program an agent is. Hive Terminal isn’t made or endorsed by these companies.\n\nLogo outlines: LobeHub Icons, MIT licence. Typeface: Iosevka Charon, SIL Open Font Licence. Terminal: SwiftTerm, MIT licence."
+        let text = "Claude, Codex, Gemini and Ollama are names of Anthropic, OpenAI, Google and Ollama. They only say which program an agent is, and the symbols are Hive’s own. Hive Terminal isn’t made or endorsed by these companies.\n\nTypeface: Iosevka Charon, SIL Open Font Licence. Terminal: SwiftTerm, MIT licence."
         NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])])
     }
     @objc private func pickSeason(_ i: NSMenuItem) { if let id = i.representedObject as? String { model.changeSeason { $0.choice = id } } }

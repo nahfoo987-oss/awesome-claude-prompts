@@ -25,6 +25,11 @@ final class FrameTest: NSObject {
 
     func start() {
         Task {
+            // Shell opens in the project. It has to be the script's own, never one of yours.
+            guard let sample = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"], FileManager.default.fileExists(atPath: sample + "/.git") else {
+                FileHandle.standardError.write(Data("The frame test needs a sample project. Start it with scripts/genesis-perf.sh.\n".utf8)); exit(2)
+            }
+            model.state.projectPath = sample
             model.show(.genesis)
             // The ring needs its 60 seconds of readings before the load is representative.
             let settle = UserDefaults.standard.string(forKey: "frameSettle") ?? "66"

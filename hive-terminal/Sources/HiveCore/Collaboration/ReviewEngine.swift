@@ -76,7 +76,7 @@ public actor ReviewEngine {
         \(title)
 
         Implemented by \(run.implementer.title), reviewed by \(run.reviewer == .nobody ? "nobody" : run.reviewer.title) in Hive Terminal.
-        Check: \(run.check.isEmpty ? "none" : run.checkPassed == true && run.checkedTree == tree ? "passed" : "not passed"). Independent tests: \(run.verifier == nil ? "none" : run.verifyPassed == true && run.verifiedTree == tree ? "passed" : "not passed"). Review: \(run.reviewer == .nobody ? "none" : run.status == .readyForApproval ? "approved" : "not approved").
+        Check: \(run.check.isEmpty ? "none" : run.checkPassed == true && run.checkedTree == tree ? "passed" : "not passed"). Independent tests: \(run.verifier == nil ? "none" : run.verifyPassed == true && run.verifiedTree == tree ? "passed" : "not passed"). Review: \(run.reviewer == .nobody ? "none" : run.reviewedTree != tree || run.approvalCounts == nil ? "not approved" : run.approvalCounts == true ? "approved" : "approved by a reviewer that isn’t proven on known bugs, so not counted").
         """)
         run.status = .accepted
         run.statusDetail = "Committed to \(run.branch). Nothing was merged."
@@ -276,12 +276,23 @@ public actor ReviewEngine {
         let approved = reply.verdict == .approve && !blocking
         run.findings = findings; run.reviewedTree = tree
         let body = ([reply.summary] + findings.map(\.text)).joined(separator: "\n")
-        try await send(CollabEvent(.review, from: run.reviewer, to: run.implementer, body,
-                                   facts: ["verdict": approved ? "approve" : "request_changes", "tree": tree, "findings": "\(findings.count)"]), run)
+        let model = await store.events(id).last { $0.kind == .agentStarted && $0.from == run.reviewer && $0.facts["role"] == AgentRole.reviewer.rawValue }?.facts["model"]
+        let standing = ReviewerStanding(run.reviewer, model: model, records: await EvidenceStore(home: home).records()), counts = standing.counts(for: run.reviewer)
+        run.approvalCounts = approved ? counts : nil
+        var facts = ["verdict": approved ? "approve" : "request_changes", "tree": tree, "findings": "\(findings.count)"]
+        if approved { facts["counts"] = "\(counts)" }
+        try await send(CollabEvent(.review, from: run.reviewer, to: run.implementer, body, facts: facts), run)
 
         if approved {
             if let s = shortfall(run, tree) { throw Stop(status: .needsAttention, detail: "\(run.reviewer.title) approved, but \(s).") }
-            throw Stop(status: .readyForApproval, detail: "The check\(run.verifier == nil ? "" : " and the independent tests") passed and \(run.reviewer.title) approved. Nothing is committed yet.")
+            let tested = run.check.isEmpty ? "The independent tests" : "The check\(run.verifier == nil ? "" : " and the independent tests")"
+            guard counts else {
+                // Then the run stands where it would without a reviewer.
+                let said = "\(run.reviewer.title) \(standing.why), so its approval doesn’t count"
+                guard run.verifier != nil else { throw Stop(status: .needsAttention, detail: "\(tested) passed, but \(said). Nobody reliable has looked at the change or tested it.") }
+                throw Stop(status: .readyForApproval, detail: "\(tested) passed. \(said). Nothing is committed yet.")
+            }
+            throw Stop(status: .readyForApproval, detail: "\(tested) passed and \(run.reviewer.title) approved\(standing == .untested ? ", though it hasn’t been tested on known bugs" : ""). Nothing is committed yet.")
         }
         if before == tree { throw Stop(status: .needsAttention, detail: "The agents disagree: \(run.implementer.title) kept its version and \(run.reviewer.title) still asks for changes.") }
         guard run.round < run.maxRounds else { throw Stop(status: .needsAttention, detail: "\(run.reviewer.title) still asks for changes after \(run.round) rounds.") }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// One body for each kind of agent, as points in a unit sphere. The same points at every size and in every workspace.
-/// Around the middle there is room for the maker's mark, so nothing busy lies behind it.
+/// Around the middle there is room for its symbol, so nothing busy lies behind it.
 public enum AgentBody {
     public struct Point: Equatable, Sendable { public var at: SIMD3<Float>, light: Float }
     public static let clear: Float = 0.46
@@ -41,7 +41,7 @@ public enum AgentBody {
 
 extension AgentFamily {
     /// The agent's colour, the same in every workspace and season: Claude orange, Codex blue, Gemini purple, Ollama white.
-    /// It's for Hive's bodies, names and selection corners. The makers' marks stay plain white.
+    /// It's for Hive's bodies, names and selection corners. The symbols stay plain white.
     public var tint: UInt32 {
         switch self {
         case .claude: 0xEE8A55

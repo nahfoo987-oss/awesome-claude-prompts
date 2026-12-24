@@ -50,7 +50,7 @@ struct ObservatoryView: View {
                 Button { s.family = r.family } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
-                            if Atmosphere.shared.marks { ProviderLogo(family: r.family) }
+                            if Atmosphere.shared.marks { AgentSymbol(family: r.family) }
                             Text(r.family.title).font(.system(size: 13, weight: .medium)).foregroundStyle(r.turns > 0 ? tint : Theme.faint)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 7) {

@@ -48,7 +48,7 @@ A hook runs with your permissions, so it only writes the event name, tool name, 
 
 - `CollabStore`, `CollabEvent` and `Participant` are the one communication infrastructure. A conversation is another kind of record in it, without a worktree, check or rounds.
 - The owner's existing hosted room service already has rooms, mentions and reply limits. It stays the possible remote transport. Its rules are followed, not copied into a second service.
-- The terminal header's logo, tab logos, agent colours and seasons exist since 40c6300.
+- The terminal header's symbol, tab symbols, agent colours and seasons exist since 40c6300.
 
 ## Rules for conversations
 

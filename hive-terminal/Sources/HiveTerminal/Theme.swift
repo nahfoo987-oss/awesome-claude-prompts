@@ -4,7 +4,7 @@ import HiveCore
 import SwiftTerm
 import SwiftUI
 
-/// Today's season and the logo setting, for everything that draws. Changed on the main thread only.
+/// Today's season and the symbol setting, for everything that draws. Changed on the main thread only.
 @Observable
 final class Atmosphere: @unchecked Sendable {
     static let shared = Atmosphere()

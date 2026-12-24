@@ -97,7 +97,11 @@ final class Verifier {
 
     // MARK: Phase 1
 
+    /// The checks make and remove files, so they only ever work in the project scripts/drive.sh made for them.
     func mainPhase() async {
+        guard let sample = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"], FileManager.default.fileExists(atPath: sample + "/.git") else {
+            check("the checks have a sample project of their own", false, "HIVE_VERIFY_PROJECT isn’t set to one, so nothing was run"); return
+        }
         await until(3) { window.isKeyWindow }
         check("window opens and is key", window.isVisible && window.isKeyWindow)
         check("bundled font loads", Theme.terminalFont(14).fontName == "IosevkaCharonMono-Regular", Theme.terminalFont(14).fontName)
@@ -107,8 +111,7 @@ final class Verifier {
         let h = model.hardware.latest
         check("hardware readings are plausible", (0...1).contains(h.cpu ?? -1) && (h.memoryUsed ?? 0) > 1 << 28 && (h.memoryUsed ?? .max) < h.memoryTotal && h.cores.count == ProcessInfo.processInfo.activeProcessorCount,
               "cpu \(Format.percent(h.cpu)), mem \(Format.gigabytes(h.memoryUsed)), gpu \(Format.percent(h.gpu)), swap \(Format.gigabytes(h.swapUsed)), pressure \(h.pressure?.name ?? "n/a")")
-        // The checks make and remove a file, so they work in a project of their own whenever scripts/drive.sh gives them one.
-        if let p = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"] ?? model.projects.first?.path { model.state.projectPath = p }
+        model.state.projectPath = sample
         await shot("genesis")
 
         await type("echo from-genesis-$((6*7))")
@@ -163,8 +166,17 @@ final class Verifier {
         let echo = await echoLatency()
         check("typing reaches the shell and comes back quickly", !echo.isEmpty && echo[echo.count / 2] < 50,
               echo.isEmpty ? "no samples" : String(format: "median %.1f ms, slowest %.1f ms, %d keys", echo[echo.count / 2], echo.last!, echo.count))
-        let gap = await longestGap { await self.type("seq 1 60000; echo flood-$((1+2))"); _ = await self.until(20) { self.text().contains("flood-3") } }
-        check("the window keeps responding during heavy output", gap < 250, String(format: "longest pause %.0f ms", gap))
+        // Only the visible rows are read meanwhile. Reading the whole scrollback takes the main thread itself, which would be measured as a pause.
+        var gaps: [Double] = [], done = true
+        for i in 3...5 {
+            gaps.append(await longestGap {
+                await self.type("seq 1 60000; echo flood-$((1+\(i - 1)))")
+                done = await self.until(20) { self.session?.view.terminalStateSnapshot().visibleRows.contains { $0.text.contains("flood-\(i)") } == true } && done
+            })
+        }
+        let t0 = Date(); _ = text(); let whole = Date().timeIntervalSince(t0) * 1000
+        check("the window keeps responding during heavy output", done && gaps.max()! < 250,
+              "longest pause in each of three floods " + gaps.map { String(format: "%.0f", $0) }.joined(separator: ", ") + String(format: " ms; reading the whole scrollback once takes %.0f ms", whole))
 
         // Splits
         let first = session
@@ -217,12 +229,11 @@ final class Verifier {
             await type("new \(l.title.lowercased())")
             let opened = await until(5) { session?.launcher == l && session?.status == .running }
             let s = session
-            let drew = await until(25) { text(s).filter { !$0.isWhitespace }.count > 40 || (s?.activity.total ?? 0) > 6 }
-            await pause(2.5)
-            // Without a sign-in some of them print why and exit, which is a correct launch.
-            var state = "running", failed = false
-            if case .ended(let c)? = s?.status { state = "ended by itself, code \(c.map(String.init) ?? "none")"; failed = c == nil || c == 126 || c == 127 || (c != 0 && text(s).contains("Error:")) }
-            check("\(l.title) launches", opened && drew && !failed, "\(state), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
+            _ = await until(25) { s?.status != .running || outcome(s) == .started }
+            await pause(4)  // long enough to give up after drawing something
+            let result = outcome(s)
+            if result == .needsSignIn { print("SKIP \(l.title) launches — it isn’t signed in on this machine and ended") }
+            else { check("\(l.title) launches", opened && result == .started, "\(result), in \(s?.directory ?? "?"), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? "")) }
             await shot("agent-\(l.rawValue)")
             if s?.status == .running, model.asksBeforeStopping == false {
                 model.asksBeforeStopping = true
@@ -242,6 +253,8 @@ final class Verifier {
             await pause(0.2)
             check(wasRunning ? "\(l.title) stops when its pane closes" : "\(l.title) pane closes after it ended by itself", gone && model.state.tabs.count == before - 1, String(format: "%.2f s", Date().timeIntervalSince(t)))
         }
+
+        await failedLaunchChecks(in: sample)
 
         // A program that ignores polite signals
         await key("t", code: 17, .command)
@@ -285,6 +298,38 @@ final class Verifier {
         let children = model.sessions.values.map { "\($0.pid)" }
         try? children.joined(separator: "\n").write(toFile: output + "/pids.txt", atomically: true, encoding: .utf8)
         try? model.state.tabs.map { "\($0.panes.count)" }.joined(separator: ",").write(toFile: output + "/layout.txt", atomically: true, encoding: .utf8)
+    }
+
+    func outcome(_ s: TerminalSession?) -> LaunchOutcome {
+        guard let s else { return .failed("no session") }
+        if case .ended(let c) = s.status { return LaunchOutcome(running: false, exitCode: c, output: text(s)) }
+        return LaunchOutcome(running: s.status == .running, exitCode: nil, output: text(s))
+    }
+    /// Starts agents that are broken in different ways, just as real ones are started. None of them may be judged a success.
+    func failedLaunchChecks(in project: String) async {
+        let bin = URL(fileURLWithPath: output).appendingPathComponent("broken-\(UUID().uuidString.prefix(6))")
+        let broken = ["exits with an error": "echo 'Loading a long and convincing banner that fills the first lines of the screen'; echo 'Error: invalid transport in `mcp_servers.x`' >&2; exit 1",
+                      "exits quietly": "exit 0", "crashes": "kill -SEGV $$", "shows nothing": "sleep 30"]
+        var wrong: [String] = [], seen: [String] = []
+        for (name, body) in broken {
+            let f = bin.appendingPathComponent(name.replacingOccurrences(of: " ", with: "-"))
+            do {
+                try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+                try "#!/bin/sh\n\(body)\n".write(to: f, atomically: true, encoding: .utf8); try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
+            } catch { wrong.append("\(name): \(error.localizedDescription)"); continue }
+            let pane = PaneState(launcher: .codex, directory: project), s = TerminalSession(pane: pane, fontSize: 13)
+            s.start(LaunchBuilder.spec(for: .codex, pane: pane.id, directory: project, environment: ProcessInfo.processInfo.environment, version: "0", tool: f.path))
+            _ = await until(name == "shows nothing" ? 3 : 10) { s.status != .running }
+            let r = outcome(s); seen.append("\(name): \(r)")
+            if case .failed = r {} else { wrong.append("\(name) was judged \(r)") }
+            _ = await s.terminate()
+        }
+        let missing = PaneState(launcher: .codex, directory: project), m = TerminalSession(pane: missing, fontSize: 13)
+        m.start(LaunchBuilder.spec(for: .codex, pane: missing.id, directory: project, environment: ProcessInfo.processInfo.environment, version: "0", tool: "/nonexistent/codex"))
+        _ = await until(10) { m.status != .running }
+        if case .failed = outcome(m) {} else { wrong.append("a missing program was judged \(outcome(m))") }
+        _ = await m.terminate()
+        check("a failed agent launch can’t pass", wrong.isEmpty && seen.count == broken.count, (wrong.isEmpty ? seen : wrong).joined(separator: "; "))
     }
 
     /// Drives one whole review run in the app. The two agents are stand-ins that speak the real programs' formats, and the run says so.
@@ -372,9 +417,9 @@ final class Verifier {
         model.changeSeason { $0.terminal = false; $0.light = false }
         check("winter: the terminal can keep its own cursor and ground", session?.view.caretColor == plain.caret && session?.view.nativeBackgroundColor == plain.ground && sky.crystals)
         model.changeSeason { $0.terminal = true; $0.light = true; $0.providerMarks = false }
-        check("provider logos can be turned off", !sky.marks)
+        check("agent symbols can be turned off", !sky.marks)
         await key("1", code: 18, [.command, .option]); await until(3) { model.state.workspace == .genesis }
-        await shot("genesis-no-logos")
+        await shot("genesis-no-symbols")
         model.changeSeason { $0 = kept }
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
@@ -447,6 +492,24 @@ final class Verifier {
         let total = s.grid.rows.map { r in r.tries.indices.reduce(0) { $0 + r.right($1) } }
         check("laboratory: every reviewer has its own results", s.grid.rows.count == 3 && total == [9, 8, 3], "\(total)")
         await pause(0.4); await shot("laboratory")
+        do {
+            // Simulated runs are refused, so this invented one is only for looking at the layout, in this test's own folder.
+            var r = ReviewRun(project: "/tmp/layout", objective: "Layout test, no agent ran", check: "true", implementer: .claude, reviewer: .local("stand-in"), verifier: .claude)
+            r.status = .readyForApproval; r.simulated = true
+            func e(_ k: CollabEvent.Kind, _ p: Participant, _ f: [String: String], _ after: Double) -> CollabEvent { var e = CollabEvent(k, from: p, "", facts: f); e.at = r.created.addingTimeInterval(after); return e }
+            let log = [e(.check, .hive, ["passed": "false"], 1), e(.usage, .claude, ["role": "implementer", "input": "21000", "cachedInput": "18000", "output": "600", "listPriceUSD": "0.04"], 9), e(.check, .hive, ["passed": "true"], 10),
+                       e(.usage, .claude, ["role": "verifier", "input": "3500", "cachedInput": "0", "output": "1100", "listPriceUSD": "0.05"], 20), e(.check, .hive, ["passed": "false", "independent": "true"], 21), e(.check, .hive, ["passed": "true", "independent": "true"], 22),
+                       e(.usage, .local("stand-in"), ["role": "reviewer", "input": "900", "output": "100"], 31), e(.review, .local("stand-in"), ["verdict": "approve", "counts": "false"], 32), e(.status, .hive, [:], 33)]
+            let records = await evidence.records()
+            check("laboratory refuses a simulated run", (try? CollabExperiment(r, log, records: records)) == nil)
+            r.simulated = nil
+            let f = ISO8601DateFormatter(), slices = [5.0, 15, 25].map { CollabExperiment.Sample(at: f.string(from: r.created.addingTimeInterval($0)), fps: 59 + $0 / 30, p95Ms: 17, worstMs: 20 + $0, hitches: 1, cpu: 5, memoryMB: 125, macGPU: 50) }
+            try AbundanceStore(home: home).save(CollabExperiment(r, log, records: records, hardware: slices))
+            await s.loadCases(); s.showsExperiments = true
+            let x = s.experiments.first
+            check("laboratory shows a kept run, with the reviewer's failures", s.experiments.count == 1 && x?.parts.count == 3 && x?.reviewerRecord?.trusted == false && x?.testsAfter == true && x?.hardware.count == 3)
+            await pause(0.4); await shot("laboratory-experiment"); s.showsExperiments = false
+        } catch { check("laboratory: a kept run", false, error.localizedDescription) }
 
         shown = await press("5", 23, .observatory)
         check("Option-Command-5 shows Observatory", shown)

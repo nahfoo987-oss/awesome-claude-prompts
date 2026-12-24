@@ -101,7 +101,7 @@ final class AppModel {
         if s.choice != SeasonSettings.automatic { items.append(item("auto", "Season: Follow the Calendar") { $0.choice = SeasonSettings.automatic }) }
         for k in Season.allCases where s.choice != k.rawValue { items.append(item(k.rawValue, "Season: \(k.title)") { $0.choice = k.rawValue }) }
         if s.choice != SeasonSettings.off { items.append(item("off", "Season: Off") { $0.choice = SeasonSettings.off }) }
-        items.append(item("marks", s.providerMarks ? "Hide Provider Logos" : "Show Provider Logos") { $0.providerMarks.toggle() })
+        items.append(item("marks", s.providerMarks ? "Hide Agent Symbols" : "Show Agent Symbols") { $0.providerMarks.toggle() })
         return items
     }
 

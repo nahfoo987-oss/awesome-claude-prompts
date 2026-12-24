@@ -158,7 +158,7 @@ private let naive = #""def add(a, b):\n    return a + b\n\ndef mean(xs):\n    re
         await e.add(Scripted(participant: .local("m"), reply: #"{"summary":"Fine.","findings":[],"request_files":[],"verdict":"approve"}"#, saw: lab.root.appendingPathComponent("local")))
         try await e.resume(run.id, reviewer: .local("m"))
         let (after, log) = try await lab.finish(run, e)
-        #expect(after.status == .readyForApproval && after.reviewer == .local("m"))
+        #expect(after.status == .needsAttention && after.approvalCounts == false && after.reviewer == .local("m"))  // it finished, but an untested local model's word isn't enough
         #expect(lab.file("local").contains("Added mean carefully.") && lab.file("local").contains("+def mean"))
         #expect(lab.file("claude.prompt2").isEmpty)  // finished work isn't done twice
         #expect(log.contains { $0.kind == .approval && $0.text.contains("Handed the review") })

@@ -111,12 +111,12 @@ struct TabButton: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
-    /// A prompt for shells, a square in its colour and its maker's mark for agents. A hollow square means the program isn't running.
+    /// A prompt for shells, a square in its colour and its symbol for agents. A hollow square means the program isn't running.
     @ViewBuilder private func mark(_ family: AgentFamily?, running: Bool) -> some View {
         if let family {
             RoundedRectangle(cornerRadius: 1.5).fill(running ? Theme.accent(family) : .clear)
                 .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Theme.accent(family), lineWidth: 1)).frame(width: 7, height: 7)
-            if Atmosphere.shared.marks { ProviderLogo(family: family) }
+            if Atmosphere.shared.marks { AgentSymbol(family: family) }
         } else { WorkspaceGlyph(kind: .shell, color: running ? Theme.dim : Theme.line).scaleEffect(0.75).frame(width: 11, height: 11) }
     }
 }

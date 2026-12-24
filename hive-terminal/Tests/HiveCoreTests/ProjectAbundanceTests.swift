@@ -354,3 +354,79 @@ private let report = """
         #expect(ProfilePlan.make(LaunchProfile(.engineering), for: .codex, inventory: have).arguments.filter { $0.hasPrefix("mcp_servers.") }.count == 2)
     }
 }
+
+@Suite struct ReviewerAuthorityTests {
+    private func cases(_ who: Participant, _ model: String, good: Bool) -> [ReviewerCase] {
+        KnownCase.all.map { c in ReviewerCase(reviewer: who, model: model, suite: KnownCase.suite, name: c.name, faulty: c.faulty, verdict: good && c.faulty ? .stopped : .approved, namedTheBug: c.faulty && good ? true : nil, seconds: 1) }
+    }
+    /// A stand-in for a local model: the Codex stand-in under a local model's name. It always approves.
+    private struct Local: AgentAdapter {
+        let inner: CommandAdapter
+        var participant: Participant { .local("qwen") }
+        var capabilities: AgentCapabilities { inner.capabilities }
+        func turn(_ r: TurnRequest) -> AsyncStream<AgentEvent> { inner.turn(r) }
+    }
+    private func run(_ records: [ReviewerCase], verifier: Bool, good: Bool = true) async throws -> (ReviewRun, [CollabEvent], ReviewEngine, Lab) {
+        let v = VerificationTests(), l = try v.lab("edit('calc.py', \(good ? v.good : v.listOnly))\ndone('ok')", tests: v.strict), e = try await l.engine()
+        await e.add(Local(inner: CommandAdapter(.codex, path: l.bin.appendingPathComponent("codex").path, environment: l.environment)))
+        if !records.isEmpty { try await EvidenceStore(home: l.home).add(records) }
+        var r = l.request(rounds: 1); r.reviewer = .local("qwen"); r.verifier = verifier ? .claude : nil
+        let (run, log) = try await l.finish(try await e.start(r), e)
+        return (run, log, e, l)
+    }
+    @Test func anUntestedLocalApprovalAloneIsNotEnough() async throws {
+        let (run, log, _, _) = try await run([], verifier: false)
+        #expect(run.checkPassed == true && run.approvalCounts == false)
+        #expect(run.status == .needsAttention && run.statusDetail.contains("doesn’t count"), "\(run.statusDetail)")
+        #expect(log.last { $0.kind == .review }?.facts["counts"] == "false" && run.commit == nil)
+    }
+    @Test func aLocalReviewerThatFailedIsNotEnoughEither() async throws {
+        let (run, _, _, _) = try await run(cases(.local("qwen"), "qwen", good: false), verifier: false)
+        #expect(run.status == .needsAttention && run.statusDetail.contains("did badly on known bugs"), "\(run.statusDetail)")
+    }
+    @Test func independentTestsDecideInstead() async throws {
+        let (run, _, e, l) = try await run([], verifier: true)
+        #expect(run.status == .readyForApproval && run.approvalCounts == false && run.statusDetail.contains("doesn’t count"), "\(run.statusDetail)")
+        #expect(run.commit == nil)  // still up to the person
+        let done = try await e.accept(run.id)
+        #expect(try l.sh("git show --stat --format=%B \(done.commit!)").contains("so not counted"))
+        // It can't talk a failing test away.
+        let (bad, _, _, _) = try await self.run([], verifier: true, good: false)
+        #expect(bad.status == .needsAttention && bad.verifyPassed == false)
+    }
+    @Test func aProvenLocalReviewerCounts() async throws {
+        let (run, _, _, _) = try await run(cases(.local("qwen"), "qwen", good: true), verifier: false)
+        #expect(run.status == .readyForApproval && run.approvalCounts == true, "\(run.statusDetail)")
+    }
+    @Test func anExperimentKeepsWhatHappenedAndNothingElse() async throws {
+        var (run, log, _, l) = try await run(cases(.local("qwen"), "qwen", good: false), verifier: true)
+        let records = await EvidenceStore(home: l.home).records()
+        #expect(throws: HiveError.self) { try CollabExperiment(run, log, records: records) }  // the stand-ins are simulated
+        run.simulated = nil
+        let f = ISO8601DateFormatter(), inside = CollabExperiment.Sample(at: f.string(from: run.created.addingTimeInterval(1)), fps: 60, p95Ms: 17, worstMs: 20, hitches: 0, cpu: 5, memoryMB: 120, macGPU: 40)
+        var late = inside; late.at = f.string(from: run.created.addingTimeInterval(9000))
+        let x = try CollabExperiment(run, log, records: records, hardware: [inside, late])
+        #expect(x.parts.map(\.role) == ["implementer", "verifier", "reviewer"] && x.parts[2].spend.input == 1624 && x.parts[2].spend.listPriceUSD == nil)
+        #expect(x.checkBefore == false && x.checkAfter == true && x.testsBefore == false && x.testsAfter == true)
+        #expect(x.reviewerApproved == true && x.reviewerRecord == .init(faulty: 6, caught: 0, falseApprovals: 6, correct: 3, falseAlarms: 0, trusted: false))
+        #expect(x.hardware.count <= 1)
+        let store = AbundanceStore(home: l.home); try store.save(x)
+        #expect(store.experiments().map(\.id) == [run.id])
+    }
+}
+
+@Suite struct LaunchOutcomeTests {
+    let header = "Asking Codex what it has installed…\n── Engineering profile, this session only\n"
+    @Test func onlyARunningProgramThatShowsSomethingCounts() {
+        let banner = String(repeating: "Welcome to Codex ", count: 5)
+        #expect(LaunchOutcome(running: true, exitCode: nil, output: header + banner) == .started)
+        // Seen on 24 December 2026: this counted as a launch.
+        let real = header + "Warning: -c/--config is deprecated for web_search\nError: invalid transport\n in `mcp_servers.codex_app`\n"
+        for (running, code, text) in [(false, Int32(1), real), (false, 0, header + banner), (false, 127, "command not found"), (false, 1, banner + "error: login state is damaged, sign in")] as [(Bool, Int32, String)] {
+            guard case .failed = LaunchOutcome(running: running, exitCode: code, output: text) else { Issue.record("\(code) \(text)"); continue }
+        }
+        guard case .failed = LaunchOutcome(running: true, exitCode: nil, output: header) else { Issue.record("Hive's own lines counted"); return }
+        guard case .failed = LaunchOutcome(running: false, exitCode: nil, output: banner) else { Issue.record("a signal counted"); return }
+        #expect(LaunchOutcome(running: false, exitCode: 41, output: "Please set an Auth method in your settings") == .needsSignIn)
+    }
+}

@@ -5,19 +5,28 @@ import SwiftUI
 struct LaboratoryView: View {
     let model: AppModel
     var body: some View {
-        let s = model.survey, g = s.grid
+        let s = model.survey, g = s.grid, runs = s.showsExperiments && !s.experiments.isEmpty
         HStack(alignment: .top, spacing: 12) {
             Rail(model: model)
-            VStack(alignment: .leading, spacing: 0) {
-                Caption("Experiment").padding(.bottom, 8)
+            if runs { ExperimentDetail(survey: s) { switcher(s) } } else { VStack(alignment: .leading, spacing: 0) {
+                if s.experiments.isEmpty { Caption("Experiment").padding(.bottom, 8) } else { switcher(s).padding(.bottom, 12) }
                 Text("Can each reviewer tell the planted bugs from correct code?").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
                 Text("\(KnownCase.suiteSize.faulty) versions with a bug, \(KnownCase.suiteSize.correct) without. The same instructions for every reviewer.").font(.system(size: 13)).foregroundStyle(Theme.dim).padding(.top, 5)
                 if g.rows.isEmpty { empty } else { results(s) }
-            }.padding(.leading, 12).padding(.top, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            if !g.rows.isEmpty { CaseDetail(model: model).frame(width: 268) }
+            }.padding(.leading, 12).padding(.top, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+            if !runs, !g.rows.isEmpty { CaseDetail(model: model).frame(width: 268) }
         }
         .padding(16)
         .task { await s.loadCases() }
+    }
+    /// Only there once a real run has been kept with `hive record`.
+    private func switcher(_ s: SurveyModel) -> some View {
+        HStack(spacing: 18) {
+            ForEach([false, true], id: \.self) { on in
+                Button { s.showsExperiments = on } label: { Caption(on ? "Collaboration" : "Reviewer tests", color: s.showsExperiments == on ? Theme.accent(.laboratory) : Theme.faint).frame(height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityAddTraits(s.showsExperiments == on ? .isSelected : [])
+            }
+        }
     }
     private var empty: some View {
         VStack(spacing: 8) {
@@ -47,6 +56,74 @@ struct LaboratoryView: View {
     }
     private func key(_ r: LabGrid.Result, _ text: String) -> some View {
         HStack(spacing: 6) { ResultMark(results: [r], tint: Theme.accent(.laboratory), strong: true, crystals: Atmosphere.shared.crystals).frame(width: 16, height: 16); Text(text) }
+    }
+}
+
+/// A real run, as recorded: tokens, tests, what the reviewer's word is worth and what the Mac did. No scores.
+private struct ExperimentDetail<Top: View>: View {
+    let survey: SurveyModel
+    @ViewBuilder let top: Top
+    var body: some View {
+        let x = survey.experiments[min(survey.experiment, survey.experiments.count - 1)]
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                top; Spacer()
+                if survey.experiments.count > 1 {
+                    Button { survey.experiment = (survey.experiment + 1) % survey.experiments.count } label: { Text("Run \(survey.experiment + 1) of \(survey.experiments.count)  next").font(Theme.mono(12)).foregroundStyle(Theme.dim).frame(height: 20).contentShape(Rectangle()) }.buttonStyle(.plain)
+                }
+            }.padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(x.task.split(separator: "\n").first.map(String.init) ?? x.task).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text("\(x.created.formatted(date: .abbreviated, time: .shortened)), \(Int(x.seconds.rounded())) s. \(x.status).").font(.system(size: 13)).foregroundStyle(Theme.dim).padding(.top, 5)
+                    Text("One run and no single agent doing the same task, so it can’t show that collaborating is cheaper, faster or better.").font(.system(size: 13)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
+                    section("Tokens the agents reported")
+                    Grid(alignment: .trailing, horizontalSpacing: 22, verticalSpacing: 9) {
+                        GridRow { Text("agent").gridColumnAlignment(.leading); Text("in"); Text("of it cached"); Text("out"); Text("turns"); Text("list price") }.foregroundStyle(Theme.faint)
+                        ForEach(x.parts) { p in
+                            GridRow {
+                                HStack(spacing: 8) { Text(p.who.title).foregroundStyle(Theme.accent(p.who.family)); Text(p.role).foregroundStyle(Theme.dim) }
+                                Text(p.spend.input.formatted()); Text(p.spend.cachedInput?.formatted() ?? "n/a"); Text(p.spend.output.formatted()); Text("\(p.turns)")
+                                Text(p.spend.listPriceUSD.map { String(format: "≈$%.3f", $0) } ?? "n/a")
+                            }
+                        }
+                    }.font(Theme.mono(12.5)).foregroundStyle(Theme.ink)
+                    note("List price is the agent’s own estimate, not a bill. The share of a subscription isn’t known.")
+                    section("Tests Hive ran")
+                    result("The project’s check", x.checkBefore, x.checkAfter); result("Tests written without seeing the change", x.testsBefore, x.testsAfter)
+                    section("Reviewer")
+                    Text("\(x.reviewer.title) \(x.reviewerApproved == nil ? "gave no verdict" : x.reviewerApproved! ? "approved" : "asked for changes")").font(.system(size: 13)).foregroundStyle(Theme.ink)
+                    if let r = x.reviewerRecord {
+                        Text("On known bugs: caught \(r.caught) of \(r.faulty), approved \(r.falseApprovals) with a bug, stopped \(r.falseAlarms) of \(r.correct) correct ones.").font(.system(size: 13)).foregroundStyle(r.trusted ? Theme.mint : Theme.red).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    } else { Text("Not tested on known bugs.").font(.system(size: 13)).foregroundStyle(Theme.amber).padding(.top, 4) }
+                    if x.reviewerRecord?.trusted != true { note("Its approval isn’t evidence. The tests are.") }
+                    section("This Mac meanwhile")
+                    if x.hardware.isEmpty { note("Not measured.") } else {
+                        Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 8) {
+                            reading("Frames a second", span(x.hardware.map(\.fps), 1)); reading("Longest gap", span(x.hardware.compactMap(\.worstMs), 0, " ms"))
+                            reading("Hive’s CPU", span(x.hardware.compactMap(\.cpu), 1, "%")); reading("Hive’s memory", span(x.hardware.compactMap(\.memoryMB), 0, " MB"))
+                            reading("GPU, whole Mac", span(x.hardware.compactMap(\.macGPU), 0, "%"))
+                        }
+                        note("Lowest to highest of \(x.hardware.count) readings. The recording itself is in them.")
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.scrollIndicators(.never)
+        }.padding(.leading, 12).padding(.top, 8).frame(maxWidth: 760, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func section(_ t: String) -> some View { VStack(alignment: .leading, spacing: 12) { Hairline(); Caption(t) }.padding(.top, 18).padding(.bottom, 10) }
+    private func note(_ t: String) -> some View { Text(t).font(.system(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
+    private func result(_ name: String, _ before: Bool?, _ after: Bool?) -> some View {
+        func word(_ b: Bool?) -> String { b.map { $0 ? "passed" : "failed" } ?? "not run" }
+        return HStack(spacing: 14) {
+            Text(name).font(.system(size: 13)).foregroundStyle(Theme.ink); Spacer()
+            Text("before: \(word(before))").foregroundStyle(Theme.dim); Text("after: \(word(after))").foregroundStyle(after == true ? Theme.mint : after == false ? Theme.red : Theme.faint)
+        }.font(Theme.mono(12.5)).padding(.vertical, 3)
+    }
+    private func reading(_ name: String, _ v: String) -> some View { GridRow { Text(name).font(.system(size: 13)).foregroundStyle(Theme.dim); Text(v).font(Theme.mono(12.5)).foregroundStyle(Theme.ink) } }
+    private func span(_ v: [Double], _ digits: Int, _ unit: String = "") -> String {
+        guard let a = v.min(), let b = v.max() else { return "n/a" }
+        let x = String(format: "%.\(digits)f", a), y = String(format: "%.\(digits)f", b)
+        return (x == y ? x : "\(x) to \(y)") + unit
     }
 }
 

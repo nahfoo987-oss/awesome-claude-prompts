@@ -29,7 +29,7 @@ struct SwarmFieldView: View {
         return Button { collab.focus = on ? nil : .node(n.seat) } label: {
             VStack(spacing: 1) {
                 Color.clear.frame(width: r * 2.1, height: r * 2.1).corners(on, small ? Theme.ink : Theme.accent(n.who.family), length: small ? 6 : 12)
-                    .overlay { if Atmosphere.shared.marks, let f = n.who.family { ProviderLogo(family: f, size: max(r * 0.66, 11)) } }
+                    .overlay { if Atmosphere.shared.marks, let f = n.who.family { AgentSymbol(family: f, size: max(r * 0.66, 11)) } }
                 Text(n.seat == .hive ? "Hive check" : n.who.title).font(.system(size: small ? 11.5 : 14, weight: .medium)).foregroundStyle(small ? Theme.dim : Theme.accent(n.who.family))
                 if !small { Text("[\(String(describing: n.seat))] \(state(n))").font(Theme.mono(11)).foregroundStyle(n.state == .idle ? Theme.faint : n.state == .failed ? Theme.red : Theme.amber) }
             }.lineLimit(1).fixedSize().contentShape(Rectangle())
@@ -174,7 +174,7 @@ private final class FieldEngine {
         o.color = mix(q.color.rgb, float3(1), 0.12 + 0.4 * d * d);
         o.alpha = bright * clamp(0.6 + 0.5 * p.z, 0.15, 1.0) * (0.55 + 0.6 * q.color.a) * (kind > 3 && i % 3 ? 0.35 : 0.8);
         if (o.star > 0) o.alpha = min(o.alpha * 1.8, 0.9);
-        if (v.marks > 0 && kind < 4) o.alpha *= smoothstep(0.42, 0.52, length(p.xy));                              // the maker's mark needs a clear ground
+        if (v.marks > 0 && kind < 4) o.alpha *= smoothstep(0.42, 0.52, length(p.xy));                              // the symbol needs a clear ground
         return o;
     }
     fragment float4 dotFragment(Dot in [[stage_in]], float2 at [[point_coord]]) {
