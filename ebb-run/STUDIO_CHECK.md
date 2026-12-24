@@ -28,7 +28,10 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
   runes that glow. They should sit on the sand and vanish when taken.
 - The wreck (first tide of every three): walk in through the torn side, up the fallen boards and onto the stern deck, where
   a tidestone waits. Check nothing invisible blocks the breach, the hull stops you elsewhere, and the lantern glows.
-- About 4,200 parts plus 195 sculpted pieces (roughly 380,000 triangles). Measure frame rate on a phone before adding more.
+- The temple (second tide): run up the fallen column, turn along the beam, take the tidestone at the far end.
+- The guardian (third tide): walk up his arm into the palm for the tidestone. His eyes glow sea-green.
+- All sculpted shapes load when a player joins. Watch how long that takes and how much memory it uses on a phone.
+- About 4,200 parts plus 195 sculpted pieces (roughly 400,000 triangles). Measure frame rate on a phone before adding more.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
 

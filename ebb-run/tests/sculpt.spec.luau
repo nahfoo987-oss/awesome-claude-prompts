@@ -25,17 +25,19 @@ for _, id in { "skimmer", "bellcrab", "lampfin", "mudpup", "egg" } do
 end
 
 -- boats and plants: leaves are drawn on both sides, so only size and sound data are checked
-for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan", "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "wreck" } do
+for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan", "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "hand", "wreck", "temple", "guardian" } do
 	local total = 0
 	for _, piece in require("../src/shared/Sculpts/" .. id) do
 		local mesh = Sculpt.unpack(piece)
 		assert(#mesh.positions == piece.verts and #mesh.faces == piece.faces, id)
+		assert(piece.verts <= 60000 and piece.faces <= 20000, id) -- the most Roblox takes in one mesh
 		for _, f in mesh.faces do
 			assert(mesh.positions[f[1]] and mesh.positions[f[2]] and mesh.positions[f[3]], id)
 		end
 		total += piece.faces
 	end
-	-- there is only ever one wreck
-	assert(total <= (if id == "wreck" then 15000 else 9000), id .. " is too heavy to repeat around the town")
+	-- there is only ever one landmark at a time
+	local limit = if id == "wreck" or id == "temple" or id == "guardian" then 24000 else 9000
+	assert(total <= limit, id .. " is too heavy to repeat around the town")
 end
 print("sculpt ok")

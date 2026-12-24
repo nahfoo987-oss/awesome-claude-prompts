@@ -716,8 +716,155 @@ def wreck():
     glow.append(lambda_mesh(L0 + A(0, .95, 0), L0 + A(0, 2.3, 0), .46, .46, CREAM, 8))
     fix = lambda m: (m[0], m[1], m[2], np.clip(m[3], 0, 1)); return {"body": (fix(join(*out)), (0, 0, 0)), "metal": (fix(join(*metal)), (0, 0, 0)), "glow": (fix(join(*glow)), (0, 0, 0))}
 
+# ---- the drowned temple: seven columns round a great compass ----
+# World.luau repeats the beam, the leaning column and the dial for its hidden walls: change both together.
+MARBLE, TIDE_T, GOLD = map(hexa, ("E6DABF", "2F8C93", "D3A244"))
+def lathe(prof, o=(0, 0, 0), M=np.eye(3), col=MARBLE, flutes=0, m=24, jag=0., cap=True, seed=0):
+    """a turned shape: prof is [(radius, height)]; flutes cut grooves; jag breaks the top"""
+    m = flutes * 4 if flutes else m; q = np.arange(m) * 2 * np.pi / m; rng = np.random.default_rng(seed); cut = np.cos(q * flutes) if flutes else np.ones(m)
+    rough = jag * (np.sin(q * 2 + seed) * .5 + rng.uniform(-.5, .5, m)); V, C = [], []
+    for i, (r, y) in enumerate(prof):
+        rr = r * (1 - .055 * (1 - cut) / 2 * 2) if flutes else np.full(m, r); yy = np.full(m, float(y)) + (rough if i == len(prof) - 1 else 0)
+        V.append(np.stack([np.cos(q) * rr, yy, np.sin(q) * rr], 1)); C.append(col * ((.72 + .28 * (cut * .5 + .5)) if flutes else np.ones(m))[:, None])
+    V, C = np.vstack(V), np.vstack(C); a = np.arange((len(prof) - 1) * m).reshape(-1, m); b = np.roll(a, -1, 1)
+    F = np.concatenate([np.stack([a, b + m, b], -1), np.stack([a, a + m, b + m], -1)]).reshape(-1, 3)
+    N = trimesh.Trimesh(V, F, process=False).vertex_normals.copy(); parts = [(V, F, N, C)]
+    if cap:
+        for row, up in ((V[-m:], 1), (V[:m], -1)):
+            W = np.vstack([row, row.mean(0)]); f = np.array([(m, (k + 1) % m, k) if up > 0 else (m, k, (k + 1) % m) for k in range(m)]); parts.append((W, f, np.tile(A(0, up, 0), (m + 1, 1)), np.tile(col * (.98 if up > 0 else .7), (m + 1, 1))))
+    V, F, N, C = join(*parts); V = V @ M.T + A(*o); k = np.clip((3.2 - V[:, 1]) / 3.2, 0, 1)[:, None]; g = np.clip(.5 + noise(V, .8, seed), 0, 1)[:, None]
+    C = C * (1 - .32 * k) + A(.02, .09, .04) * k * g; return V, F, N @ M.T, np.clip(C * (.95 + .07 * noise(V, 1.7, 3))[:, None], 0, 1)
+def column(o, h, whole, seed, M=np.eye(3), r=1.8, foot=True):
+    o = A(*o); at = lambda y: o + M @ A(0, y, 0); out = []
+    if foot: out += [lathe([(r * 1.5, 0), (r * 1.5, .5)], at(-.1), M, m=8), lathe([(r * 1.25, 0), (r * 1.42, .22), (r * 1.42, .45), (r * 1.2, .7)], at(.4), M), lathe([(r * 1.12, 0), (r * 1.22, .15), (r * 1.1, .35)], at(1.05), M, GOLD * .9)]
+    y0 = 1.3 if foot else 0; top = h - 1.7 if whole else h; ys = np.linspace(y0, top, max(3, int((top - y0) / 2.4) + 2)); taper = lambda y: r * (1.02 - .16 * (y / 13) ** 1.6)
+    out.append(lathe([(taper(y), y) for y in ys], o, M, flutes=14, jag=0 if whole else 1.1, seed=seed))
+    band = top - .9 if whole else min(4.2, top * .55); out.append(lathe([(taper(band) * 1.03, 0), (taper(band) * 1.05, .3), (taper(band) * 1.03, .6)], at(band), M, TIDE_T, cap=False))
+    if whole:  # a capital like a breaking wave: a lip, a scroll at each corner, a square slab
+        out.append(lathe([(r * .88, 0), (r * 1.05, .3), (r * 1.42, .8), (r * 1.46, 1.0)], at(top), M)); out.append(box(at(top + 1.35), (r * 3, .7, r * 3), MARBLE * 1.02, M))
+        for x in (-1, 1):
+            for z in (-1, 1):
+                q = np.linspace(0, 5.4, 11); d = A(x, 0, z) / 2 ** .5; P = [at(top + .72) + M @ (d * (r * 1.5 + np.cos(-a) * (.52 - .07 * a)) + A(0, np.sin(-a) * (.52 - .07 * a), 0)) for a in q]
+                out.append(join(*[lambda_mesh(P[i], P[i + 1], .16, .15, GOLD * .95, 5) for i in range(10)]))
+    return join(*out)
+
+def torus(o, x, y, R, r, col, k, sides):
+    a = np.arange(k) / k * 2 * np.pi; b = np.arange(sides) / sides * 2 * np.pi; z = np.cross(x, y); d = np.cos(a)[:, None] * x + np.sin(a)[:, None] * y
+    n = np.cos(b)[None, :, None] * d[:, None] + np.sin(b)[None, :, None] * z; V = o + d[:, None] * R + n * r; C = np.stack([np.tile(col(i), (sides, 1)) for i in range(k)])
+    g = np.arange(k * sides).reshape(k, sides); e = np.roll(g, -1, 0); f, h = np.roll(g, -1, 1), np.roll(e, -1, 1); F = np.concatenate([np.stack([g, e, h], -1), np.stack([g, h, f], -1)]).reshape(-1, 3)
+    return V.reshape(-1, 3), F, n.reshape(-1, 3), C.reshape(-1, 3)
+
+def temple():
+    rng = np.random.default_rng(31); out, metal, glow = [], [], []; spot = lambda i, y=0, r=20: A(np.cos(i / 7 * 2 * np.pi) * r, y, np.sin(i / 7 * 2 * np.pi) * r)
+    for i, h in enumerate((8.5, 11.5, 11.5, 11.5, 5, 3.4, 9.5)): out.append(column(spot(i, .3), h - .3, h == 11.5, i))
+    for i in range(30):  # the round step they stand on, with stones missing
+        a = (i + .5) / 30 * 2 * np.pi
+        if np.sin(i * 7.3) > .8: continue
+        out.append(box((np.cos(a) * 20, .12 + rng.uniform(-.08, .08), np.sin(a) * 20), (4.6, .55, 4.05), MARBLE * rng.uniform(.74, .9), rot(rng.uniform(-.03, .03), -a, rng.uniform(-.03, .03))))
+    V = []; tiles = {0: hexa("2C7383"), 1: hexa("EBDDBD"), 2: hexa("5FB3B3"), 3: hexa("EBDDBD"), 4: GOLD}  # mosaic floor: rings of waves
+    rad = np.linspace(2.5, 16.6, 19); n = 72
+    for j in range(18):
+        for i in range(n):
+            a0, a1 = (i + .06) / n * 2 * np.pi, (i + .94) / n * 2 * np.pi; r0, r1 = rad[j] + .05, rad[j + 1] - .05; am = (a0 + a1) / 2
+            if noise(A([np.cos(am) * r0, 0, np.sin(am) * r0]), .33, 6)[0] + j * .035 > .78 or rng.uniform() < .05: continue
+            k = int(np.floor((j + 1.5 * np.sin(am * 9)) / 2)) % 5; y = .16 + rng.uniform(-.03, .03); P = [A(np.cos(a) * r, y, np.sin(a) * r) for a, r in ((a0, r0), (a0, r1), (a1, r1), (a1, r0))]
+            out.append(quad(*P[::-1], tiles[k] * rng.uniform(.78, 1.02), A(0, 1, 0)))
+    # the beam that still stands, from column 1 over 2 to 3
+    for a, b in ((1, 2), (2, 3)):
+        p, q = spot(a), spot(b); d = q - p; L = np.linalg.norm(d); R = rot(0, np.arctan2(d[0], d[2]), 0); m = (p + q) / 2; ext = 1.6
+        out.append(box(m + A(0, 12.05, 0), (2.7, 1.1, L + ext), MARBLE, R)); out.append(box(m + A(0, 13.0, 0), (2.4, .8, L + ext), TIDE_T, R)); out.append(box(m + A(0, 13.65 + .04 * a, 0), (3.3, .5, L + ext + .5), MARBLE * 1.03, R))
+        for t in np.linspace(-.46, .46, 11):  # a running wave in gold along the frieze
+            for sx in (1, -1):
+                c = m + A(0, 12.98, 0) + R @ A(sx * 1.24, 0, t * L); e = np.linspace(-.3, 4.2, 7); P = [c + R @ A(0, np.sin(x) * .3 * (1 - x * .13), np.cos(x) * .42 * (1 - x * .13)) for x in e]; out.append(join(*[lambda_mesh(P[i], P[i + 1], .09, .08, GOLD, 4) for i in range(6)]))
+    # the column that fell outward and left a way up
+    foot, top = spot(1, -.6, 36.5), spot(1, 12.35, 21.6); ax = (top - foot) / np.linalg.norm(top - foot); sd = np.cross(ax, A(0, 1, 0)); sd /= np.linalg.norm(sd); M = np.stack([sd, ax, np.cross(sd, ax)], 1)
+    out.append(column(foot, np.linalg.norm(top - foot), False, 9, M, 1.5, False))
+    for o, yaw, h, r in (((11, 1.55, -10), .5, 4.6, 1.65), ((-13.5, 1.5, 4), 1.9, 3.4, 1.6), ((-7, 1.45, -27), 1.25, 8, 1.6), ((26.5, 1.4, -8), -.4, 3.6, 1.6)):  # drums where they rolled
+        M = rot(0, yaw, 0) @ rot(np.pi / 2, 0, 0); out.append(column(A(*o) - M @ A(0, h / 2, 0), h, False, int(h * 10), M, r, False))
+    for i in range(24): a = rng.uniform(0, 6.3); q = rng.uniform(14, 28); z = rng.uniform(.5, 1.5); out.append(box((np.cos(a) * q, z * .2, np.sin(a) * q), (z, z * .7, z * .9), MARBLE * rng.uniform(.7, .92), rot(*rng.uniform(-1, 1, 3))))
+    for i in range(44):  # weed on the beam and the broken tops
+        t = rng.uniform(0, 2); k = 1 + int(t); p = spot(k) * (1 - t % 1) + spot(k + 1) * (t % 1); p = p * (1 + .085 * (1 if i % 2 else -1)); L = rng.uniform(1, 4); z = np.linspace(0, 1, 6)
+        P = np.stack([p[0] + .2 * np.sin(z * 5 + i), 13.5 - L * z, p[2] + .2 * np.cos(z * 4 + i)], 1); w = (.22 * np.sin(np.pi * np.linspace(.15, .97, 6)) ** .6)[:, None] * A(-p[2], 0, p[0]) / 20; out.append(strip(P + w, P - w, hexa("4C5A30"), hexa(("8A9A45", "6E7F3A")[i % 2])))
+    # the compass, half under the sand, turned toward the harbour
+    M = rot(0, -2.7, 0) @ rot(-.42, 0, 0); c = A(0, 5.6, 0); P = lambda x, y, z=0: c + M @ A(x, y, z)
+    hoop = lambda R, r, col, z=0, k=56, sides=8: torus(P(0, 0, z), M @ A(1, 0, 0), M @ A(0, 1, 0), R, r, lambda i: col if i % 14 > 2 else VERD, k, sides)
+    metal += [hoop(9, .62, BRASS), hoop(9, .3, GOLD, .55, 56, 5), hoop(7.3, .2, VERD * .9, 0, 56, 5), hoop(2.1, .34, GOLD, 0, 28, 6)]
+    for i in range(64):  # degree marks
+        a = i / 64 * 2 * np.pi; l = 7.4 if i % 8 == 0 else 7.9; metal.append(lambda_mesh(P(np.cos(a) * l, np.sin(a) * l), P(np.cos(a) * 8.5, np.sin(a) * 8.5), .13 if i % 8 == 0 else .07, .07, BRASS * .85, 4))
+    for i in range(16):  # a rose of folded points, light on one side and dark on the other
+        a = i * np.pi / 8; L = 8.2 if i % 4 == 0 else 6.4 if i % 4 == 2 else 4.2; w = 1.15 if i % 4 == 0 else .9 if i % 4 == 2 else .5; d, e = A(np.cos(a), np.sin(a), 0), A(-np.sin(a), np.cos(a), 0); b0 = d * 1.6
+        for z in (1, -1):
+            for sd_ in (1, -1):
+                tri = np.stack([P(*(b0 + A(0, 0, z * (.5 if i % 2 == 0 else .3)))), P(*(b0 + d * .9 + e * w * sd_)), P(*(d * L))]); nn = np.cross(tri[1] - tri[0], tri[2] - tri[0]); nn /= np.linalg.norm(nn)
+                if nn @ (M @ A(0, 0, z)) < 0: tri, nn = tri[[0, 2, 1]], -nn
+                col = (GOLD if sd_ > 0 else BRASS * .62) if i % 4 != 2 else (VERD * 1.15 if sd_ > 0 else VERD * .6); metal.append((tri, np.array([(0, 1, 2)]), np.tile(nn, (3, 1)), np.clip(np.tile(col, (3, 1)), 0, 1)))
+    b = trimesh.creation.icosphere(subdivisions=2); glow.append((b.vertices * 1.15 + c, b.faces.copy(), b.vertices.copy(), np.ones((len(b.vertices), 3))))
+    fix = lambda m: (m[0], m[1], m[2], np.clip(m[3], 0, 1)); return {"body": (fix(join(*out)), (0, 0, 0)), "metal": (fix(join(*metal)), (0, 0, 0)), "tideglow": (fix(join(*glow)), (0, 0, 0))}
+
+# ---- the drowned guardian ----
+def weathered(v, n, c):
+    stone = np.linalg.norm(c - hexa("AEB29D"), axis=1) < .06; k = noise(v, 3, 4); s = mix(c, hexa("8A9484"), (k - .1) * 1.2); s = mix(s, hexa("D3CDB4"), (noise(v, 6, 9) - .3) * 1.6)
+    s = mix(s, MOSS * .85, np.clip(n[:, 1] - .35, 0, 1) * 1.5 * np.clip(noise(v, 2.3, 7) + .55, 0, 1)); s = mix(s, hexa("55604A"), (.55 - v[:, 1]) * 1.1)
+    crack = np.abs(noise(v, 2.1, 13)) < .022; s = np.where((crack & (noise(v, 1.4, 17) > .1))[:, None], s * .5, s); return np.where(stone[:, None], s, c)
+def grow(m, k): return m[0] * k, m[1], m[2], m[3]
+
+def guardian():
+    """a stone sea-god up to the beard in sand; sculpted small, then grown six times"""
+    s = Sculpt(); G = hexa("AEB29D"); rng = np.random.default_rng(5); two = lambda f: [f(1), f(-1)]
+    s.add(ball((0, 1.7, -.12), (.95, 1.12, 1.0)), G).add(ball((0, 1.2, .3), (.78, .95, .72)), G, .2).add(ball((0, .5, .66), (.36, .3, .32)), G, .2)
+    s.add(limb((0, .9, -.2), (0, -.5, -.3), .62, .8), G, .2).add(ball((0, -.75, -.35), (2.15, .85, .95)), G, .3)
+    for f in two(lambda x: ball((.46 * x, 1.14, .74), (.25, .2, .2))): s.add(f, G, .18)
+    s.add(path([(-.76, 1.62, .55), (-.42, 1.83, .9), (-.1, 1.72, 1.03), (.1, 1.72, 1.03), (.42, 1.83, .9), (.76, 1.62, .55)], (.08, .13, .11, .11, .13, .08), 16), G, .1)
+    s.add(limb((0, 1.72, 1.0), (0, 1.2, 1.27), .1, .15), G, .1)
+    for x in (1, -1): s.add(ball((.13 * x, 1.14, 1.14), (.1, .085, .12)), G, .06)
+    s.add(path([(-.3, .83, .93), (-.12, .89, 1.07), (0, .86, 1.09), (.12, .89, 1.07), (.3, .83, .93)], (.04, .07, .06, .07, .04), 12), G, .04).add(path([(-.24, .74, .94), (0, .7, 1.06), (.24, .74, .94)], (.05, .09, .05), 10), G, .04)
+    for x in (1, -1): s.carve(ball((.37 * x, 1.51, 1.03), (.23, .12, .2)), G * .45)
+    for x in (1, -1):
+        s.add(path([(.13 * x, 1.52, .97), (.37 * x, 1.62, 1.0), (.62 * x, 1.52, .8)], (.045, .06, .045), 9), G, .03).add(path([(.14 * x, 1.46, .97), (.37 * x, 1.385, .98), (.6 * x, 1.46, .8)], (.035, .045, .035), 9), G, .03)
+    H = hexa("93A08F")
+    for i in range(9):  # beard: waves rolling down into the sand
+        x = (i - 4) / 4; z = .82 - .34 * x * x; w = .13 * (1 if i % 2 else -1); s.add(path([(x * .5, .72 - .1 * (1 - abs(x)), z + .06), (x * .62 + w, .3, z + .24), (x * .78 - w, -.12, z + .3), (x * .95 + w, -.5, z + .36), (x * 1.1 + w * 2.4, -.72, z + .5)], (.1, .17, .17, .14, .07), 16), H if i % 2 else H * .88, .035)
+    for x in (1, -1):
+        s.add(path([(.06 * x, 1.0, 1.1), (.3 * x, .93, 1.03), (.56 * x, .72, .86), (.7 * x, .78, .74)], (.07, .1, .09, .05), 12), H, .04)  # moustache
+        for k in range(5):  # hair swept back like current
+            y = 2.02 - k * .32; s.add(path([(.62 * x, y + .1, .55 - k * .06), (.93 * x, y, .15), (1.04 * x, y - .22, -.3), (1.0 * x + .16 * x * (k % 2), y - .5, -.68), (1.25 * x, y - .62, -.95)], (.12, .17, .18, .15, .06), 14), H if k % 2 else H * .88, .04)
+    for k in range(7): a = -1.2 + k * .4; s.add(path([(np.sin(a) * .5, 2.6, -np.cos(a) * .6), (np.sin(a) * .95, 1.9, -.2 - np.cos(a) * .85), (np.sin(a) * 1.02, 1.0, -.25 - np.cos(a) * .9), (np.sin(a) * 1.25, .2, -.3 - np.cos(a) * 1.0)], (.12, .2, .2, .08), 12), H if k % 2 else H * .88, .05)
+    s.bump = lambda p: .012 * noise(p, 11, 3); s.paint = weathered
+    m = s.mesh((-2.3, -1.0, -1.75), (2.3, 3.1, 1.6), 15000, .043); K = Sculpt(); tilt = lambda a, r, y: (np.cos(a) * r, y + .13 * np.sin(a) * -1, np.sin(a) * r - .08)  # crown
+    q = np.linspace(0, 2 * np.pi, 30)
+    for y, r, c in ((2.13, .07, GOLD), (2.32, .05, BRASS)): K.add([limb(tilt(q[i], .97 + .02, y), tilt(q[i + 1], .97 + .02, y), r, r) for i in range(29)], c, .02)
+    for i in range(13):  # tall wave-crests, some snapped off
+        a = i / 13 * 2 * np.pi + .24; h = (.62 if i % 2 else .42) * (.3 if i in (2, 9) else 1); p, e = A(*tilt(a, .98, 2.32)), A(*tilt(a, 1.1, 2.36 + h)); t = A(*tilt(a + .16, 1.04, 2.36 + h * .93)); K.add(limb(p, e, .13, .06), GOLD if i % 2 else VERD, .03)
+        if i not in (2, 9): K.add(limb(e, t, .06, .025), GOLD if i % 2 else VERD, .03)
+        if i % 2: K.add(ball(tilt(a, 1.06, 2.22), .085), TIDE_T, .01)
+    K.paint = lambda v, n, c: mix(c, VERD * .9, (noise(v, 4, 2) - .35) * 1.8); crown = K.mesh((-1.35, 1.8, -1.45), (1.35, 3.25, 1.3), 5200, .034)
+    eyes = []; b = trimesh.creation.icosphere(subdivisions=2)
+    for x in (1, -1): eyes.append((b.vertices * A(.185, .1, .12) + A(.37 * x, 1.51, .89), b.faces.copy(), b.vertices.copy(), np.ones((len(b.vertices), 3))))
+    shells = []
+    for i in range(60):
+        a = rng.uniform(-1.2, 4.3); y = rng.uniform(-.35, .5); d = A(np.cos(a), 0, np.sin(a)); r = np.linspace(2.4, .3, 200); w = s.dist(A(0, y, -.2) + d * r[:, None]); k = np.argmax(w < 0)
+        if k: p = A(0, y, -.2) + d * r[k]; shells.append(lambda_mesh(p - d * .02, p + d * rng.uniform(.03, .06), rng.uniform(.035, .06), .018, hexa("D8CFBB"), 6))
+    return {"body": (grow(join(m, *shells), 6), (0, 0, 0)), "metal": (grow(crown, 6), (0, 0, 0)), "tideglow": (grow(join(*eyes), 6), (0, 0, 0))}
+
+def hand():
+    """his open hand, reaching out of the sand; the arm is the way up. Grown three times"""
+    s = Sculpt(); G = hexa("AEB29D")
+    s.add(limb((0, -.75, -3.85), (0, 1.3, -.7), .8, .56), G).add(ball((0, 1.42, .25), (1.0, .4, 1.05)), G, .3).add(ball((-.62, 1.5, -.1), (.42, .38, .62)), G, .15).add(ball((.7, 1.5, .0), (.35, .34, .7)), G, .15)
+    for i, (x, L, bend) in enumerate(((-.72, .95, .1), (-.25, 1.1, 0), (.24, 1.05, .05), (.7, .85, .16))):
+        z = 1.1 + .1 * (i in (1, 2)); P = [(x, 1.5, z - .3), (x * 1.1, 1.55, z + .35), (x * 1.18, 1.95, z + .35 + .45 * L), (x * 1.16, 2.5 * (.75 + .25 * L), z + .5 + .45 * L), (x * 1.08, 2.95 * (.7 + .3 * L), z + .3 + .3 * L - bend)]
+        s.add(path(P, (.27, .27, .24, .22, .16), 14), G, .06)
+        for j in (2, 3): s.add(ball(P[j], .245 - .015 * j), G, .05)  # knuckles
+    s.add(path([(-.8, 1.4, -.35), (-1.35, 1.6, .15), (-1.62, 2.05, .5), (-1.55, 2.6, .72)], (.32, .3, .25, .17), 12), G, .12)
+    s.carve(ball((0, 2.75, .3), (.95, 1.0, 1.0)), G * .97)
+    s.bump = lambda p: .012 * noise(p, 8, 3); s.paint = weathered; m = s.mesh((-2.1, -.35, -4.4), (1.4, 3.5, 2.7), 6500, .05)
+    ax = A(0, 2.05, 3.15); ax /= np.linalg.norm(ax); u = np.cross(ax, A(1, 0, 0)); out = []
+    for t, r, c in ((.74, .74, GOLD), (.8, .77, VERD), (.86, .72, GOLD)):  # bracelet
+        out.append(torus(A(0, -.75, -3.85) + A(0, 2.05, 3.15) * t, A(1, 0, 0), u, r, .085, lambda i: c, 28, 7))
+    return {"body": (grow(m, 3), (0, 0, 0)), "metal": (grow(join(*out), 3), (0, 0, 0))}
+
+LANDMARKS = {"temple": temple, "guardian": guardian, "hand": hand}
 FINDS = {"driftwood": driftwood, "brass": brass, "saltglass": saltglass, "rope": rope, "shell": shell, "tidestone": tidestone, "wreck": wreck}
-ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS, **FINDS}
+ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS, **FINDS, **LANDMARKS}
 
 def pack(m):
     v, f, n, c = m; lo, hi = v.min(0), v.max(0); assert len(v) < 65536

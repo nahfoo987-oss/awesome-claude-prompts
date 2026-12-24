@@ -623,6 +623,59 @@ function simple.wreck(folder, hull, _, _)
 		Kit.wedge(folder, size, hull * CFrame.new(6.6, 14 - i * 1.5, 3 - i * 4 + 3.4) * CFrame.Angles(0, 0, -0.35), C.plasterWarm, M.Fabric).CanCollide = false
 	end
 end
+function simple.temple(folder, spot, _, _)
+	local lx, lz = spot.X, spot.Z
+	for i = 0, 6 do
+		local a = i / 7 * math.pi * 2
+		local h = ({ 17, 8, 14, 5, 18, 10, 13 })[i + 1]
+		local cf = CFrame.new(lx + math.cos(a) * 20, 0, lz + math.sin(a) * 20) * CFrame.Angles(0.05, a, 0.06)
+		part(folder, Vector3.new(5.4, 1.4, 5.4), cf * CFrame.new(0, 0.7, 0), C.stoneDark, M.Limestone)
+		cyl(folder, 1.8, h, cf * CFrame.new(0, h / 2, 0), C.stone, M.Limestone)
+		for k = 1, math.floor(h / 5) do
+			cyl(folder, 2, 0.6, cf * CFrame.new(0, k * 5 - 1, 0), C.tile, M.CeramicTiles)
+		end
+		if h > 12 then
+			part(folder, Vector3.new(5, 1.2, 5), cf * CFrame.new(0, h + 0.5, 0), C.stone, M.Limestone)
+		end
+	end
+	local dial = CFrame.new(lx, 4.5, lz) * CFrame.Angles(0, -2.7, 0) * CFrame.Angles(0.5, 0, 0)
+	for _, ring in { { 9, 1.2 }, { 6.4, 0.6 } } do
+		Kit.arch(folder, dial, ring[1], ring[2], 1, C.brass, M.Metal)
+		Kit.arch(folder, dial * CFrame.Angles(0, 0, math.pi), ring[1], ring[2], 1, C.verdigris, M.Metal)
+	end
+	for i = 0, 7 do
+		trim(folder, Vector3.new(0.7, if i % 2 == 0 then 8.6 else 5.8, 0.5), dial * CFrame.Angles(0, 0, i * math.pi / 4) * CFrame.new(0, 3.6, 0), if i % 2 == 0 then C.brass else C.verdigris, M.Metal)
+	end
+end
+function simple.guardian(folder, spot, _, _)
+	local lx, lz = spot.X, spot.Z
+	-- looks back at the town with one shoulder under the sand
+	local head = CFrame.new(lx, 7, lz) * CFrame.Angles(0, math.pi + 0.3, 0) * CFrame.Angles(-0.12, 0, 0.2)
+	local stoneHex = "8C9A8E"
+	part(folder, Vector3.new(13, 9, 11), head, stoneHex, M.Limestone).Transparency = 1
+	egg(folder, Vector3.new(15, 21, 15), head, stoneHex, M.Limestone)
+	egg(folder, Vector3.new(10, 8, 9), head * CFrame.new(0, -7, 4), stoneHex, M.Limestone)
+	trim(folder, Vector3.new(12, 1.8, 3.4), head * CFrame.new(0, 3.6, 5.6) * CFrame.Angles(0.15, 0, 0), stoneHex, M.Limestone)
+	Kit.wedge(folder, Vector3.new(2.6, 6.6, 3.4), head * CFrame.new(0, 0, 7.8) * CFrame.Angles(0, math.pi, 0), stoneHex, M.Limestone)
+	trim(folder, Vector3.new(5, 0.7, 1), head * CFrame.new(0, -5, 7.8), "56605A", M.Limestone)
+	for _, side in { -1, 1 } do
+		egg(folder, Vector3.new(3.2, 1.5, 1.4), head * CFrame.new(side * 3.4, 1.8, 6.4), "7BF0DC", M.Neon)
+		for i = 0, 4 do -- hair and beard as kelp and rope
+			egg(folder, Vector3.new(2.6, 13 - i, 2.6), head * CFrame.new(side * (6.8 - i * 0.4), -1 + i * 0.6, 2 - i * 2.4), if i % 2 == 0 then "6E7F6C" else C.moss, M.Slate)
+		end
+	end
+	for i = 0, 6 do -- a tiled crown
+		part(folder, Vector3.new(2, if i % 2 == 0 then 5 else 3.4, 1), head * CFrame.new(0, 8.6, 0) * CFrame.Angles(0, (i - 3) * 0.5, 0) * CFrame.new(0, 0, 5.4), if i % 2 == 0 then C.brass else C.tile, M.CeramicTiles)
+	end
+	egg(folder, Vector3.new(30, 12, 16), CFrame.new(lx, -2, lz + 6), stoneHex, M.Limestone)
+end
+function simple.hand(parent, cf, _, _)
+	part(parent, Vector3.new(3.4, 3, 11.6), cf * CFrame.new(0, 1.6, -7) * CFrame.Angles(-0.577, 0, 0), "8C9A8E", M.Limestone)
+	part(parent, Vector3.new(6, 1.4, 7.2), cf * CFrame.new(0, 4.6, 0.6), "8C9A8E", M.Limestone)
+	for i = -1.5, 1.5 do
+		part(parent, Vector3.new(1.2, 4.5, 1.2), cf * CFrame.new(i * 1.5, 6.6, 6), "8C9A8E", M.Limestone)
+	end
+end
 Kit.simple = simple
 
 return Kit

@@ -10,7 +10,7 @@ local Meshes = {}
 export type Limb = { part: BasePart, name: string, pivot: CFrame, rest: CFrame }
 
 -- what a piece is made of, by its name; anything else is painted
-local LOOK = { glow = Enum.Material.Neon, runes = Enum.Material.Neon, gem = Enum.Material.Glass, metal = Enum.Material.Metal }
+local LOOK = { tideglow = Enum.Material.Neon, glow = Enum.Material.Neon, runes = Enum.Material.Neon, gem = Enum.Material.Glass, metal = Enum.Material.Metal }
 
 local templates: { [string]: { Limb } | false } = {}
 local building: { [string]: boolean } = {}
@@ -54,6 +54,8 @@ local function buildLimb(piece: any): Limb
 	part.Material = (LOOK :: any)[piece.name] or Enum.Material.SmoothPlastic
 	if piece.name == "runes" then
 		part.Color = Color3.fromHex("B08CFF")
+	elseif piece.name == "tideglow" then
+		part.Color = Color3.fromHex("7BF0DC")
 	elseif piece.name == "gem" then
 		part.Transparency = 0.12
 		part.Reflectance = 0.08

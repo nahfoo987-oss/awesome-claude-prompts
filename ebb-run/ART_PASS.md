@@ -101,4 +101,6 @@ The special helper abilities above are ideas for later. In this pass give looks,
 - The six finds and the wreck are sculpted (`driftwood` ... `wreck` in `art/sculpt.py`). A piece's name picks its material:
   `metal`, `gem` (glass), `glow` and `runes` (neon), anything else is painted. The wreck's hidden walls are in
   `World.luau` (`wreck`) and follow the same curves: change both together.
-- Not redone yet: the anvil, rocks, and the other two landmarks (fallen columns, drowned guardian).
+- The temple, the guardian and his hand are sculpted too. Their hidden walls are `temple` and `guardian` in `World.luau`.
+  To check hidden walls against the art: `HIDDEN=1 python tools/preview.py <luau> out.png 2 beam`.
+- Not redone yet: the anvil and rocks.

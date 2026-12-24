@@ -91,6 +91,13 @@ CollectionService:GetInstanceRemovedSignal("Scenery"):Connect(clear)
 for _, item in CollectionService:GetTagged("Scenery") do
 	task.spawn(draw, item)
 end
+-- get the later tides' landmarks ready now, so nothing pops in when the sea goes out
+task.spawn(function()
+	for _, kind in { "wreck", "temple", "guardian", "hand" } do
+		Meshes.template(kind)
+		task.wait(0.5)
+	end
+end)
 
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()

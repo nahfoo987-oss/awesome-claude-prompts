@@ -1,6 +1,7 @@
 """Rough preview of the built world without Studio: runs the real Luau with stand-in Roblox types, renders in Blender.
 Colours and shapes are true; Roblox's own materials, terrain, sky and light will look different.
-Usage: python tools/preview.py <luau binary> <out.png> <layout 1-3> <view name> [samples]"""
+Usage: python tools/preview.py <luau binary> <out.png> <layout 1-3> <view name> [samples]
+Set HIDDEN=1 to see the invisible walls and paths in red."""
 import json, math, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -89,7 +90,8 @@ else
 end
 local function n(x) return string.format("%.3f", x) end
 for _, o in OUT do
-	if o.CFrame and o.Size and o.Transparency < 1 then
+	if o.CFrame and o.Size and (o.Transparency < 1 or SHOW_HIDDEN and o.CanCollide ~= false and o.Size.Y < 40) then
+		if o.Transparency >= 1 then o.Transparency, o.Color, o.Material = 0.45, "FF2020", "SmoothPlastic" end
 		local r, p, s = o.CFrame.r, o.CFrame.p, o.Size
 		local shape = if o.ball then "ball" elseif o.ClassName == "WedgePart" then "wedge" elseif o.Shape == "Cylinder" then "cyl" else "box"
 		local t = { shape, o.Color, o.Material or "SmoothPlastic", o.Transparency, o.Name or "" }
@@ -117,7 +119,7 @@ def world(luau, layout, beasts):
     for name, path in (("Layout", "shared/Layout"), ("Kit", "shared/Kit"), ("Town", "server/Town"), ("World", "server/World"), ("Beasts", "shared/Beasts")):
         body = open(f"{HERE}/src/{path}.luau").read().replace("export type", "type")
         src += f"MODS.{name} = function()\n{body}\nend\n"
-    src += TAIL.replace("LAYOUT", str(layout)).replace("SHOW_BEASTS", "true" if beasts else "false")
+    src += TAIL.replace("LAYOUT", str(layout)).replace("SHOW_BEASTS", "true" if beasts else "false").replace("SHOW_HIDDEN", "true" if os.environ.get("HIDDEN") else "false")
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False) as f:
         f.write(src)
     r = subprocess.run([luau, f.name], capture_output=True, text=True)
@@ -205,8 +207,8 @@ def tinted(h, piece):
     if (h, piece) not in SM:
         m = bpy.data.materials.new("sculpt" + h); m.use_nodes = True; nt = m.node_tree; pb = nt.nodes["Principled BSDF"]
         pb.inputs["Roughness"].default_value = {"metal": .35, "gem": .1}.get(piece, .7); pb.inputs["Metallic"].default_value = .5 if piece == "metal" else 0
-        if piece in ("glow", "runes"):
-            pb.inputs["Emission Color"].default_value = rgb("FFC45E" if piece == "glow" else "B08CFF"); pb.inputs["Emission Strength"].default_value = 3
+        if piece in ("glow", "runes", "tideglow"):
+            pb.inputs["Emission Color"].default_value = rgb({"glow": "FFC45E", "tideglow": "7BF0DC"}.get(piece, "B08CFF")); pb.inputs["Emission Strength"].default_value = 3
         a = nt.nodes.new("ShaderNodeVertexColor"); mu = nt.nodes.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1
         mu.inputs["B"].default_value = rgb(h); nt.links.new(a.outputs[0], mu.inputs["A"]); nt.links.new(mu.outputs["Result"], pb.inputs["Base Color"]); SM[h, piece] = m
     return SM[h, piece]
@@ -258,6 +260,7 @@ VIEWS = {  # camera, target, lens; in Roblox coordinates
     "high": ((40, 24, 80), (-4, 20, -30), 26), "landmark": ((0, 8, 62), (({1: -48, 2: 44, 3: 0})[layout], 8, 112), 24),
     "boats": ((-6, 15, 44), (-48, 9, 4), 24), "beach": ((-34, 7, 40), (-60, 5, 8), 24), "seabed": ((-4, 6, 52), (-30, 2, 90), 24), "terrace": ((-30, 20, -22), (-62, 20, -52), 24),
     "wreck": ((-20, 9, 74), (-47, 8, 104), 24), "hold": ((-33, 6.5, 97), (-54, 7, 98), 18),
+    "beam": ((82, 22, 146), (40, 9, 104), 24), "palm": ((33, 11, 98), (12, 7, 128), 22),
     "house": ((-42, 18, -3), (-63, 18.5, -21), 22), "inside": ((-52.4, 18.2, -20.5), (-65, 14.5, -26), 15), "beasts": ((17.5, 6, 26), (17.5, 2.6, 0), 34), "tide": ((40, 24, 80), (0, 6, 200), 24)}
 cam_at, target, lens = VIEWS[view]
 def b(v): return Vector((v[0], -v[2], v[1]))
