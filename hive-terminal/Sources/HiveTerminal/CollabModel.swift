@@ -28,6 +28,7 @@ final class CollabModel {
     @ObservationIgnored private var engine: ReviewEngine?
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var visible = false
+    @ObservationIgnored private var newestDiff: EvidenceRef?
 
     init(home: URL, maskSecrets: Bool) { self.home = home; store = CollabStore(home: home, maskSecrets: maskSecrets) }
 
@@ -58,16 +59,19 @@ final class CollabModel {
         if let id { await load(id) } else { run = nil; events = []; composing = true }
     }
     func select(_ id: UUID) {
-        composing = false; evidence = nil; evidenceText = []
+        composing = false; evidence = nil; evidenceText = []; newestDiff = nil
         Task { await load(id); follow() }
     }
     private func load(_ id: UUID) async {
         guard let r = try? await store.run(id) else { return }
         let e = await store.events(id)
-        if run?.id != id { evidence = nil; evidenceText = [] }
+        if run?.id != id { evidence = nil; evidenceText = []; newestDiff = nil }
         run = r; events = e
         if let i = runs.firstIndex(where: { $0.id == id }) { runs[i] = r } else { runs.insert(r, at: 0) }
-        if evidence == nil, let latest = e.last(where: { $0.kind == .change && !$0.evidence.isEmpty })?.evidence.first { show(latest) }
+        // Follows the newest diff, so the version shown is the one a decision is about, until you pick something else.
+        if let latest = e.last(where: { $0.kind == .change && !$0.evidence.isEmpty })?.evidence.first, latest != newestDiff {
+            newestDiff = latest; show(latest)
+        }
     }
     /// Reads again when the record changes, at most five times a second. An idle run costs nothing.
     private func follow() {
@@ -109,7 +113,7 @@ final class CollabModel {
                                 implementer: implementer, reviewer: reviewer, maxRounds: rounds)
         act { e in
             self.run = try await e.start(request)
-            self.composing = false; self.task = ""; self.evidence = nil; self.evidenceText = []
+            self.composing = false; self.task = ""; self.evidence = nil; self.evidenceText = []; self.newestDiff = nil
         }
     }
     func stop() { if let id = run?.id { act { await $0.cancel(id) } } }

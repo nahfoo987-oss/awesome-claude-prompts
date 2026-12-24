@@ -333,6 +333,7 @@ final class Verifier {
         check("swarm: finding and answer were exchanged", c.events.contains { $0.kind == .review && $0.text.contains("ZeroDivisionError") } && c.events.contains { $0.kind == .report && $0.text.contains("R1.1 fixed") })
         check("swarm: check ran in the sandbox", c.events.filter { $0.kind == .check }.count == 3 && c.events.filter { $0.kind == .check }.allSatisfy { $0.facts["sandboxed"] == "true" })
         check("swarm: marked as simulated", c.run?.simulated == true)
+        check("swarm: evidence shows the version being approved", await until(3) { c.evidence?.title == "Round 2 diff" && c.evidenceText.contains { $0.contains("list(values)") } }, c.evidence?.title ?? "none")
         await shot("swarm-ready")
         c.accept()
         check("swarm: accept commits to its own branch", await until(10) { c.run?.status == .accepted && c.run?.commit != nil }, c.run?.branch ?? "")

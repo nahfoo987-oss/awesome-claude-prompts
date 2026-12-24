@@ -25,7 +25,7 @@ Built: the collaboration core, the `hive` command and the Swarm conversation vie
 | Check | Result |
 | --- | --- |
 | Core tests on Linux, stand-in agents | All pass (71 now). An earlier set of 70 was repeated 30 times. One earlier run, straight after a full build, failed because a Git command in the test setup took over 20 s. Cause not found. |
-| macOS build, sandbox tests, driven Swarm checks | See the latest workflow run. |
+| macOS 15 on Apple Silicon CI, commit 78026d7 | 74 of 74 core tests including the sandbox ones, 66 of 66 driven checks. The Swarm checks use stand-in agents. Layout faults seen in those screenshots were fixed afterwards. |
 | Real Claude Code and Codex on one task | **Not done.** Codex on the M5 is at its usage limit until 26 December 2026, 2:53 PM local time. |
 
 Provider formats were recorded from one small real call to each program on the M5, so a wider real run may still show surprises.

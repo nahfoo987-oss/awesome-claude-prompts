@@ -196,7 +196,7 @@ public actor ReviewEngine {
             for c in try await work.changed(run, tree: tree) where c.exists {
                 if let text = await work.file(c.path, tree: tree, run) { evidence.append(try await store.attach(text, .file, c.path, to: id)) }
             }
-            try await send(CollabEvent(.reviewRequest, from: .hive, to: run.reviewer, result.map { "Round \(run.round). Hive ran the check on exactly this version: \($0.text)" }
+            try await send(CollabEvent(.reviewRequest, from: .hive, to: run.reviewer, result.map { "Hive ran the check on exactly this version. \($0.text)" }
                                        ?? "Round \(run.round). There’s no check for this task, so nothing here has been tested.",
                                        evidence: evidence, facts: ["tree": tree, "round": "\(run.round)"]), run)
         }

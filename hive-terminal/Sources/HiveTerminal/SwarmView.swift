@@ -13,8 +13,8 @@ struct SwarmView: View {
                 if collab.composing || collab.run == nil { NewRun(model: model) }
                 else {
                     HStack(alignment: .top, spacing: 12) {
-                        Exchange(collab: collab)
-                        if collab.evidence != nil { EvidencePanel(collab: collab).frame(minWidth: 300, idealWidth: 420, maxWidth: 480) }
+                        Exchange(collab: collab).layoutPriority(1).frame(minWidth: 340)
+                        if collab.evidence != nil { EvidencePanel(collab: collab).frame(minWidth: 260, idealWidth: 380, maxWidth: 460) }
                     }
                     Decision(collab: collab)
                 }
@@ -68,7 +68,7 @@ private struct RunContext: View {
                             Button { collab.select(r.id) } label: {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(r.objective).font(.system(size: 12)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1)
-                                    Text("\(r.status.title), \(Format.ago(r.created))").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                                    Text("\(r.status.title), \(r.created, format: .dateTime.day().month().hour().minute())").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
                                 }
                                 .padding(.horizontal, 6).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
@@ -175,12 +175,12 @@ private struct Exchange: View {
                 if e.kind.isMessage { MessageCard(collab: collab, event: e) } else { LogLine(collab: collab, event: e) }
                 if lane < 0.7 { Spacer(minLength: lane < 0.3 ? 60 : 0) }
             }
-            if let to = e.to, e.kind.isMessage { Arrow(from: lane, to: Self.lane(to, run), label: label(e), color: Theme.accent(e.from.family)).frame(height: 34) }
+            if let to = e.to, e.kind.isMessage { Arrow(from: lane, to: Self.lane(to, run), label: label(e), color: Theme.accent(e.from.family)).frame(height: 42) }
             else { Color.clear.frame(height: 10) }
         }
     }
     private func label(_ e: CollabEvent) -> String {
-        let delivered = collab.events.contains { $0.kind == .answered && $0.replyTo == e.id } ? "answered" : collab.events.contains { $0.kind == .delivered && $0.replyTo == e.id } ? "delivered" : e.to == .you ? "for you" : "waiting"
+        let delivered = collab.events.contains { $0.kind == .answered && $0.replyTo == e.id } ? "answered" : collab.events.contains { $0.kind == .delivered && $0.replyTo == e.id } ? "delivered" : e.to == .you ? "for you" : e.facts["verdict"] == "approve" ? "recorded" : "waiting"
         return "\(MessageCard.name(e)) to \(e.to?.title ?? "")  [\(delivered)]"
     }
 }
@@ -190,14 +190,17 @@ private struct Arrow: View, Equatable {
     var body: some View {
         Canvas { g, size in
             let a = CGPoint(x: from * size.width, y: 1), b = CGPoint(x: to * size.width, y: size.height - 3)
+            let level = size.height - 15, corner = CGPoint(x: a.x, y: level), turn = CGPoint(x: b.x, y: level)
             var p = Path(); p.move(to: a)
-            p.addCurve(to: b, control1: CGPoint(x: a.x, y: size.height * 0.75), control2: CGPoint(x: b.x, y: size.height * 0.25))
+            if abs(a.x - b.x) > 16 { p.addArc(tangent1End: corner, tangent2End: turn, radius: 7); p.addArc(tangent1End: turn, tangent2End: b, radius: 7) }
+            p.addLine(to: b)
             g.stroke(p, with: .color(color.opacity(0.65)), lineWidth: 1)
             var head = Path(); head.move(to: CGPoint(x: b.x - 4, y: b.y - 5)); head.addLine(to: b); head.addLine(to: CGPoint(x: b.x + 4, y: b.y - 5))
             g.stroke(head, with: .color(color), lineWidth: 1)
             let t = g.resolve(Text(label).font(Theme.mono(11)).foregroundColor(Theme.faint)), s = t.measure(in: size)
-            let x = min(max((a.x + b.x) / 2, s.width / 2 + 4), size.width - s.width / 2 - 4), box = CGRect(x: x - s.width / 2 - 5, y: size.height / 2 - s.height / 2, width: s.width + 10, height: s.height)
-            g.fill(Path(box), with: .color(Theme.ground)); g.draw(t, at: CGPoint(x: x, y: size.height / 2))
+            // Beside the line, on the side it's heading for, so the line itself stays visible.
+            let x = b.x >= a.x ? min(a.x + 9, size.width - s.width) : max(a.x - 9 - s.width, 0)
+            g.draw(t, at: CGPoint(x: x, y: level / 2), anchor: .leading)
         }.accessibilityElement().accessibilityLabel(label)
     }
 }
@@ -219,9 +222,9 @@ private struct MessageCard: View {
             HStack(spacing: 10) {
                 if let f = event.from.family { AgentGlyph(family: f).frame(width: 26, height: 26) }
                 Text(event.from.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                Text("[\(Self.name(event))]").font(Theme.mono(12)).foregroundStyle(accent)
-                Spacer()
-                Text(event.at, format: .dateTime.hour().minute().second()).font(Theme.mono(11)).foregroundStyle(Theme.faint)
+                Text("[\(Self.name(event))]").font(Theme.mono(12)).foregroundStyle(accent).lineLimit(1).fixedSize()
+                Spacer(minLength: 4)
+                Text(event.at, format: .dateTime.hour().minute().second()).font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
             }
             .padding(.horizontal, 12).frame(height: event.from.family == nil ? 28 : 38).background(accent.opacity(event.from.family == nil ? 0.05 : 0.14))
             Rectangle().fill(accent.opacity(0.35)).frame(height: 1)
@@ -242,10 +245,10 @@ private struct LogLine: View {
         let failed = event.kind == .problem || event.facts["passed"] == "false"
         let color = event.kind == .check ? (failed ? Theme.red : Theme.mint) : event.kind == .problem ? Theme.red : Theme.dim
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Caption(event.kind == .check ? "Hive check" : event.kind == .change ? "Hive" : event.kind.rawValue, color: color)
+            Caption(event.kind == .check ? "Hive check" : event.kind == .change ? "Hive" : event.kind.rawValue, color: color).fixedSize()
             Text(event.text).font(Theme.mono(12.5)).foregroundStyle(event.kind == .check ? Theme.ink : Theme.dim).textSelection(.enabled)
             if event.kind == .check {
-                Text("\(event.facts["seconds"] ?? "n/a") s, \(event.facts["sandboxed"] == "true" ? "sandboxed" : "not sandboxed")").font(Theme.mono(11.5)).foregroundStyle(Theme.faint)
+                Text("\(event.facts["seconds"] ?? "n/a") s, \(event.facts["sandboxed"] == "true" ? "sandboxed" : "not sandboxed")").font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1).fixedSize()
                 EvidenceLinks(collab: collab, refs: event.evidence, short: true)
             }
         }
@@ -285,8 +288,8 @@ private struct EvidencePanel: View {
                     ForEach(Array(collab.evidenceText.enumerated()), id: \.offset) { _, l in
                         Text(l.isEmpty ? " " : l).font(Theme.mono(12)).foregroundStyle(color(l, ref?.kind)).lineLimit(1).fixedSize()
                     }
-                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(maxHeight: .infinity)
+                }.padding(10)
+            }.defaultScrollAnchor(.topLeading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
     private func color(_ l: String, _ kind: EvidenceRef.Kind?) -> Color {
