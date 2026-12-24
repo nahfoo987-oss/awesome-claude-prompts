@@ -7,7 +7,7 @@
 | The Ebb as an event | Built | Keep |
 | Enjoyable exploration | Built: three seabeds, three climbs | Test with people |
 | Resources | Built: six materials | Keep |
-| Creature discovery and company | Hatching and following built, all four behave the same | **Next:** one habit each |
+| Creature discovery and company | Hatching and following built, all four behave the same | **Next, after the play-test:** the lampfin lights carvings. The other three later |
 | Crafting with maker's marks | Built: four recipes, items do nothing yet | Give the lantern a use |
 | One unexplained event | Not built | **Add** (small) |
 | One local legend | Not built | **Add** (small) |
@@ -17,12 +17,12 @@
 | One real choice | Not built | **Add** (small) |
 | Three memorable people | Not built, the town has no people at all | **Add** (medium, the biggest art job) |
 
-This changes an approved line: the demo said "no story". The proposal is **one** quest and three people. Combat, trading, breeding,
+**Approved 24 December 2026**, after a play-test of the present game: **one** quest and three people. This replaces the demo's "no story" line. Combat, trading, breeding,
 AI villagers and anything sold stay out.
 
 **If it must be smaller:** cut to two people (Odalys and Bastian) and put the chamber inside the wreck, which already has an interior.
 
-## Secret quest: The Second Bell
+## Secret quest: The Second Bell (approved)
 Contains spoilers. It joins the event, legend, ruin, artifact and choice into one thing, so each costs less.
 
 **What everyone notices.** When Saltmere's bell rings, a lower bell answers from out at sea. The game never mentions it.
@@ -59,6 +59,15 @@ until Chapter II.
 
 **What it needs:** saved quest flags, a talk panel that suits phones, three characters, carvings, three stones, one chamber, one hammer,
 two bell sounds. No AI.
+
+**Build it in steps, each one playable**
+1. The second bell sounds. Nothing else.
+2. Carvings at the landmarks, lit by the lampfin or an Ebb Lantern.
+3. Odalys, Bastian and Tobiah, with talk and memory.
+4. The sounding stones and the chamber.
+5. The hammer and the choice, once the private explanation is approved.
+
+**Watch in play-tests:** how many ebbs each step takes, how often the tide cuts someone off, and whether they try again or give up.
 
 **Tests to write first**
 - Every route through the quest can be finished, with and without a lampfin.

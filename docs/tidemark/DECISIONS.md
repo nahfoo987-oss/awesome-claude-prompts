@@ -1,13 +1,20 @@
 # Decisions and critical review
 
-## For the owner to decide
-| # | Question | Recommendation |
+## Owner's answers, 24 December 2026
+The expansion is approved as a **controlled** one: one quest and three people. A play-test of the present game comes first.
+
+| # | Question | Answer |
 |---|---|---|
-| 1 | The demo was agreed with no story. Allow one secret quest and three townspeople? | **Yes**, only those |
-| 2 | Should townsfolk remember through written lines and code instead of AI chat? | **Yes**. AI memory across visits would mean an 18+ rating |
-| 3 | Is combat still planned? The new brief never mentions it | Keep for later. Decide after the first release |
-| 4 | Is *The Second Bell*, with your own mark on an ancient hammer, the right hook? | **Yes** |
-| 5 | Make this repository private? | **Yes**. Anyone can read the secrets here |
+| 1 | The demo was agreed with no story. Allow one secret quest and three townspeople? | **Approved**, only those |
+| 2 | Should townsfolk remember through written lines and code instead of AI chat? | **Approved**. Remembering quest flags, trust and choices in code is not an AI interaction, so the 18+ rule does not apply to it |
+| 3 | Is combat still planned? The new brief never mentions it | **Not now.** The long-term question stays open |
+| 4 | Is *The Second Bell*, with your own mark on an ancient hammer, the right hook? | **Approved**, if the explanation behind it is convincing |
+| 5 | Where should the game live? | **A new private Tidemark repository**, before any story answers or production assets are added |
+
+**Two conditions**
+1. The reason every player finds their own mark must be a true part of the world, written down privately and approved. If it only
+   explains a game trick, change the hook. The hammer is not built until that page is approved.
+2. Keep the 45-second ebb. Watch whether the quest frustrates people before changing the tide for everyone.
 
 ## Approved and unchanged
 - Tidemark is a Roblox game meant to earn. Ebb Run comes first.
@@ -64,4 +71,7 @@ Not done: a check that names are free to use, a study of current Roblox competit
 |---|---|---|
 | 23 Dec 2026 | Tidemark long term, Ebb Run first | Approved |
 | 23 Dec 2026 | Saltmere Harbour art direction | Approved |
-| 24 Dec 2026 | World Design expansion written up, creature abilities paused meanwhile | Proposed, awaiting review |
+| 24 Dec 2026 | The Second Bell, Odalys, Bastian and Tobiah, lampfin lights carvings, memory in code | Approved |
+| 24 Dec 2026 | Order: Studio play-test, lampfin, then the quest in small steps | Approved |
+| 24 Dec 2026 | Combat, economy growth and AI villagers | Not now |
+| 24 Dec 2026 | The rest of the World Design expansion | Proposed |

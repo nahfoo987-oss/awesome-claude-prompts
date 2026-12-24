@@ -23,8 +23,8 @@ the distance. The old high-water line on every wall shows where the sea used to 
 6. Players change places and people. They do not rewrite the past.
 
 ## The answer we must write first
-A mystery with no planned answer falls apart. Before Chapter II is built, the owner approves one private page answering:
-who the drowned people were, what the tide is, why it is changing now, and who already knows.
+A mystery with no planned answer falls apart. Before the hammer is built, the owner approves one private page answering:
+who the drowned people were, what the tide is, why it is changing now, who already knows, and **why every finder sees their own mark**.
 
 This repository is public, so that page must not be kept here.
 
