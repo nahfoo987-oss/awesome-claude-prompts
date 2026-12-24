@@ -57,7 +57,10 @@ public enum Subprocess {
         var envp: [UnsafeMutablePointer<CChar>?] = (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { for p in argv + envp { free(p) } }
         var pid: pid_t = 0
-        guard posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp) == 0 else { return nil }
+        // On Linux a program file that was only just written can be busy for a moment, while another start still holds a copy of the writer's handle.
+        var started = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp)
+        for _ in 0..<50 where started == ETXTBSY { usleep(10_000); started = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp) }
+        guard started == 0 else { return nil }
 
         /// Waits until `limit` seconds have passed. Looks often at first, because most helpers end within milliseconds.
         var status: Int32 = 0

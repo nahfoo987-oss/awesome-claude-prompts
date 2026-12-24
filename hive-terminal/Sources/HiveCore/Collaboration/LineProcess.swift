@@ -85,7 +85,8 @@ public enum LineProcess {
         var envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { for p in argv + envp { free(p) } }
         var pid: pid_t = 0
-        let code = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp)
+        var code = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp)
+        for _ in 0..<50 where code == ETXTBSY { usleep(10_000); code = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp) }  // see Subprocess
         close(fds[1])
         guard code == 0 else { return failed(String(cString: strerror(code))) }
 
