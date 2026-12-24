@@ -12,7 +12,7 @@ final class AbundanceModel {
     private(set) var trials: [ProfileTrial] = []
     private(set) var measuring: ProfileID?
     var problem: String?
-    var selected = ProfileID.engineering
+    var selected = ProfileID.suggested
     var task = "" { didSet { if task != oldValue { suggest() } } }
     var picks = TaskSelection() { didSet { if picks != oldValue { stale = true } } }
     /// The words that led to a suggestion.
@@ -59,6 +59,14 @@ final class AbundanceModel {
         used = sums.values.sorted { $0.spend.input > $1.spend.input }
     }
 
+    /// What a lean launch may use: the full inventory, or only the plugins when nothing was measured yet.
+    func known(_ agent: LauncherID) -> AgentInventory? { store.inventory(agent) ?? (agent == .claude ? quick : nil) }
+    @ObservationIgnored private var quick: AgentInventory?
+    func learn(_ agent: LauncherID) async -> Bool {
+        if agent == .codex { return await learnCodex() }
+        guard agent == .claude, let claude, let p = try? await AgentInventory.plugins(claude, environment: environment) else { return false }
+        quick = AgentInventory(plugins: p); return true
+    }
     /// Codex's own list of its servers. A lean launch can only switch off what it knows by name.
     func learnCodex() async -> Bool {
         guard let codex, let have = try? await AgentInventory.codex(codex, environment: environment) else { return false }
@@ -97,7 +105,7 @@ final class AbundanceModel {
         }
     }
     var profile: LaunchProfile { LaunchProfile(selected, selected == .full ? TaskSelection() : picks) }
-    func plan(for agent: LauncherID) -> ProfilePlan { .make(profile, for: agent, inventory: store.inventory(agent) ?? AgentInventory()) }
+    func plan(for agent: LauncherID) -> ProfilePlan { .make(profile, for: agent, inventory: known(agent) ?? AgentInventory()) }
     var warnings: [ContextWarning] {
         readings[selected].map { ContextAdvisor.warnings($0, budget: ContextAdvisor.defaultBudget(selected), task: task) } ?? []
     }

@@ -4,6 +4,8 @@ import Foundation
 /// the next plain launch is exactly what it always was.
 public enum ProfileID: String, Codable, CaseIterable, Sendable {
     case minimal, engineering, research, full
+    /// Offered first for coding. Full Intelligence always stands right beside it, and shortcuts that start it keep doing so.
+    public static let suggested = ProfileID.engineering
     public var title: String { self == .full ? "Full Intelligence" : rawValue.capitalized }
     public var summary: String {
         switch self {
@@ -160,11 +162,15 @@ extension AgentInventory {
     }
     /// What Claude Code has, from its context report and `claude plugin list --json`. Neither calls a model.
     public static func claude(_ path: String, environment: [String: String], reading: ContextReading) async throws -> AgentInventory {
+        AgentInventory(reading, plugins: try await plugins(path, environment: environment))
+    }
+    /// Only the plugins. Quick, and enough for a lean launch without picks: it leaves out every server anyway.
+    public static func plugins(_ path: String, environment: [String: String]) async throws -> [String] {
         guard let out = await Subprocess.run(path, ["plugin", "list", "--json"], environment: environment, timeout: 30, limit: 4 << 20), out.status == 0,
               let list = (try? JSONSerialization.jsonObject(with: Data(out.stdout.utf8))) as? [[String: Any]] else {
             throw MicroscopeError.noAnswer("Claude Code didn’t list its plugins, so Hive can’t switch them off for a launch.")
         }
-        return AgentInventory(reading, plugins: list.compactMap { $0["id"] as? String }.sorted())
+        return list.compactMap { $0["id"] as? String }.sorted()
     }
     public static func codex(_ path: String, environment: [String: String]) async throws -> AgentInventory {
         guard let out = await Subprocess.run(path, ["mcp", "list", "--json"], environment: environment, timeout: 30, limit: 4 << 20), out.status == 0,

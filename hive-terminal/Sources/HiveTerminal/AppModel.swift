@@ -274,20 +274,19 @@ final class AppModel {
         if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
         // Kept with the pane, so starting it again uses the same profile.
         let profile = state.tabs.lazy.flatMap(\.panes).first { $0.id == s.id }?.profile
-        if profile != nil, s.launcher == .codex, !asked, abundance.store.inventory(.codex) == nil {
+        if profile != nil, s.launcher == .codex || s.launcher == .claude, !asked, abundance.known(s.launcher) == nil {
             guard asking.insert(s.id).inserted else { return }
-            s.note("Asking Codex which servers it has…")
+            s.note("Asking \(s.launcher.title) what it has installed…")
             Task {
-                if await !abundance.learnCodex() { s.note("Codex didn’t say, so its own servers stay on.") }
+                if await !abundance.learn(s.launcher) { s.note("It didn’t say, so its own \(s.launcher == .codex ? "servers" : "plugins") stay on.") }
                 asking.remove(s.id)
                 if sessions[s.id] === s { start(s, asked: true) }
             }
             return
         }
-        let have = abundance.store.inventory(s.launcher), plan = profile.map { ProfilePlan.make($0, for: s.launcher, inventory: have ?? AgentInventory()) } ?? .full
+        let have = abundance.known(s.launcher), plan = profile.map { ProfilePlan.make($0, for: s.launcher, inventory: have ?? AgentInventory()) } ?? .full
         if let profile {
             s.note("── \(profile.id.title) profile, this session only ──")
-            if have == nil, s.launcher == .claude { s.note("Your plugins aren’t known yet, so they stay on. Press Measure in Abundance first.") }
             plan.notes.forEach(s.note)
         }
         s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version,
@@ -424,9 +423,12 @@ final class AppModel {
         }
         var items = [PaletteItem(id: "shell", title: "New Shell", detail: "⌘T") { self.open(.shell) }]
         for l in [LauncherID.claude, .codex, .gemini] where agentState(l.family!).isReady {
-            items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: projectName ?? "") { self.open(l) })
             if l != .gemini {
-                for p in [ProfileID.minimal, .engineering, .research] {
+                items.append(PaletteItem(id: "p\(ProfileID.suggested.rawValue)" + l.rawValue, title: "New \(l.title) Session: \(ProfileID.suggested.title)", detail: "suggested") { self.open(l, profile: LaunchProfile(.suggested)) })
+            }
+            items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: l == .gemini ? projectName ?? "" : ProfileID.full.title) { self.open(l) })
+            if l != .gemini {
+                for p in [ProfileID.research, .minimal] {
                     items.append(PaletteItem(id: "p\(p.rawValue)" + l.rawValue, title: "New \(l.title) Session: \(p.title)", detail: "lean start") { self.open(l, profile: LaunchProfile(p)) })
                 }
             }

@@ -146,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item("New Private Shell", #selector(newPrivate), "N"),
             item("New Claude Code Session", #selector(newClaude), "1", [.command, .control]),
             item("New Codex Session", #selector(newCodex), "2", [.command, .control]),
+            item("New Claude Code Session: Engineering", #selector(leanClaude), "1", [.command, .control, .option]),
+            item("New Codex Session: Engineering", #selector(leanCodex), "2", [.command, .control, .option]),
             item("New Gemini Session", #selector(newGemini), "3", [.command, .control]), sep(),
             item("Split Right", #selector(splitRight), "d"), item("Split Down", #selector(splitDown), "D"), sep(),
             item("Open Folder…", #selector(openFolder), "o"), item("Switch Project…", #selector(projects), "p"),
@@ -192,8 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         let shell = model.state.workspace == .shell && model.currentTab != nil
         switch i.action {
-        case #selector(newClaude): return model.agentState(.claude).isReady
-        case #selector(newCodex): return model.agentState(.codex).isReady
+        case #selector(newClaude), #selector(leanClaude): return model.agentState(.claude).isReady
+        case #selector(newCodex), #selector(leanCodex): return model.agentState(.codex).isReady
         case #selector(newGemini): return model.agentState(.gemini).isReady
         case #selector(selectTab(_:)): return model.state.tabs.indices.contains(i.tag - 1)
         case #selector(toggleScrollback): i.state = model.privacy.saveScrollback ? .on : .off
@@ -218,6 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func eraseSaved() { model.eraseSavedData() }
     @objc private func newClaude() { model.open(.claude) }
     @objc private func newCodex() { model.open(.codex) }
+    @objc private func leanClaude() { model.open(.claude, profile: LaunchProfile(.suggested)) }
+    @objc private func leanCodex() { model.open(.codex, profile: LaunchProfile(.suggested)) }
     @objc private func newGemini() { model.open(.gemini) }
     @objc private func splitRight() { model.split(.horizontal) }
     @objc private func splitDown() { model.split(.vertical) }

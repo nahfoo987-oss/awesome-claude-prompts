@@ -298,4 +298,13 @@ private let report = """
             let q = SwarmField.point(f.curve(p, aspect: a), t); #expect(q.x > 0 && q.x < 1 && q.y > 0 && q.y < 1, "\(p.name) \(a) \(q)")
         } } }
     }
+
+    @Test func suggestedProfileIsFoundFirstAndFullRightAfter() {
+        #expect(ProfileID.suggested == .engineering)
+        // A longer name ranks lower, so the note beside Engineering has to stay short.
+        for name in ["Claude Code", "Codex"] {
+            let offered = ["New Shell ⌘T", "New \(name) Session: Engineering suggested", "New \(name) Session Full Intelligence", "New \(name) Session: Research lean start"]
+            for q in [String(name.prefix(5)), "new \(name)", "new \(name) session"] { #expect(Array(FuzzyMatch.rank(offered, query: q) { $0 }.prefix(2)) == Array(offered[1...2])) }
+        }
+    }
 }

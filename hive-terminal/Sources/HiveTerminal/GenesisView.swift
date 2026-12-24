@@ -364,8 +364,13 @@ struct AgentCard: View {
                 }
             }.menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
         } else {
-            Button { model.open(LauncherID(rawValue: family.rawValue)!, in: model.state.projectPath) } label: { Badge(text: "LAUNCH", good: true) }
-                .buttonStyle(.plain).accessibilityLabel("Launch \(name)")
+            let id = LauncherID(rawValue: family.rawValue)!
+            if family != .gemini {
+                Button { model.open(id, in: model.state.projectPath, profile: LaunchProfile(.suggested)) } label: { Badge(text: compact ? "ENG" : "ENGINEERING", good: true) }
+                    .buttonStyle(.plain).help("Suggested for coding: files and shell only, for this session. Your settings aren’t touched.").accessibilityLabel("Launch \(name) with the Engineering profile")
+            }
+            Button { model.open(id, in: model.state.projectPath) } label: { Badge(text: family == .gemini ? "LAUNCH" : "FULL", good: family == .gemini) }
+                .buttonStyle(.plain).help("Everything you have set up").accessibilityLabel("Launch \(name)")
         }
     }
 }

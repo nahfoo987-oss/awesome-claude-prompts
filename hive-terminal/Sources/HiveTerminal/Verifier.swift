@@ -393,6 +393,9 @@ final class Verifier {
         let learned = await a.learnCodex()
         a.task = ""
         check("abundance: a lean Codex session leaves out its servers", learned && a.plan(for: .codex).arguments.contains("mcp_servers.tide_charts.enabled=false"), "\(a.plan(for: .codex).arguments)")
+        model.paletteQuery = "new claude code session"
+        let offered = model.paletteResults.map(\.title); model.paletteQuery = ""
+        check("Engineering is offered first, Full Intelligence right after", Array(offered.prefix(2)) == ["New Claude Code Session: Engineering", "New Claude Code Session"], "\(offered.prefix(3))")
         a.prepare(claude: real, codex: realCodex, directories: ["/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }

@@ -36,6 +36,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌥⌘ arrows | Move between panes |
 | ⌘1 to ⌘9 | Go to a tab |
 | ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
+| ⌃⌥⌘1, ⌃⌥⌘2 | The same with the lean Engineering profile, suggested for coding |
 | ⌥⌘1 to ⌥⌘4 | Genesis, Shell, Swarm, Abundance |
 | ⌘B, ⌘I | Show files, show instruments |
 | ⌘F, ⇧⌘K | Find, clear scrollback |
