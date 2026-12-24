@@ -1,0 +1,90 @@
+import AppKit
+import HiveCore
+import SwiftUI
+
+struct RootView: View {
+    let model: AppModel
+    let setTitle: (String) -> Void
+    var body: some View {
+        ZStack(alignment: .top) {
+            Theme.ground
+            if model.state.workspace == .shell { ShellView(model: model) } else { GenesisView(model: model) }
+            if model.palette != nil {
+                Color.black.opacity(0.25).contentShape(Rectangle()).onTapGesture { model.dismissPalette() }
+                PaletteView(model: model).padding(.top, 56)
+            }
+            if let e = model.saveError {
+                Text("Your layout couldn’t be saved: \(e)").font(.system(size: 12)).foregroundStyle(Theme.ink)
+                    .padding(8).background(Theme.panelHead, in: RoundedRectangle(cornerRadius: 6)).padding(8)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .onChange(of: model.windowTitle, initial: true) { _, t in setTitle(t) }
+    }
+}
+
+/// Arrow keys, Return and Escape are handled by AppDelegate's key monitor.
+struct PaletteView: View {
+    @Bindable var model: AppModel
+    @FocusState private var focused: Bool
+    var body: some View {
+        let results = model.paletteResults
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
+                TextField("", text: $model.paletteQuery, prompt: Text(prompt).foregroundColor(Theme.faint))
+                    .textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(Theme.ink).tint(Theme.amber).focused($focused)
+                    .accessibilityLabel(prompt)
+                Text("esc").font(Theme.mono(12)).foregroundStyle(Theme.faint)
+            }.padding(.horizontal, 14).frame(height: 42)
+            Hairline()
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(results.enumerated()), id: \.element.id) { i, item in
+                            let on = i == model.paletteIndex
+                            HStack(spacing: 9) {
+                                Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(on ? Theme.mint : Theme.line)
+                                Text(item.title).foregroundStyle(Theme.ink).lineLimit(1)
+                                Spacer()
+                                Text(item.detail).font(Theme.mono(12)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.head)
+                            }
+                            .font(.system(size: 14)).padding(.horizontal, 10).frame(height: 31)
+                            .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .contentShape(Rectangle()).onTapGesture { model.runPalette(i) }.id(i)
+                            .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                        }
+                        if results.isEmpty { Text("Nothing matches").font(.system(size: 13)).foregroundStyle(Theme.dim).padding(14) }
+                    }.padding(7)
+                }
+                .frame(height: min(CGFloat(max(results.count, 1)) * 31 + 14, 342))
+                .onChange(of: model.paletteIndex) { _, i in scroll.scrollTo(i) }
+            }
+        }
+        .frame(width: 560).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 22, y: 10)
+        .onAppear { DispatchQueue.main.async { focused = true } }
+    }
+    private var prompt: String {
+        switch model.palette { case .projects: "Switch project"; case .history: "Search session history"; default: "Search commands, projects and models" }
+    }
+}
+
+/// Genesis and Shell switch in the title bar.
+struct WorkspaceSwitch: View {
+    let model: AppModel
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([WorkspaceKind.genesis, .shell], id: \.self) { k in
+                let on = model.state.workspace == k
+                Button { model.show(k) } label: {
+                    HStack(spacing: 5) {
+                        WorkspaceGlyph(kind: k, color: on ? Theme.ink : Theme.dim).scaleEffect(0.75)
+                        Text(k.title).font(.system(size: 11)).foregroundStyle(on ? Theme.ink : Theme.dim)
+                    }.padding(.horizontal, 6).frame(height: 20).background(on ? Theme.line.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }.padding(.trailing, 8).environment(\.colorScheme, .dark)
+    }
+}

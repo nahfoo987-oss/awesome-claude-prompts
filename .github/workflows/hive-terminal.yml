@@ -9,13 +9,53 @@ permissions:
 concurrency:
   group: hive-terminal-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    working-directory: hive-terminal
 jobs:
-  mac:
+  test:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
+      - name: Machine
+        run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; xcodebuild -version; swift --version
+      - name: Build
+        run: swift build --build-tests 2>&1 | tee build.log | grep -E 'error|warning: |Compiling HiveTerminal|Build' ; exit ${PIPESTATUS[0]}
+      - name: Unit tests
+        run: swift test --skip-build 2>&1 | tail -40; exit ${PIPESTATUS[0]}
+      - name: Install the real agent CLIs
+        run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli 2>&1 | tail -5
+      - name: Drive the app
         run: |
-          sw_vers; uname -m; sysctl -n hw.memsize hw.ncpu; xcodebuild -version; swift --version
-          screencapture -x probe.png && ls -l probe.png || true
+          mkdir -p "$HOME/Developer/sample-project/src" out
+          (cd "$HOME/Developer/sample-project" && git init -qb main . && echo '# Sample' > README.md && echo 'print(1)' > src/main.py)
+          export HIVE_HOME="$RUNNER_TEMP/hive" HIVE_VERIFY_OUT="$PWD/out" SHELL=/bin/zsh
+          for phase in 1 2; do
+            HIVE_VERIFY_PHASE=$phase "$(swift build --show-bin-path)/HiveTerminal" -confirmClose NO 2>&1 | tee out/run-$phase.log || true
+          done
+          python3 - <<'P'
+          import json, sys
+          c = [x for p in (1, 2) for x in json.load(open(f"out/report-{p}.json"))]
+          bad = [x for x in c if not x["passed"]]
+          print(f"{len(c) - len(bad)} of {len(c)} checks passed"); [print("FAILED", x["name"], x["detail"]) for x in bad]
+          sys.exit(bool(bad))
+          P
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: verify, path: hive-terminal/out }
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle
+        run: scripts/bundle.sh
+      - name: Measure
+        run: scripts/measure.sh "$PWD/out"
+      - name: Zip
+        if: always()
+        run: ditto -c -k --keepParent "dist/Hive Terminal.app" out/HiveTerminal.zip; du -sh dist
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: release, path: hive-terminal/out }

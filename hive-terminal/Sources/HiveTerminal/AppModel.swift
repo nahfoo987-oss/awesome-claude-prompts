@@ -1,0 +1,404 @@
+import AppKit
+import HiveCore
+import Observation
+
+enum AgentState: Equatable {
+    case checking, ready(DiscoveredTool), missing
+    var isReady: Bool { if case .ready = self { true } else { false } }
+}
+
+struct BootLine: Identifiable { let id = UUID(); let ok: Bool; let text: String }
+
+struct PaletteItem: Identifiable {
+    let id: String
+    let title: String
+    var detail = ""
+    let run: @MainActor () -> Void
+}
+
+@MainActor @Observable
+final class AppModel {
+    enum PaletteMode { case all, projects, history }
+
+    var state: WorkspaceState { didSet { if state != oldValue { scheduleSave() } } }
+    private(set) var sessions: [PaneID: TerminalSession] = [:]
+    private(set) var projects: [Project] = []
+    private(set) var tools: [DiscoveredTool] = []
+    private(set) var discovered = false
+    private(set) var models: [OllamaModel]?
+    private(set) var loadedModels: [OllamaClient.Loaded] = []
+    private(set) var boot: [BootLine] = []
+    private(set) var git: GitStatus?
+    private(set) var historyRecords: [SessionRecord] = []
+    /// Bumped when the file tree should be read again.
+    private(set) var filesVersion = 0
+    private(set) var focusToken = 0
+    var palette: PaletteMode?
+    var paletteQuery = "" { didSet { paletteIndex = 0 } }
+    var paletteIndex = 0
+    var saveError: String?
+
+    let hardware = Hardware()
+    @ObservationIgnored private var monitor: HardwareMonitor!
+    @ObservationIgnored private let store: StateStore
+    @ObservationIgnored private let transcripts: TranscriptStore
+    @ObservationIgnored private let history: SessionHistory
+    @ObservationIgnored let ollama = OllamaClient()
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var environment = ProcessInfo.processInfo.environment
+    @ObservationIgnored private var restored: Set<PaneID> = []
+    @ObservationIgnored let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+
+    init(home: URL = HivePaths.home()) {
+        store = StateStore(directory: home)
+        transcripts = TranscriptStore(directory: home)
+        history = SessionHistory(directory: home)
+        let loaded = store.load()
+        state = loaded ?? WorkspaceState()
+        historyRecords = history.records
+        boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
+        for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
+        boot.append(BootLine(ok: true, text: loaded == nil ? "New workspace" : "Restored \(state.tabs.count) tabs, \(restored.count) panes"))
+        transcripts.prune(keeping: restored)
+        monitor = HardwareMonitor { [weak self] in self?.tick($0) }
+    }
+
+    // MARK: Startup
+
+    func discover() async {
+        let shell = LaunchBuilder.loginShell(environment: environment)
+        let path = await ToolDiscovery.loginPath(shell: shell, environment: environment)
+        boot.append(BootLine(ok: true, text: "Read PATH from \((shell as NSString).lastPathComponent), \(path.count) folders"))
+        async let foundTools = ToolDiscovery.discover(ToolDiscovery.agents + ToolDiscovery.engineering,
+                                                      in: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()))
+        await rescanProjects()
+        boot.append(BootLine(ok: true, text: "Found \(projects.count) projects"))
+        tools = await foundTools
+        discovered = true
+        for f in [AgentFamily.claude, .codex, .gemini] {
+            if let t = tool(f) { boot.append(BootLine(ok: true, text: "\(f.title) \(t.version ?? "found")")) }
+            else { boot.append(BootLine(ok: false, text: "\(f.title) isn’t installed")) }
+        }
+        await refreshModels()
+        if let models { boot.append(BootLine(ok: true, text: "Ollama running, \(models.filter(\.isLocal).count) local models")) }
+        else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama isn’t installed" : "Ollama isn’t running")) }
+        await refreshGit()
+    }
+
+    func rescanProjects() async {
+        let roots = ProjectScanner.defaultRoots() + state.projectRoots
+        projects = await Task.detached(priority: .utility) { ProjectScanner.scan(roots: roots) }.value
+    }
+    func refreshModels() async {
+        models = await ollama.models()
+        loadedModels = models == nil ? [] : await ollama.loaded() ?? []
+    }
+
+    func tool(_ f: AgentFamily) -> DiscoveredTool? {
+        let name = f == .local ? "ollama" : f.rawValue
+        return tools.first { $0.name == name }
+    }
+    func agentState(_ f: AgentFamily) -> AgentState {
+        if let t = tool(f) { return .ready(t) }
+        return discovered ? .missing : .checking
+    }
+    var localModels: [OllamaModel] { (models ?? []).filter(\.isLocal) }
+
+    // MARK: Hardware tick, only while visible
+
+    func setVisible(_ visible: Bool) { monitor.setActive(visible) }
+
+    private func tick(_ sample: HardwareSample) {
+        hardware.receive(sample)
+        guard state.workspace == .shell, let tab = currentTab else { return }
+        for pane in tab.panes { sessions[pane.id]?.refreshFacts() }
+        guard let s = focusedSession else { return }
+        let before = state.tabs.first { $0.id == tab.id }?.pane(s.id)?.directory
+        if before != s.directory {
+            syncDirectories()
+            // The project follows cd, but only into another repository.
+            if let p = ProjectScanner.enclosing(s.directory), p.path != state.projectPath { state.projectPath = p.path }
+            refreshProjectView()
+        }
+        let busy = s.isBusy
+        if lastBusy[s.id] == true, !busy { refreshProjectView() }  // a command finished
+        lastBusy[s.id] = busy
+    }
+    @ObservationIgnored private var lastBusy: [PaneID: Bool] = [:]
+
+    func refreshProjectView() { filesVersion += 1; Task { await refreshGit() } }
+
+    private func refreshGit() async {
+        guard let path = state.projectPath, let git = tools.first(where: { $0.name == "git" }), git.version != nil else { self.git = nil; return }
+        let status = await GitStatus.read(path, git: git.path)
+        if state.projectPath == path, status != self.git { self.git = status }
+    }
+
+    // MARK: Tabs and panes
+
+    var currentTab: TabState? { state.tabs.first { $0.id == state.selectedTab } }
+    var focusedSession: TerminalSession? { currentTab.flatMap { sessions[$0.focused] } }
+    var projectName: String? { state.projectPath.map { ($0 as NSString).lastPathComponent } }
+    var runningCount: Int { sessions.values.filter { $0.status == .running }.count }
+    func sessions(of family: AgentFamily) -> [TerminalSession] { sessions.values.filter { $0.launcher.family == family } }
+
+    var windowTitle: String {
+        guard state.workspace == .shell else { return "Hive Terminal — Startup // Genesis" }
+        guard let s = focusedSession else { return "Hive Terminal — Shell" }
+        return "Hive Terminal — Shell // session 0x\(s.id.uuidString.prefix(4)) // \(s.title ?? s.label)"
+    }
+
+    private func modifyTab(_ id: UUID? = nil, _ change: (inout TabState) -> Void) {
+        guard let i = state.tabs.firstIndex(where: { $0.id == id ?? state.selectedTab }) else { return }
+        change(&state.tabs[i])
+    }
+
+    private var newDirectory: String { focusedSession?.directory ?? state.projectPath ?? NSHomeDirectory() }
+
+    @discardableResult
+    func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil) -> TerminalSession {
+        let pane = PaneState(launcher: launcher, directory: directory ?? newDirectory)
+        let tab = TabState(pane: pane)
+        let at = state.tabs.firstIndex { $0.id == state.selectedTab }.map { $0 + 1 } ?? state.tabs.count
+        var s = state
+        s.tabs.insert(tab, at: at); s.selectedTab = tab.id; s.workspace = .shell
+        state = s
+        let session = session(for: pane)
+        session.pendingInput = input
+        start(session)
+        focusTerminal()
+        return session
+    }
+
+    func split(_ axis: SplitAxis, launcher: LauncherID = .shell) {
+        guard currentTab != nil else { open(launcher); return }
+        let pane = PaneState(launcher: launcher, directory: newDirectory)
+        modifyTab { $0.split(axis: axis, adding: pane) }
+        start(session(for: pane))
+        focusTerminal()
+    }
+
+    /// Creates the view on first use, so restored tabs cost nothing until they're shown.
+    func session(for pane: PaneState) -> TerminalSession {
+        if let s = sessions[pane.id] { return s }
+        let s = TerminalSession(pane: pane, fontSize: state.fontSize)
+        s.onEnd = { [weak self] in self?.ended($0, code: $1) }
+        s.onStartRequest = { [weak self] in self?.start($0) }
+        sessions[pane.id] = s
+        return s
+    }
+
+    /// Called when a tab is about to be shown. Shells resume; agents wait, because starting one can use quota.
+    func prepare(_ tab: TabState) {
+        for pane in tab.panes where sessions[pane.id] == nil {
+            let s = session(for: pane)
+            if restored.remove(pane.id) != nil, let old = transcripts.load(pane.id) {
+                s.view.feed(text: "\u{1b}[90m" + old.replacingOccurrences(of: "\n", with: "\r\n") + "\u{1b}[0m\r\n")
+                s.note("── restored ──")
+            }
+            if pane.launcher.isAgent { s.note("\(pane.launcher.title) hasn’t been restarted. Press Return to start it.") }
+            else { start(s) }
+        }
+    }
+
+    private func start(_ s: TerminalSession) {
+        guard s.status != .running else { return }
+        if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
+        s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version))
+        let record = SessionRecord(launcher: s.launcher, directory: s.directory,
+                                   project: ProjectScanner.enclosing(s.directory)?.name, started: Date())
+        s.recordID = record.id
+        history.begin(record)
+        historyRecords = history.records
+    }
+
+    private func ended(_ s: TerminalSession, code: Int32?) {
+        if let r = s.recordID { history.finish(r, outcome: code.map { .exited(code: $0) } ?? .signalled) }
+        s.recordID = nil
+        historyRecords = history.records
+        guard !s.closing else { return }
+        // Typing exit closes the pane. A shell that dies at once stays, so its error can be read.
+        if s.launcher == .shell, Date().timeIntervalSince(s.startedAt) > 2 { removePane(s.id); return }
+        s.note("\r\n── ended\(code.map { ", code \($0)" } ?? "") ── Return starts it again, ⌘W closes the pane")
+    }
+
+    func closePane(_ id: PaneID? = nil) {
+        guard let id = id ?? currentTab?.focused else { return }
+        if let s = sessions[id], s.isBusy, !confirm("Close this pane?", "\(s.foreground ?? s.launcher.title) is still running and will be stopped.", "Close Pane") { return }
+        removePane(id)
+    }
+    func closeTab(_ id: UUID) {
+        guard let tab = state.tabs.first(where: { $0.id == id }) else { return }
+        let busy = tab.panes.compactMap { sessions[$0.id] }.filter(\.isBusy)
+        if !busy.isEmpty, !confirm("Close this tab?", "\(busy.map { $0.foreground ?? $0.launcher.title }.joined(separator: ", ")) will be stopped.", "Close Tab") { return }
+        for pane in tab.panes { removePane(pane.id) }
+    }
+
+    private func removePane(_ id: PaneID) {
+        guard let i = state.tabs.firstIndex(where: { $0.pane(id) != nil }) else { return }
+        var s = state
+        if !s.tabs[i].remove(id) {
+            let closed = s.tabs.remove(at: i)
+            if s.selectedTab == closed.id { s.selectedTab = s.tabs.isEmpty ? nil : s.tabs[min(i, s.tabs.count - 1)].id }
+            if s.tabs.isEmpty { s.workspace = .genesis }
+        }
+        state = s
+        transcripts.remove(id); lastBusy[id] = nil
+        if let session = sessions.removeValue(forKey: id) {
+            session.closing = true
+            closing[id] = session
+            Task { _ = await session.terminate(); try? await Task.sleep(for: .milliseconds(200)); self.closing[id] = nil }
+        }
+        focusTerminal()
+    }
+    /// Kept alive until the process has gone, so its exit is recorded and it's reaped.
+    @ObservationIgnored private(set) var closing: [PaneID: TerminalSession] = [:]
+
+    func select(tab id: UUID) { state.selectedTab = id; focusTerminal() }
+    func selectTab(at index: Int) { if state.tabs.indices.contains(index) { select(tab: state.tabs[index].id) } }
+    func cycleTab(_ step: Int) {
+        guard let i = state.tabs.firstIndex(where: { $0.id == state.selectedTab }) else { return }
+        select(tab: state.tabs[(i + step + state.tabs.count) % state.tabs.count].id)
+    }
+    func moveFocus(_ d: FocusDirection) {
+        guard let tab = currentTab, let next = tab.layout.neighbour(of: tab.focused, toward: d) else { return }
+        modifyTab { $0.focused = next }; focusTerminal()
+    }
+    func paneFocused(_ id: PaneID) {
+        guard let tab = currentTab, tab.focused != id, tab.pane(id) != nil else { return }
+        modifyTab { $0.focused = id }
+    }
+    func setFraction(_ f: Double, split: UUID) { modifyTab { $0.layout = $0.layout.settingFraction(f, of: split) } }
+    func focusTerminal() { focusToken += 1 }
+
+    func show(_ w: WorkspaceKind) {
+        guard w.isBuilt else { return }
+        if w == .shell, state.tabs.isEmpty { open(.shell, in: state.projectPath ?? NSHomeDirectory()) } else { state.workspace = w }
+        if w == .shell { focusTerminal() } else { Task { await refreshModels() } }
+    }
+
+    func changeFont(_ step: Double) {
+        state.fontSize = step == 0 ? 14 : min(max(state.fontSize + step, 8), 40)
+        for s in sessions.values { s.view.font = Theme.terminalFont(state.fontSize) }
+    }
+
+    /// Types text at the focused prompt without running it.
+    func insert(_ text: String) { focusedSession?.view.send(txt: text); focusTerminal() }
+
+    // MARK: Projects
+
+    func openProject(_ path: String) {
+        state.projectPath = path
+        git = nil
+        if let tab = state.tabs.first(where: { $0.panes.contains { ($0.directory + "/").hasPrefix(path + "/") } }) {
+            state.workspace = .shell; select(tab: tab.id)
+        } else { open(.shell, in: path) }
+        refreshProjectView()
+    }
+    func chooseProject() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.prompt = "Open Project"
+        guard panel.runModal() == .OK, let path = panel.url?.path else { return }
+        if !state.projectRoots.contains(path) { state.projectRoots.append(path) }
+        openProject(path)
+        Task { await rescanProjects() }
+    }
+
+    // MARK: Palette
+
+    func openPalette(_ mode: PaletteMode) { paletteQuery = ""; paletteIndex = 0; palette = palette == mode ? nil : mode; if palette == nil { focusTerminal() } }
+    func dismissPalette() { palette = nil; focusTerminal() }
+
+    var paletteResults: [PaletteItem] {
+        FuzzyMatch.rank(paletteItems, query: paletteQuery) { $0.title + " " + $0.detail }
+    }
+    func runPalette(_ index: Int? = nil) {
+        let r = paletteResults, i = index ?? paletteIndex
+        guard r.indices.contains(i) else { return }
+        dismissPalette()
+        r[i].run()
+    }
+
+    private var paletteItems: [PaletteItem] {
+        let projectItems = projects.map { p in
+            PaletteItem(id: "p" + p.path, title: "Project: " + p.name, detail: Format.home(p.path)) { self.openProject(p.path) }
+        }
+        let historyItems = historyRecords.prefix(100).map { r in
+            PaletteItem(id: "h" + r.id.uuidString, title: "Reopen: \(r.launcher.title) in \(r.project ?? Format.home(r.directory))",
+                        detail: Format.ago(r.started)) { self.open(r.launcher, in: r.directory) }
+        }
+        switch palette {
+        case .projects: return projectItems + [PaletteItem(id: "choose", title: "Open Folder…") { self.chooseProject() }]
+        case .history: return Array(historyItems)
+        default: break
+        }
+        var items = [PaletteItem(id: "shell", title: "New Shell", detail: "⌘T") { self.open(.shell) }]
+        for l in [LauncherID.claude, .codex, .gemini] where agentState(l.family!).isReady {
+            items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: projectName ?? "") { self.open(l) })
+            items.append(PaletteItem(id: "s" + l.rawValue, title: "Split with \(l.title)") { self.split(.horizontal, launcher: l) })
+        }
+        for m in localModels {
+            items.append(PaletteItem(id: "m" + m.name, title: "Run Local Model: \(m.name)", detail: Format.gigabytes(UInt64(m.size))) { self.open(.ollama(model: m.name)) })
+        }
+        items += [
+            PaletteItem(id: "right", title: "Split Right", detail: "⌘D") { self.split(.horizontal) },
+            PaletteItem(id: "down", title: "Split Down", detail: "⇧⌘D") { self.split(.vertical) },
+            PaletteItem(id: "close", title: "Close Pane", detail: "⌘W") { self.closePane() },
+            PaletteItem(id: "clear", title: "Clear Scrollback", detail: "⇧⌘K") { self.focusedSession?.view.clearScrollback() },
+            PaletteItem(id: "genesis", title: "Go to Genesis", detail: "⌥⌘1") { self.show(.genesis) },
+            PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
+            PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
+            PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.state.instrumentsVisible.toggle() },
+            PaletteItem(id: "folder", title: "Open Folder…", detail: "⌘O") { self.chooseProject() },
+        ]
+        return items + projectItems + historyItems.prefix(20)
+    }
+
+    // MARK: Saving and quitting
+
+    private func syncDirectories() {
+        var s = state
+        for i in s.tabs.indices { for j in s.tabs[i].panes.indices {
+            if let session = sessions[s.tabs[i].panes[j].id] { s.tabs[i].panes[j].directory = session.directory }
+        } }
+        if s != state { state = s }
+    }
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.save() }
+        }
+    }
+    func save(transcripts includeTranscripts: Bool = false) {
+        do {
+            if includeTranscripts {
+                for s in sessions.values { s.refreshFacts() }
+                syncDirectories()
+                for s in sessions.values { try transcripts.save(s.transcript(), for: s.id) }
+            }
+            try store.save(state)
+            saveError = nil
+        } catch { saveError = error.localizedDescription }
+    }
+
+    var busySessions: [TerminalSession] { sessions.values.filter(\.isBusy) }
+
+    func shutDown() async {
+        save(transcripts: true)
+        saveTask?.cancel()
+        monitor.setActive(false)
+        let all = Array(sessions.values) + Array(closing.values)
+        for s in all { s.closing = true }
+        await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate() } } }
+        try? await Task.sleep(for: .milliseconds(100))  // lets the last exits reach the history
+    }
+
+    func confirm(_ title: String, _ text: String, _ action: String) -> Bool {
+        if UserDefaults.standard.object(forKey: "confirmClose") as? Bool == false { return true }
+        let a = NSAlert()
+        a.messageText = title; a.informativeText = text
+        a.addButton(withTitle: action); a.addButton(withTitle: "Cancel")
+        return a.runModal() == .alertFirstButtonReturn
+    }
+}

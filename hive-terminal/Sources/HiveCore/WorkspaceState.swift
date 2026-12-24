@@ -1,0 +1,90 @@
+import Foundation
+
+public enum WorkspaceKind: String, Codable, CaseIterable, Sendable {
+    case genesis, shell, swarm, observatory, laboratory, canvas, atlas, compute, inspector
+
+    public var title: String { rawValue.capitalized }
+    /// Only these have a working implementation. The rest stay visibly unavailable.
+    public var isBuilt: Bool { self == .genesis || self == .shell }
+}
+
+public struct PaneState: Codable, Equatable, Sendable, Identifiable {
+    public var id: PaneID
+    public var launcher: LauncherID
+    public var directory: String
+    public var title: String?
+
+    public init(id: PaneID = UUID(), launcher: LauncherID, directory: String, title: String? = nil) {
+        self.id = id; self.launcher = launcher; self.directory = directory; self.title = title
+    }
+}
+
+public struct TabState: Codable, Equatable, Sendable, Identifiable {
+    public var id: UUID
+    public var layout: PaneLayout
+    public var panes: [PaneState]
+    public var focused: PaneID
+
+    public init(pane: PaneState) {
+        id = UUID(); layout = .pane(pane.id); panes = [pane]; focused = pane.id
+    }
+
+    public func pane(_ id: PaneID) -> PaneState? { panes.first { $0.id == id } }
+
+    public mutating func split(axis: SplitAxis, adding pane: PaneState) {
+        layout = layout.splitting(focused, axis: axis, adding: pane.id)
+        panes.append(pane)
+        focused = pane.id
+    }
+
+    /// Returns false when the tab is now empty and should close.
+    public mutating func remove(_ id: PaneID) -> Bool {
+        guard let next = layout.removing(id) else { return false }
+        let fallback = [FocusDirection.left, .right, .up, .down].lazy
+            .compactMap { [layout] in layout.neighbour(of: id, toward: $0) }.first
+        layout = next
+        panes.removeAll { $0.id == id }
+        if focused == id { focused = fallback ?? next.panes[0] }
+        return true
+    }
+
+    /// Files can be edited or damaged, so a decoded tab must be internally consistent.
+    public var isConsistent: Bool {
+        let ids = layout.panes
+        return Set(ids).count == ids.count && Set(ids) == Set(panes.map(\.id))
+            && panes.count == ids.count && ids.contains(focused)
+    }
+}
+
+public struct WindowFrame: Codable, Equatable, Sendable {
+    public var x, y, width, height: Double
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+}
+
+public struct WorkspaceState: Codable, Equatable, Sendable {
+    public static let currentVersion = 1
+    public var version = Self.currentVersion
+    public var workspace: WorkspaceKind = .genesis
+    public var tabs: [TabState] = []
+    public var selectedTab: UUID?
+    public var projectPath: String?
+    public var projectRoots: [String] = []
+    public var instrumentsVisible = true
+    public var filesVisible = true
+    public var window: WindowFrame?
+    public var fontSize: Double = 14
+
+    public init() {}
+
+    /// Drops anything unusable instead of failing the whole restore.
+    public func sanitized() -> WorkspaceState {
+        var s = self
+        s.tabs = tabs.filter(\.isConsistent)
+        if !s.tabs.contains(where: { $0.id == s.selectedTab }) { s.selectedTab = s.tabs.first?.id }
+        if !s.workspace.isBuilt { s.workspace = .genesis }
+        s.fontSize = fontSize.isFinite ? min(max(fontSize, 8), 40) : 14
+        return s
+    }
+}

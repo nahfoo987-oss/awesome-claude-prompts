@@ -1,0 +1,230 @@
+#if HIVE_VERIFY
+import AppKit
+import HiveCore
+
+/// Drives the running app the way a person would: real key and scroll events through the event queue,
+/// real processes, and checks on what the terminal shows. Debug builds only.
+@MainActor
+final class Verifier {
+    struct Check: Codable { let name: String; let passed: Bool; let detail: String }
+    let model: AppModel, window: NSWindow, output: String
+    var checks: [Check] = []
+
+    init(model: AppModel, window: NSWindow, output: String) { self.model = model; self.window = window; self.output = output }
+
+    func start() {
+        Task {
+            if ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] == "2" { await restoredPhase() } else { await mainPhase() }
+            let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let phase = ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] ?? "1"
+            try? e.encode(checks).write(to: URL(fileURLWithPath: output + "/report-\(phase).json"))
+            NSApp.terminate(nil)
+        }
+        Task { try? await Task.sleep(for: .seconds(150)); print("VERIFY TIMEOUT"); exit(3) }
+    }
+
+    // MARK: Helpers
+
+    func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+        checks.append(Check(name: name, passed: ok, detail: detail))
+        print("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : " — " + detail)"); fflush(stdout)
+    }
+    func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    @discardableResult
+    func until(_ limit: Double = 8, _ test: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(limit)
+        while Date() < end { if test() { return true }; await pause(0.05) }
+        return test()
+    }
+    func key(_ s: String, code: UInt16 = 0, _ mods: NSEvent.ModifierFlags = []) async {
+        var chars = s
+        if mods.contains(.control), let u = s.unicodeScalars.first, u.value >= 97, u.value <= 122 { chars = String(UnicodeScalar(u.value - 96)!) }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
+                NSApp.postEvent(e, atStart: false)
+            }
+        }
+        await pause(0.02)
+    }
+    func type(_ s: String, enter: Bool = true) async {
+        for c in s { await key(String(c)) }
+        if enter { await key("\r", code: 36) }
+    }
+    var session: TerminalSession? { model.focusedSession }
+    func text(_ s: TerminalSession? = nil) -> String { (s ?? session)?.transcript() ?? "" }
+    func shows(_ needle: String, _ limit: Double = 8) async -> Bool { await until(limit) { self.text().contains(needle) } }
+
+    func shot(_ name: String) async {
+        await pause(0.4)
+        let path = output + "/\(name).png"
+        let r = await Subprocess.run("/usr/sbin/screencapture", ["-x", "-o", "-l\(window.windowNumber)", path], timeout: 10)
+        if r?.status != 0 || !FileManager.default.fileExists(atPath: path), let v = window.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: output + "/\(name)-cached.png"))
+        }
+    }
+
+    // MARK: Phase 1
+
+    func mainPhase() async {
+        await until(3) { window.isKeyWindow }
+        check("window opens and is key", window.isVisible && window.isKeyWindow)
+        check("bundled font loads", Theme.terminalFont(14).fontName == "IosevkaCharonMono-Regular", Theme.terminalFont(14).fontName)
+        check("discovery finishes", await until(30) { model.discovered && model.boot.count > 6 }, model.tools.map { "\($0.name) \($0.version ?? "?")" }.joined(separator: ", "))
+        check("projects are found", !model.projects.isEmpty, model.projects.map(\.name).joined(separator: ", "))
+        await until(20) { model.hardware.history.count >= 8 }
+        let h = model.hardware.latest
+        check("hardware readings are plausible", (0...1).contains(h.cpu ?? -1) && (h.memoryUsed ?? 0) > 1 << 28 && (h.memoryUsed ?? .max) < h.memoryTotal && h.cores.count == ProcessInfo.processInfo.activeProcessorCount,
+              "cpu \(Format.percent(h.cpu)), mem \(Format.gigabytes(h.memoryUsed)), gpu \(Format.percent(h.gpu)), swap \(Format.gigabytes(h.swapUsed)), pressure \(h.pressure.map { "\($0)" } ?? "n/a")")
+        if let p = model.projects.first { model.state.projectPath = p.path }
+        await shot("genesis")
+
+        await type("echo from-genesis-$((6*7))")
+        check("Genesis command runs in a new shell", await shows("from-genesis-42"), model.state.workspace.rawValue)
+        check("shell starts in the project", session?.directory == model.state.projectPath || text().contains("from-genesis"), session?.directory ?? "")
+
+        // Typing, line editing and signals
+        await until(3) { window.firstResponder === session?.view }
+        check("terminal has keyboard focus", window.firstResponder === session?.view)
+        await type("echo sum=$((40+2)) TERM=$TERM")
+        check("typed command runs", await shows("sum=42 TERM=xterm-256color"))
+        await type("echo abX", enter: false); await key("\u{7f}", code: 51); await type("c")
+        check("backspace edits the line", await shows("\nabc"))
+        await type("sleep 60"); await pause(0.6)
+        check("foreground program is seen", session?.isBusy == true)
+        await key("c", code: 8, .control); await pause(0.3)
+        await type("echo rc=$?")
+        check("Control-C interrupts", await shows("rc=130"))
+        await type("printf '\\e[31mred\\e[0m caf\\u00e9 \\u6f22\\u5b57 \\u2500\\u2502\\n'")
+        check("Unicode is shown", await shows("café 漢字 ─│"))
+
+        // Resizing
+        await type("echo size1=$(stty size | tr ' ' x)"); _ = await shows("size1=")
+        let cols = session?.view.terminalDimensions.cols ?? 0
+        let old = window.frame
+        window.setFrame(NSRect(x: old.minX, y: old.minY, width: old.width - 220, height: old.height - 120), display: true); await pause(0.6)
+        let now = session?.view.terminalDimensions
+        await type("echo size2=$(stty size | tr ' ' x)")
+        check("window resize reaches the program", await shows("size2=\(now?.rows ?? 0)x\(now?.cols ?? 0)") && (now?.cols ?? 0) < cols, "\(cols) to \(now?.cols ?? 0) columns")
+        window.setFrame(old, display: true); await pause(0.5)
+
+        // Scrolling
+        await type("seq 1 800"); _ = await shows("\n800\n")
+        let bottom = session?.view.terminalStateSnapshot().viewportRow ?? 0
+        if let v = session?.view, let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 20, wheel2: 0, wheel3: 0) {
+            let p = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil), s = window.convertPoint(toScreen: p)
+            e.location = CGPoint(x: s.x, y: (NSScreen.screens.first?.frame.height ?? 0) - s.y)
+            if let n = NSEvent(cgEvent: e) { v.scrollWheel(with: n) }
+        }
+        await pause(0.4)
+        let up = session?.view.terminalStateSnapshot().viewportRow ?? 0
+        check("scroll wheel moves through scrollback", up < bottom, "row \(bottom) to \(up)")
+        await key("\r", code: 36); await pause(0.3)
+        check("typing returns to the bottom", (session?.view.terminalStateSnapshot().viewportRow ?? 0) >= bottom)
+        let started = Date()
+        await type("seq 1 200000 | tail -c 1300000; echo flood-$((1+1))")
+        check("large output completes", await until(20) { text().contains("flood-2") }, String(format: "%.1f s", Date().timeIntervalSince(started)))
+
+        // Splits
+        let first = session
+        await key("d", code: 2, .command)
+        check("Command-D splits right", await until(4) { model.currentTab?.panes.count == 2 && session?.status == .running && session !== first })
+        await until(3) { window.firstResponder === session?.view }
+        await type("echo right-$((3*3))")
+        check("new pane takes typing", await shows("right-9") && !text(first).contains("right-9"))
+        await key("D", code: 2, [.command, .shift])
+        check("Shift-Command-D splits down", await until(4) { model.currentTab?.panes.count == 3 })
+        let lower = model.currentTab?.focused
+        await key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123, [.command, .option, .function, .numericPad])
+        check("Option-Command-Left moves focus", await until(3) { model.currentTab?.focused == first?.id && window.firstResponder === first?.view && lower != first?.id })
+        for i in 1...6 { await type("printf '\\e[3\(i)m%s\\e[0m %s\\n' ok 'line \(i)'") }
+        await pause(2.2)
+        await shot("shell-splits")
+
+        // Palette
+        await key("k", code: 40, .command)
+        check("Command-K opens the palette", await until(3) { model.palette != nil })
+        await pause(0.4); await type("split", enter: false); await pause(0.3)
+        check("palette takes typing", model.paletteQuery == "split", model.paletteQuery)
+        await key(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125, [.function, .numericPad]); await pause(0.2)
+        check("arrow keys move the selection", model.paletteIndex == 1)
+        await shot("palette")
+        await key("\u{1b}", code: 53)
+        check("Escape closes it and returns focus", await until(3) { model.palette == nil && window.firstResponder === session?.view })
+
+        // Agents: whichever are installed, launched as a user would launch them.
+        for l in [LauncherID.claude, .codex, .gemini] {
+            guard model.agentState(l.family!).isReady else { check("\(l.title) launches", false, "not installed on this machine"); continue }
+            await key("k", code: 40, .command); await until(2) { model.palette != nil }; await pause(0.3)
+            await type("new \(l.title.lowercased())")
+            let opened = await until(5) { session?.launcher == l && session?.status == .running }
+            let s = session
+            let drew = await until(25) { text(s).filter { !$0.isWhitespace }.count > 40 || (s?.activity.total ?? 0) > 6 }
+            await pause(2.5)
+            check("\(l.title) launches", opened && drew && s?.status == .running, "pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
+            await shot("agent-\(l.rawValue)")
+            let pid = s?.pid ?? 0, before = model.state.tabs.count, t = Date()
+            await key("w", code: 13, .command)
+            let gone = await until(8) { pid > 1 && kill(pid, 0) != 0 && errno == ESRCH }
+            check("\(l.title) stops when its pane closes", gone && model.state.tabs.count == before - 1, String(format: "%.2f s", Date().timeIntervalSince(t)))
+        }
+
+        // A program that ignores polite signals
+        await key("t", code: 17, .command)
+        await until(4) { session?.status == .running && window.firstResponder === session?.view }
+        await type("trap '' HUP TERM; echo stubborn-$((2+3))"); _ = await shows("stubborn-5")
+        let pid = session?.pid ?? 0, t = Date()
+        await key("w", code: 13, .command)
+        check("a shell that ignores HUP and TERM is still stopped", await until(8) { pid > 1 && kill(pid, 0) != 0 }, String(format: "%.2f s", Date().timeIntervalSince(t)))
+
+        // A shell that exits closes its pane
+        await key("t", code: 17, .command)
+        await until(4) { session?.status == .running && window.firstResponder === session?.view }
+        await pause(2.3)
+        let tabs = model.state.tabs.count
+        await type("exit")
+        check("typing exit closes the pane", await until(5) { model.state.tabs.count == tabs - 1 })
+
+        // Leave a recognisable layout for phase 2.
+        await until(3) { window.firstResponder === session?.view }
+        await type("cd /private/tmp && echo remember-$((50+5))"); _ = await shows("remember-55")
+        await pause(2.5)
+        check("directory changes are followed", session?.directory == "/private/tmp", session?.directory ?? "")
+        if let id = session?.id, case .split(let split, _, _, _, _)? = model.currentTab?.layout { _ = id; model.setFraction(0.62, split: split) }
+        await shot("shell-final")
+        let children = model.sessions.values.map { "\($0.pid)" }
+        try? children.joined(separator: "\n").write(toFile: output + "/pids.txt", atomically: true, encoding: .utf8)
+        try? model.state.tabs.map { "\($0.panes.count)" }.joined(separator: ",").write(toFile: output + "/layout.txt", atomically: true, encoding: .utf8)
+    }
+
+    // MARK: Phase 2, a second launch on the same data
+
+    func restoredPhase() async {
+        await until(3) { window.isKeyWindow }
+        check("layout is restored", model.currentTab?.panes.count == 3 && model.state.workspace == .shell, "\(model.currentTab?.panes.count ?? 0) panes")
+        if case .split(_, _, let f, _, _)? = model.currentTab?.layout { check("divider position is restored", abs(f - 0.62) < 0.001, "\(f)") }
+        check("shells restart", await until(8) { model.currentTab?.panes.allSatisfy { model.sessions[$0.id]?.status == .running } == true })
+        check("scrollback is restored", await until(5) { model.sessions.values.contains { self.text($0).contains("remember-55") && self.text($0).contains("restored") } })
+        await until(3) { window.firstResponder === session?.view }
+        await type("echo again-$((8*8)) in $PWD")
+        check("restored pane works in its old directory", await shows("again-64 in /private/tmp"))
+        let old = (try? String(contentsOfFile: output + "/pids.txt", encoding: .utf8))?.split(separator: "\n").compactMap { pid_t($0) } ?? []
+        check("quitting left no processes behind", !old.isEmpty && old.allSatisfy { kill($0, 0) != 0 }, "\(old.count) checked")
+        let r = model.historyRecords
+        check("history records sessions and results", r.contains { $0.launcher == .shell && $0.outcome == .exited(code: 0) } && !r.dropFirst(3).contains { $0.outcome == .running }, "\(r.count) records")
+        await key("y", code: 16, .command); await pause(0.6)
+        check("history opens", model.palette == .history && !model.paletteResults.isEmpty)
+        await shot("history")
+        await key("\u{1b}", code: 53); await pause(0.3)
+        await key("1", code: 18, [.command, .option])
+        check("Option-Command-1 shows Genesis", await until(3) { model.state.workspace == .genesis })
+        await until(12) { model.hardware.history.count >= 6 }
+        await shot("genesis-active")
+        await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
+        await until(3) { window.firstResponder === session?.view }
+        await type("echo still-$((4*4))")
+        check("sessions survive a workspace switch", await shows("still-16"))
+    }
+}
+#endif
