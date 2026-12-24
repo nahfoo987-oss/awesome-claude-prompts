@@ -16,6 +16,7 @@ public struct TurnUsage: Codable, Equatable, Sendable {
 
 public struct LimitReading: Codable, Equatable, Sendable {
     public var window: String, used: Double?, resets: Date?
+    public init(window: String, used: Double?, resets: Date? = nil) { self.window = window; self.used = used; self.resets = resets }
 }
 
 public struct AgentFailure: Error, Equatable, Sendable {

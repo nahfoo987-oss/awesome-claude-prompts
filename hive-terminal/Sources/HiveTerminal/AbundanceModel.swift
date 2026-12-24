@@ -1,3 +1,4 @@
+import Foundation
 import HiveCore
 import Observation
 
@@ -7,7 +8,8 @@ final class AbundanceModel {
     private(set) var readings: [ProfileID: ContextReading] = [:]
     private(set) var inventory: AgentInventory?
     private(set) var records: [ReviewerRecord] = []
-    private(set) var choice = "", trials: [ProfileTrial] = []
+    private(set) var choice = ""
+    private(set) var trials: [ProfileTrial] = []
     private(set) var measuring: ProfileID?
     var problem: String?
     var selected = ProfileID.engineering
@@ -22,7 +24,8 @@ final class AbundanceModel {
     private(set) var used: [Used] = []
 
     @ObservationIgnored let store: AbundanceStore
-    @ObservationIgnored private let evidence: EvidenceStore, collab: CollabStore
+    @ObservationIgnored private let evidence: EvidenceStore
+    @ObservationIgnored private let collab: CollabStore
     @ObservationIgnored private var environment: [String: String] = [:]
     @ObservationIgnored var claude: String?
 

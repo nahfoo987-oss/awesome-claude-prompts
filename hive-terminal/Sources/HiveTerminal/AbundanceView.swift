@@ -221,8 +221,8 @@ private struct Evidence: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(u.who.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.accent(u.who.family))
                                 row("actual tokens", "\(u.spend.input.formatted()) in, \(u.spend.output.formatted()) out")
-                                row("list price", u.spend.listPriceUSD.map { String(format: "≈ $%.2f", $0) } ?? (u.who.isLocal ? "none, runs here" : "n/a"))
-                                if !u.who.isLocal { row("subscription", u.spend.subscription) }
+                                row("list price", u.spend.listPriceUSD.map { String(format: "≈ $%.2f", $0) } ?? ((u.who.family == .local) ? "none, runs here" : "n/a"))
+                                if !(u.who.family == .local) { row("subscription", u.spend.subscription) }
                             }
                         }
                         if !a.used.isEmpty { quiet("The price is an estimate, not a bill. A subscription window also counts your other sessions, so no saving is claimed.") }
