@@ -165,7 +165,7 @@ final class OrbEngine {
         }
         let list = Orb.particles()
         // In winter a snow crystal grows in the core, beside the core's own particles.
-        let crystal = Snowflake.points().map { p in Orb.Particle(closed: SIMD4(p.x * 0.23, p.y * 0.23, 0, 0.5), open: SIMD4(p.x * 0.23, p.y * 0.23, 0, p.main ? 0.5 : 0.28), look: SIMD4(0, -1, 0.1, 1)) }
+        let crystal = Orb.crystal()
         guard let orb = pipeline("orbVertex", "dotFragment"), let trace = pipeline("traceVertex", "dotFragment"), let marks = pipeline("markVertex", "markFragment"),
               let lines = pipeline("lineVertex", "lineFragment"), let glow = pipeline("glowVertex", "glowFragment"),
               let buffer = list.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),

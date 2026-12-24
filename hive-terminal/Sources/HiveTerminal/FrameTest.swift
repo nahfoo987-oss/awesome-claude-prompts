@@ -68,18 +68,18 @@ final class FrameTest: NSObject {
     /// Swarm with two agents at work, which is when its picture moves. The run is invented: only the drawing is measured.
     private func swarm() async {
         model.show(.swarm); await pause(1.5)
-        var run = ReviewRun(project: "/tmp/frame-test", objective: "Frame test, no agent is running", check: "true", implementer: .claude, reviewer: .codex, verifier: .local("frame-test"))
-        run.phase = .review; run.owner = getpid()
+        var review = ReviewRun(project: "/tmp/frame-test", objective: "Frame test, no agent is running", check: "true", implementer: .claude, reviewer: .codex, verifier: .local("frame-test"))
+        review.phase = .review; review.owner = getpid()
         let verifying = ["role": AgentRole.verifier.rawValue]
         var events = [CollabEvent(.task, from: .hive, to: .claude, "Task"), CollabEvent(.change, from: .claude, "Change"), CollabEvent(.reviewRequest, from: .claude, to: .codex, "Review"),
                       CollabEvent(.review, from: .codex, to: .claude, "Changes", facts: ["verdict": "changes"]), CollabEvent(.agentStarted, from: .claude, ""), CollabEvent(.agentStarted, from: .codex, ""),
                       CollabEvent(.agentStarted, from: .local("frame-test"), "", facts: verifying)]
-        model.collab.present(run, events); await pause(1)
+        model.collab.present(review, events); await pause(1)
         await run("swarm") { await self.pause(12) }
         await run("swarm-msgs") {
             for i in 0..<16 {
                 events.append(i % 2 == 0 ? CollabEvent(.report, from: .claude, to: .codex, "Report \(i)") : CollabEvent(.review, from: .codex, to: .claude, "Review \(i)", facts: ["verdict": "changes"]))
-                self.model.collab.present(run, events); await self.pause(0.4)
+                self.model.collab.present(review, events); await self.pause(0.4)
             }
         }
         await run("to swarm") {

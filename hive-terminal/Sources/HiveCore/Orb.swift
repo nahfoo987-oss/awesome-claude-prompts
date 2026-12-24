@@ -49,6 +49,14 @@ public enum Orb {
 
     // MARK: Particles
 
+    /// The snow crystal that joins the core in winter.
+    public static func crystal() -> [Particle] {
+        Snowflake.points().map { p in
+            let place = (x: p.x * 0.23, y: p.y * 0.23)
+            return Particle(closed: SIMD4(place.x, place.y, 0, 0.5), open: SIMD4(place.x, place.y, 0, p.main ? 0.5 : 0.28), look: SIMD4(0, -1, 0.1, 1))
+        }
+    }
+
     /// Shuffled, so drawing only the first part of the list thins every structure evenly.
     public static func particles(seed: UInt64 = 7) -> [Particle] {
         var rng = SplitMix(seed: seed), out: [Particle] = []
