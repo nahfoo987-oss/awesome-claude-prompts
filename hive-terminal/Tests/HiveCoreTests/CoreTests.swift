@@ -90,7 +90,9 @@ func temporaryDirectory() -> URL {
         try store.save((0..<5000).map(String.init).joined(separator: "\n"), for: id)
         #expect(store.load(id)?.split(separator: "\n").count == TranscriptStore.maximumLines)
         #expect(store.load(id)?.hasSuffix("4999") == true)
-        store.prune(keeping: [])
+        store.prune(keeping: [], olderThan: 3600)
+        #expect(store.load(id) != nil)
+        store.prune(keeping: [], olderThan: 0)
         #expect(store.load(id) == nil)
     }
 
@@ -115,6 +117,7 @@ func temporaryDirectory() -> URL {
         #expect(s.argv0 == "-sh")
         #expect(s.environment.contains("TERM=xterm-256color"))
         #expect(!s.environment.contains { $0.hasPrefix("CLAUDECODE=") })
+        #expect(LaunchBuilder.spec(for: .claude, pane: UUID(), directory: "/tmp", environment: env, version: "1", tool: "/a b/claude").arguments.last == "exec '/a b/claude'")
         #expect(LaunchBuilder.spec(for: .shell, pane: UUID(), directory: "/no/such", environment: env, version: "1").directory == NSHomeDirectory())
     }
     @Test func modelNamesCannotInject() {
@@ -248,6 +251,13 @@ func temporaryDirectory() -> URL {
         // The helper still has to reap it, which can take a moment.
         for _ in 0..<100 where kill(s.leader, 0) == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(kill(s.leader, 0) != 0)
+    }
+
+    @Test func stopsHelpersWhoseLeaderHasExited() async throws {
+        let s = try await session("trap '' HUP TERM; READY; (while :; do sleep 0.05; done) & exit 0")
+        for _ in 0..<200 where kill(s.leader, 0) == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(kill(s.leader, 0) != 0); #expect(killpg(s.leader, 0) == 0)
+        #expect(await SessionTerminator.end(leader: s.leader, foreground: nil, grace: 0.3) == .killed)
     }
 
     @Test func ignoresProcessesOutsideTheSession() async throws {

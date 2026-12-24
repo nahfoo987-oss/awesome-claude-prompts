@@ -38,16 +38,10 @@ final class ActivityMeter: Sendable {
 
 final class HiveTerminalView: LocalProcessTerminalView {
     var paneID = PaneID()
-    /// Asked before input reaches the program. Returns true when the key was used by Hive.
-    var intercept: ((ArraySlice<UInt8>) -> Bool)?
     /// `defaults write` or `-metal YES` chooses the GPU renderer. See docs/CHECKPOINT.md for measurements.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil, UserDefaults.standard.bool(forKey: "metal") { try? setUseMetal(true) }
-    }
-    override func send(source: TerminalView, data: ArraySlice<UInt8>) {
-        if intercept?(data) == true { return }
-        super.send(source: source, data: data)
     }
 }
 
@@ -72,7 +66,6 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     @ObservationIgnored var closing = false
     @ObservationIgnored let view: HiveTerminalView
     @ObservationIgnored var onEnd: ((TerminalSession, Int32?) -> Void)?
-    @ObservationIgnored var onStartRequest: ((TerminalSession) -> Void)?
 
     init(pane: PaneState, fontSize: Double) {
         id = pane.id; launcher = pane.launcher; directory = pane.directory; title = pane.title
@@ -88,11 +81,6 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         view.installColors(Theme.ansi)
         view.processDelegate = self
         view.setAccessibilityLabel(launcher.title + " terminal")
-        view.intercept = { [weak self] data in
-            guard let self, self.status != .running else { return false }
-            if data.contains(13) { self.onStartRequest?(self) }
-            return true
-        }
         view.setProcessOutputHandler { [weak self, activity] in
             guard activity.record() else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

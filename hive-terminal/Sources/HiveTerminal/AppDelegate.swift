@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.mainMenu = buildMenu()
         buildWindow()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, self.paletteKey(e) else { return e }
+            guard let self, e.window === self.window, NSApp.modalWindow == nil, self.paletteKey(e) || self.startKey(e) else { return e }
             return nil
         }
         Task { await model.discover() }
@@ -79,12 +79,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
+    /// Return in a pane with no running program starts it. SwiftTerm drops keys once the program has gone.
+    private func startKey(_ e: NSEvent) -> Bool {
+        guard model.palette == nil, e.keyCode == 36 || e.keyCode == 76, !e.modifierFlags.contains(.command),
+              let t = window.firstResponder as? HiveTerminalView else { return false }
+        return model.startStopped(t.paneID)
+    }
+
     // MARK: Window and lifecycle
+
+    private var changingFullScreen = false
+    func windowWillEnterFullScreen(_ n: Notification) { changingFullScreen = true }
+    func windowDidExitFullScreen(_ n: Notification) { changingFullScreen = false; rememberFrame() }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { changingFullScreen = false }
 
     func windowDidChangeOcclusionState(_ n: Notification) { model.setVisible(window.occlusionState.contains(.visible)) }
     func windowDidMove(_ n: Notification) { rememberFrame() }
     func windowDidResize(_ n: Notification) { rememberFrame() }
     private func rememberFrame() {
+        // Opening at full-screen size in a normal window would be awkward, so keep the size from before.
+        guard !changingFullScreen, !window.styleMask.contains(.fullScreen) else { return }
         let f = window.frame
         model?.state.window = WindowFrame(x: f.minX, y: f.minY, width: f.width, height: f.height)
     }
@@ -95,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitting { return .terminateLater }
+        model.refreshFacts()
         let busy = model.busySessions
         if !busy.isEmpty, !model.confirm("Quit Hive Terminal?", "\(busy.map { $0.foreground ?? $0.launcher.title }.joined(separator: ", ")) will be stopped. Your tabs, panes and scrollback are kept.", "Quit") { return .terminateCancel }
         quitting = true
@@ -191,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func palette() { model.openPalette(.all) }
     @objc private func closePane() { model.closePane() }
     @objc private func closeTab() { if let id = model.state.selectedTab { model.closeTab(id) } }
-    @objc private func clear() { model.focusedSession?.view.clearScrollback() }
+    @objc private func clear() { model.clearScrollback() }
     @objc private func goGenesis() { model.show(.genesis) }
     @objc private func goShell() { model.show(.shell) }
     @objc private func toggleFiles() { model.state.filesVisible.toggle() }

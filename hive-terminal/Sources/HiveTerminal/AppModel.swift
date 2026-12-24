@@ -125,7 +125,17 @@ final class AppModel {
         let busy = s.isBusy
         if lastBusy[s.id] == true, !busy { refreshProjectView() }  // a command finished
         lastBusy[s.id] = busy
+        // An agent is busy the whole time, so look when its output pauses, and every 10 seconds while it doesn't.
+        if s.launcher.isAgent {
+            let total = s.activity.total
+            var r = agentRefresh[s.id] ?? (seen: total, refreshed: total, at: Date())
+            if total != r.refreshed, total == r.seen || Date().timeIntervalSince(r.at) > 10 {
+                r.refreshed = total; r.at = Date(); refreshProjectView()
+            }
+            r.seen = total; agentRefresh[s.id] = r
+        }
     }
+    @ObservationIgnored private var agentRefresh: [PaneID: (seen: Int, refreshed: Int, at: Date)] = [:]
     @ObservationIgnored private var lastBusy: [PaneID: Bool] = [:]
 
     func refreshProjectView() { filesVersion += 1; Task { await refreshGit() } }
@@ -155,7 +165,10 @@ final class AppModel {
         change(&state.tabs[i])
     }
 
-    private var newDirectory: String { focusedSession?.directory ?? state.projectPath ?? NSHomeDirectory() }
+    private var newDirectory: String {
+        focusedSession?.refreshFacts()  // the shell may have changed folder since the last tick
+        return focusedSession?.directory ?? state.projectPath ?? NSHomeDirectory()
+    }
 
     @discardableResult
     func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil) -> TerminalSession {
@@ -185,7 +198,6 @@ final class AppModel {
         if let s = sessions[pane.id] { return s }
         let s = TerminalSession(pane: pane, fontSize: state.fontSize)
         s.onEnd = { [weak self] in self?.ended($0, code: $1) }
-        s.onStartRequest = { [weak self] in self?.start($0) }
         sessions[pane.id] = s
         return s
     }
@@ -203,10 +215,18 @@ final class AppModel {
         }
     }
 
+    /// Returns false when the program is already running, so the key goes to it.
+    func startStopped(_ id: PaneID) -> Bool {
+        guard let s = sessions[id], s.status != .running else { return false }
+        start(s)
+        return true
+    }
+
     private func start(_ s: TerminalSession) {
         guard s.status != .running else { return }
         if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
-        s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version))
+        s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version,
+                                   tool: s.launcher.family.flatMap { tool($0)?.path }))
         let record = SessionRecord(launcher: s.launcher, directory: s.directory,
                                    project: ProjectScanner.enclosing(s.directory)?.name, started: Date())
         s.recordID = record.id
@@ -226,11 +246,13 @@ final class AppModel {
 
     func closePane(_ id: PaneID? = nil) {
         guard let id = id ?? currentTab?.focused else { return }
+        sessions[id]?.refreshFacts()
         if let s = sessions[id], s.isBusy, !confirm("Close this pane?", "\(s.foreground ?? s.launcher.title) is still running and will be stopped.", "Close Pane") { return }
         removePane(id)
     }
     func closeTab(_ id: UUID) {
         guard let tab = state.tabs.first(where: { $0.id == id }) else { return }
+        for pane in tab.panes { sessions[pane.id]?.refreshFacts() }
         let busy = tab.panes.compactMap { sessions[$0.id] }.filter(\.isBusy)
         if !busy.isEmpty, !confirm("Close this tab?", "\(busy.map { $0.foreground ?? $0.launcher.title }.joined(separator: ", ")) will be stopped.", "Close Tab") { return }
         for pane in tab.panes { removePane(pane.id) }
@@ -245,7 +267,7 @@ final class AppModel {
             if s.tabs.isEmpty { s.workspace = .genesis }
         }
         state = s
-        transcripts.remove(id); lastBusy[id] = nil
+        transcripts.remove(id); savedOutput[id] = nil; lastBusy[id] = nil; agentRefresh[id] = nil
         if let session = sessions.removeValue(forKey: id) {
             session.closing = true
             closing[id] = session
@@ -271,7 +293,8 @@ final class AppModel {
         modifyTab { $0.focused = id }
     }
     func setFraction(_ f: Double, split: UUID) { modifyTab { $0.layout = $0.layout.settingFraction(f, of: split) } }
-    func focusTerminal() { focusToken += 1 }
+    /// The palette keeps the keyboard while it's open, even if a pane closes behind it.
+    func focusTerminal() { if palette == nil { focusToken += 1 } }
 
     func show(_ w: WorkspaceKind) {
         guard w.isBuilt else { return }
@@ -346,7 +369,7 @@ final class AppModel {
             PaletteItem(id: "right", title: "Split Right", detail: "⌘D") { self.split(.horizontal) },
             PaletteItem(id: "down", title: "Split Down", detail: "⇧⌘D") { self.split(.vertical) },
             PaletteItem(id: "close", title: "Close Pane", detail: "⌘W") { self.closePane() },
-            PaletteItem(id: "clear", title: "Clear Scrollback", detail: "⇧⌘K") { self.focusedSession?.view.clearScrollback() },
+            PaletteItem(id: "clear", title: "Clear Scrollback", detail: "⇧⌘K") { self.clearScrollback() },
             PaletteItem(id: "genesis", title: "Go to Genesis", detail: "⌥⌘1") { self.show(.genesis) },
             PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
@@ -373,15 +396,43 @@ final class AppModel {
         }
     }
     func save(transcripts includeTranscripts: Bool = false) {
-        do {
-            if includeTranscripts {
-                for s in sessions.values { s.refreshFacts() }
-                syncDirectories()
-                for s in sessions.values { try transcripts.save(s.transcript(), for: s.id) }
-            }
-            try store.save(state)
-            saveError = nil
-        } catch { saveError = error.localizedDescription }
+        if includeTranscripts { refreshFacts(); syncDirectories() }
+        do { try store.save(state); saveError = nil } catch { saveError = error.localizedDescription }
+        if includeTranscripts { saveTranscripts() }
+    }
+    func refreshFacts() { for s in sessions.values { s.refreshFacts() } }
+
+    /// The output count at each pane's last save. Unchanged panes aren't written again.
+    @ObservationIgnored private var savedOutput: [PaneID: Int] = [:]
+    @ObservationIgnored private var transcriptTask: Task<Void, Never>?
+
+    /// Copies the text here, then cleans and writes it off the main thread, one save after another.
+    private func saveTranscripts() {
+        var changed: [(PaneID, String)] = []
+        for s in sessions.values {
+            let total = s.activity.total
+            guard savedOutput[s.id] ?? 0 != total else { continue }
+            savedOutput[s.id] = total
+            changed.append((s.id, s.transcript()))
+        }
+        guard !changed.isEmpty else { return }
+        let store = transcripts, items = changed, previous = transcriptTask
+        transcriptTask = Task { [weak self] in
+            await previous?.value
+            let failed = await Task.detached(priority: .utility) { () -> [(PaneID, String)] in
+                items.compactMap { (id, text) -> (PaneID, String)? in
+                    do { try store.save(text, for: id); return nil } catch { return (id, error.localizedDescription) }
+                }
+            }.value
+            guard let self else { return }
+            for (id, _) in failed { self.savedOutput[id] = -1 }  // try again next time
+            if let first = failed.first { self.saveError = first.1 }
+            for (id, _) in items where self.sessions[id] == nil { store.remove(id) }  // closed meanwhile
+        }
+    }
+    func clearScrollback() {
+        guard let s = focusedSession else { return }
+        s.view.clearScrollback(); savedOutput[s.id] = -1
     }
 
     var busySessions: [TerminalSession] { sessions.values.filter(\.isBusy) }
@@ -390,6 +441,7 @@ final class AppModel {
         save(transcripts: true)
         saveTask?.cancel()
         monitor.setActive(false)
+        await transcriptTask?.value
         let all = Array(sessions.values) + Array(closing.values)
         for s in all { s.closing = true }
         await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate() } } }

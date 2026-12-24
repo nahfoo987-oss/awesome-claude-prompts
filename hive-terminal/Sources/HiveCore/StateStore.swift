@@ -71,9 +71,12 @@ public struct TranscriptStore: Sendable {
     }
     public func remove(_ pane: PaneID) { try? FileManager.default.removeItem(at: url(pane)) }
 
-    public func prune(keeping panes: Set<PaneID>) {
-        for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-            if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent), !panes.contains(id) {
+    /// Recent files stay even without a pane, so a damaged layout that's repaired gets its scrollback back.
+    public func prune(keeping panes: Set<PaneID>, olderThan age: TimeInterval = 30 * 86_400) {
+        let cutoff = Date().addingTimeInterval(-age)
+        for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent), !panes.contains(id),
+               let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, date <= cutoff {
                 try? FileManager.default.removeItem(at: file)
             }
         }

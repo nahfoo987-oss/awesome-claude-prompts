@@ -238,6 +238,15 @@ final class Verifier {
         await until(3) { window.firstResponder === session?.view }
         await type("echo still-$((4*4))")
         check("sessions survive a workspace switch", await shows("still-16"))
+
+        let stopped = model.open(.gemini)
+        await until(6) { stopped.status != .running }
+        if stopped.pid > 1 { kill(stopped.pid, SIGKILL) }
+        _ = await until(4) { stopped.status != .running }
+        let first = stopped.startedAt
+        await until(3) { window.firstResponder === stopped.view }
+        await key("\r", code: 36)
+        check("Return starts a stopped agent again", await until(4) { stopped.startedAt > first })
     }
 }
 #endif
