@@ -28,12 +28,13 @@ final class AbundanceModel {
     @ObservationIgnored private let collab: CollabStore
     @ObservationIgnored private var environment: [String: String] = [:]
     @ObservationIgnored var claude: String?
+    @ObservationIgnored private var codex: String?
 
     init(home: URL, collab: CollabStore) {
         store = AbundanceStore(home: home); evidence = EvidenceStore(home: home); self.collab = collab
     }
-    func prepare(claude: String?, directories: [String], environment: [String: String]) {
-        self.claude = claude; self.environment = environment.merging(["PATH": directories.joined(separator: ":")]) { $1 }
+    func prepare(claude: String?, codex: String?, directories: [String], environment: [String: String]) {
+        self.claude = claude; self.codex = codex; self.environment = environment.merging(["PATH": directories.joined(separator: ":")]) { $1 }
     }
     func load(reviewers: [Participant]) async {
         for p in ProfileID.allCases where readings[p] == nil { readings[p] = store.reading(.claude, p) }
@@ -58,6 +59,11 @@ final class AbundanceModel {
         used = sums.values.sorted { $0.spend.input > $1.spend.input }
     }
 
+    /// Codex's own list of its servers. A lean launch can only switch off what it knows by name.
+    func learnCodex() async -> Bool {
+        guard let codex, let have = try? await AgentInventory.codex(codex, environment: environment) else { return false }
+        return (try? store.save(have, for: .codex)) != nil
+    }
     private func suggest() {
         guard let inventory else { return }
         let s = TaskSelector.suggest(task, from: inventory)
@@ -70,6 +76,7 @@ final class AbundanceModel {
     /// Asks Claude Code itself, once for each profile. This calls no model and uses no tokens, but it does start your servers.
     func measure(in project: String) {
         guard measuring == nil else { return }
+        Task { _ = await learnCodex() }
         guard let claude else { problem = "Claude Code wasn’t found, and it’s the only agent that reports this."; return }
         problem = nil; measuring = .full
         Task {

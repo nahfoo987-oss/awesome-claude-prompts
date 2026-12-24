@@ -3,6 +3,8 @@ import HiveCore
 
 // `hive`: agent runs from any terminal. It shares its records with the Hive Terminal app.
 
+setvbuf(stdout, nil, _IOLBF, 0)  // a long comparison shows each result as it comes, also in a file
+
 let usage = """
 hive agents                      Which agents this Mac has and what Hive can rely on from each
 hive review --task TEXT [options]

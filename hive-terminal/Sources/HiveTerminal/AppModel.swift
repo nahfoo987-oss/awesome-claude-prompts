@@ -28,6 +28,8 @@ final class AppModel {
         }
     }
     private(set) var sessions: [PaneID: TerminalSession] = [:]
+    /// Panes waiting for Codex's server list before their first lean start.
+    @ObservationIgnored private var asking: Set<PaneID> = []
     private(set) var projects: [Project] = []
     private(set) var tools: [DiscoveredTool] = []
     private(set) var discovered = false
@@ -98,7 +100,7 @@ final class AppModel {
         }
         await refreshModels()
         await collab.prepare(directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
-        abundance.prepare(claude: tool(.claude)?.path, directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
+        abundance.prepare(claude: tool(.claude)?.path, codex: tool(.codex)?.path, directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
         if let models { boot.append(BootLine(ok: true, text: "Ollama running, \(models.filter(\.isLocal).count) local models")) }
         else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama not found" : "Ollama isn’t running")) }
         await refreshGit()
@@ -267,11 +269,21 @@ final class AppModel {
         return true
     }
 
-    private func start(_ s: TerminalSession) {
+    private func start(_ s: TerminalSession, asked: Bool = false) {
         guard s.status != .running else { return }
         if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
         // Kept with the pane, so starting it again uses the same profile.
         let profile = state.tabs.lazy.flatMap(\.panes).first { $0.id == s.id }?.profile
+        if profile != nil, s.launcher == .codex, !asked, abundance.store.inventory(.codex) == nil {
+            guard asking.insert(s.id).inserted else { return }
+            s.note("Asking Codex which servers it has…")
+            Task {
+                if await !abundance.learnCodex() { s.note("Codex didn’t say, so its own servers stay on.") }
+                asking.remove(s.id)
+                if sessions[s.id] === s { start(s, asked: true) }
+            }
+            return
+        }
         let have = abundance.store.inventory(s.launcher), plan = profile.map { ProfilePlan.make($0, for: s.launcher, inventory: have ?? AgentInventory()) } ?? .full
         if let profile {
             s.note("── \(profile.id.title) profile, this session only ──")
