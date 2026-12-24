@@ -51,6 +51,7 @@ final class AppModel {
     @ObservationIgnored var asksBeforeStopping = UserDefaults.standard.object(forKey: "confirmClose") == nil || UserDefaults.standard.bool(forKey: "confirmClose")
 
     let hardware = Hardware()
+    @ObservationIgnored let collab: CollabModel
     @ObservationIgnored private var monitor: HardwareMonitor!
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let transcripts: TranscriptStore
@@ -67,6 +68,7 @@ final class AppModel {
         history = SessionHistory(directory: home)
         let loaded = store.load()
         state = loaded ?? WorkspaceState()
+        collab = CollabModel(home: home, maskSecrets: (loaded?.privacy ?? PrivacySettings()).maskSecrets)
         historyRecords = history.records
         boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
         for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
@@ -93,6 +95,7 @@ final class AppModel {
             else { boot.append(BootLine(ok: false, text: "\(f.title) not found")) }
         }
         await refreshModels()
+        await collab.prepare(directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
         if let models { boot.append(BootLine(ok: true, text: "Ollama running, \(models.filter(\.isLocal).count) local models")) }
         else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama not found" : "Ollama isn’t running")) }
         await refreshGit()
@@ -191,6 +194,7 @@ final class AppModel {
     func sessions(of family: AgentFamily) -> [TerminalSession] { sessions.values.filter { $0.launcher.family == family } }
 
     var windowTitle: String {
+        if state.workspace == .swarm { return "Hive Terminal — Swarm // Conversations" }
         guard state.workspace == .shell else { return "Hive Terminal — Startup // Genesis" }
         guard let s = focusedSession else { return "Hive Terminal — Shell" }
         return "Hive Terminal — Shell // session 0x\(s.id.uuidString.prefix(4)) // \(s.title ?? s.label)"
@@ -409,6 +413,8 @@ final class AppModel {
             PaletteItem(id: "clear", title: "Clear Scrollback", detail: "⇧⌘K") { self.clearScrollback() },
             PaletteItem(id: "genesis", title: "Go to Genesis", detail: "⌥⌘1") { self.show(.genesis) },
             PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
+            PaletteItem(id: "goswarm", title: "Go to Swarm", detail: "⌥⌘3") { self.show(.swarm) },
+            PaletteItem(id: "newreview", title: "New Review Run", detail: projectName ?? "") { self.collab.composing = true; self.show(.swarm) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
             PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.toggleInstruments() },
             PaletteItem(id: "folder", title: "Open Folder…", detail: "⌘O") { self.chooseProject() },
@@ -491,11 +497,13 @@ final class AppModel {
         var p = old; change(&p); state.privacy = p
         if p.keepDays != old.keepDays { applyRetention() }
         if p.maskSecrets, !old.maskSecrets { maskSaved() }
+        if p.maskSecrets != old.maskSecrets { let on = p.maskSecrets; Task { await collab.store.setMasking(on) } }
     }
     private func applyRetention() {
         lastRetention = Date()
         guard let days = privacy.keepDays else { return }
         let age = Double(days) * 86_400
+        Task { await collab.store.prune(olderThan: age) }
         transcripts.prune(olderThan: age); history.prune(olderThan: age); historyRecords = history.records
     }
     private func maskSaved() {
@@ -504,12 +512,14 @@ final class AppModel {
     }
     /// Removes saved scrollback and history. Open panes keep what they show, and nothing in them is saved until they print again.
     func eraseSavedData() {
-        guard confirm("Erase saved scrollback and session history?", "This can’t be undone. Open panes stay open, and output they print later is saved again unless you turn saving off.", "Erase") else { return }
+        guard confirm("Erase saved scrollback, session history and closed agent runs?", "This can’t be undone. Agent runs that are still open are kept. Open panes stay open, and output they print later is saved again unless you turn saving off.", "Erase") else { return }
         history.eraseAll(); historyRecords = []
         for s in sessions.values { savedOutput[s.id] = s.activity.total; s.recordID = nil }
         restored = []
         let store = transcripts, previous = transcriptTask
         transcriptTask = Task { await previous?.value; store.eraseAll() }
+        // Open runs stay: their worktrees may hold work that isn't committed anywhere.
+        Task { await collab.store.prune(olderThan: -60); await collab.reload() }
     }
     private var privacyItems: [PaletteItem] {
         let p = privacy
@@ -537,6 +547,7 @@ final class AppModel {
         saveTask?.cancel()
         monitor.setActive(false)
         await transcriptTask?.value
+        await collab.shutDown()
         let all = Array(sessions.values) + Array(closing.values)
         for s in all { s.closing = true }
         await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate(); await s.waitForEnd() } } }

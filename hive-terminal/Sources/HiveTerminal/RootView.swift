@@ -8,7 +8,11 @@ struct RootView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Theme.ground
-            if model.state.workspace == .shell { ShellView(model: model) } else { GenesisView(model: model) }
+            switch model.state.workspace {
+            case .shell: ShellView(model: model)
+            case .swarm: SwarmView(model: model)
+            default: GenesisView(model: model)
+            }
             if model.palette != nil {
                 Color.black.opacity(0.25).contentShape(Rectangle()).onTapGesture { model.dismissPalette() }
                 PaletteView(model: model).padding(.top, 56)
@@ -71,12 +75,12 @@ struct PaletteView: View {
     }
 }
 
-/// Genesis and Shell switch in the title bar.
+/// Workspace switch in the title bar.
 struct WorkspaceSwitch: View {
     let model: AppModel
     var body: some View {
         HStack(spacing: 2) {
-            ForEach([WorkspaceKind.genesis, .shell], id: \.self) { k in
+            ForEach(WorkspaceKind.allCases.filter(\.isBuilt), id: \.self) { k in
                 let on = model.state.workspace == k
                 Button { model.show(k) } label: {
                     HStack(spacing: 5) {

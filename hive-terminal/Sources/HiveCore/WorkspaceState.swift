@@ -5,7 +5,7 @@ public enum WorkspaceKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String { rawValue.capitalized }
     /// Only these have a working implementation. The rest stay visibly unavailable.
-    public var isBuilt: Bool { self == .genesis || self == .shell }
+    public var isBuilt: Bool { self == .genesis || self == .shell || self == .swarm }
 }
 
 public struct PaneState: Codable, Equatable, Sendable, Identifiable {

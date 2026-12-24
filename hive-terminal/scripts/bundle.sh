@@ -4,11 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
 swift build -c "$CONFIG" --product HiveTerminal
+swift build -c "$CONFIG" --product hive
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 APP="dist/Hive Terminal.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/HiveTerminal" "$APP/Contents/MacOS/HiveTerminal"
+mkdir -p "$APP/Contents/Helpers"; cp "$BIN/hive" "$APP/Contents/Helpers/hive"
 cp -R Sources/HiveTerminal/Resources/Fonts "$APP/Contents/Resources/Fonts"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'P'
@@ -31,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>NSDownloadsFolderUsageDescription</key><string>A program running in Hive Terminal wants to use files in Downloads.</string>
 </dict></plist>
 P
+codesign --force --sign - "$APP/Contents/Helpers/hive"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 echo "Built $PWD/$APP"

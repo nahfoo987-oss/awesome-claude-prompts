@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitting { return .terminateLater }
         model.refreshFacts()
+        if let r = model.collab.activeHere.first, !model.confirm("Quit while agents are working?", "“\(r.objective.prefix(80))” will stop. You can continue it later from its last finished step.", "Quit") { return .terminateCancel }
         let busy = model.busySessions
         if !busy.isEmpty, !model.confirm("Quit Hive Terminal?", "\(busy.map { $0.foreground ?? $0.launcher.title }.joined(separator: ", ")) will be stopped. Your tabs, panes and scrollback are kept.", "Quit") { return .terminateCancel }
         quitting = true
@@ -163,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ])
         menu("View", [
             item("Command Palette…", #selector(palette), "k"), sep(),
-            item("Genesis", #selector(goGenesis), "1", [.command, .option]), item("Shell", #selector(goShell), "2", [.command, .option]), sep(),
+            item("Genesis", #selector(goGenesis), "1", [.command, .option]), item("Shell", #selector(goShell), "2", [.command, .option]), item("Swarm", #selector(goSwarm), "3", [.command, .option]), sep(),
             item("Show Files", #selector(toggleFiles), "b"), item("Show Instruments", #selector(toggleInstruments), "i"), sep(),
             item("Bigger", #selector(bigger), "+"), item("Smaller", #selector(smaller), "-"), item("Actual Size", #selector(actualSize), "0"), sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], system: true),
@@ -229,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func clear() { model.clearScrollback() }
     @objc private func goGenesis() { model.show(.genesis) }
     @objc private func goShell() { model.show(.shell) }
+    @objc private func goSwarm() { model.show(.swarm) }
     @objc private func toggleFiles() { model.state.filesVisible.toggle() }
     @objc private func toggleInstruments() { model.toggleInstruments() }
     @objc private func bigger() { model.changeFont(1) }

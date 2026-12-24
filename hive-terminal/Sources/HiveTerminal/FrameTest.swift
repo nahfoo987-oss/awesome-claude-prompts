@@ -56,9 +56,11 @@ final class FrameTest: NSObject {
                                 thermal: model.hardware.latest.thermal, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, capture: capture, cases: cases)
             let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
             do { try e.encode(report).write(to: URL(fileURLWithPath: path)) } catch { print("could not write \(path): \(error)") }
-            NSApp.terminate(nil)
+            // Started from the run loop, not from this task: quitting waits for work on the main actor, which this task would still occupy.
+            RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
         }
-        Task { try? await Task.sleep(for: .seconds(180)); print("FRAME TEST TIMEOUT"); exit(3) }
+        // Off the main actor, so it still works when the main thread is the thing that's stuck.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 180) { FileHandle.standardError.write(Data("FRAME TEST TIMEOUT\n".utf8)); _exit(3) }
     }
 
     private func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }

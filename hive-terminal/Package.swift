@@ -2,10 +2,11 @@
 import PackageDescription
 
 // HiveCore is platform-neutral so its tests also run on Linux. The app needs macOS.
-var products: [Product] = [.library(name: "HiveCore", targets: ["HiveCore"])]
+var products: [Product] = [.library(name: "HiveCore", targets: ["HiveCore"]), .executable(name: "hive", targets: ["HiveCommand"])]
 var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(name: "HiveCore"),
+    .executableTarget(name: "HiveCommand", dependencies: ["HiveCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
     .testTarget(name: "HiveCoreTests", dependencies: ["HiveCore"]),
 ]
 

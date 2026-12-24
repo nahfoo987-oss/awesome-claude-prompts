@@ -283,6 +283,66 @@ final class Verifier {
         try? model.state.tabs.map { "\($0.panes.count)" }.joined(separator: ",").write(toFile: output + "/layout.txt", atomically: true, encoding: .utf8)
     }
 
+    /// Drives one whole review run in the app. The two agents are stand-ins that speak the real programs' formats, and the run says so.
+    /// Git, the worktree, the check, the store and the view are real.
+    func swarmChecks() async {
+        let root = URL(fileURLWithPath: output).appendingPathComponent("lab-\(UUID().uuidString.prefix(6))"), bin = root.appendingPathComponent("bin"), project = root.appendingPathComponent("stats")
+        let head = "#!/usr/bin/env python3\nimport json,sys\nprompt=sys.stdin.read()\ndef out(o): print(json.dumps(o),flush=True)\n"
+        let claude = head + """
+        import time
+        later='--resume' in sys.argv
+        out({"type":"system","subtype":"init","session_id":"stand-in","model":"stand-in","claude_code_version":"0"})
+        out({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"stats.py"}}]}}); time.sleep(1.5)
+        body='def mean(values):\\n' + ('    values = list(values)\\n    if not values:\\n        raise ValueError("mean of no values")\\n' if later else '') + '    return sum(values) / len(values)\\n'
+        open('stats.py','w').write(body)
+        r=[{"finding":"R1.1","action":"fixed","reason":"An empty list now raises ValueError, and iterators are copied first."}] if later else []
+        out({"type":"result","subtype":"success","is_error":False,"result":"","usage":{"input_tokens":900,"cache_read_input_tokens":400,"cache_creation_input_tokens":0,"output_tokens":210},"structured_output":{"summary":"Handled empty input." if later else "Added mean(values) to stats.py. I didn't handle empty input, because the task doesn't mention it.","responses":r,"question":""}})
+        """
+        let codex = head + """
+        good='R1.1 fixed' in prompt
+        f=[] if good else [{"severity":"blocking","file":"stats.py","line":2,"problem":"mean([]) raises ZeroDivisionError, which hides the real mistake from the caller.","suggestion":"Raise ValueError for empty input."}]
+        out({"type":"thread.started","thread_id":"stand-in"}); out({"type":"turn.started"})
+        out({"type":"item.completed","item":{"id":"0","type":"agent_message","text":json.dumps({"summary":"The earlier finding is dealt with." if good else "The arithmetic is right, but one case fails.","findings":f,"request_files":[],"verdict":"approve" if good else "request_changes"})}})
+        out({"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":0,"output_tokens":180}})
+        """
+        do {
+            for d in [bin, project] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+            for (n, t) in [("claude", claude), ("codex", codex)] {
+                let p = bin.appendingPathComponent(n)
+                try t.write(to: p, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p.path)
+            }
+            try "import unittest\nfrom stats import mean\nclass T(unittest.TestCase):\n    def test_mean(self): self.assertEqual(mean([1, 2, 6]), 3)\nunittest.main()\n".write(to: project.appendingPathComponent("test_stats.py"), atomically: true, encoding: .utf8)
+        } catch { check("swarm: test project", false, error.localizedDescription); return }
+        _ = await Subprocess.run("/bin/sh", ["-c", "git init -qb main . && git config user.name Test && git config user.email test@example.invalid && git add . && git commit -qm base"], directory: project.path, timeout: 20)
+
+        await key("3", code: 20, [.command, .option])
+        check("Option-Command-3 shows Swarm", await until(3) { model.state.workspace == .swarm })
+        let c = model.collab
+        check("swarm: without runs the form opens", await until(5) { c.composing })
+        var env = ProcessInfo.processInfo.environment; env["HIVE_SIMULATED_AGENTS"] = "1"
+        await c.prepare(directories: [bin.path, "/usr/bin", "/bin", "/opt/homebrew/bin"], environment: env)
+        c.task = "Add mean(values) to stats.py"; c.check = "python3 test_stats.py"; c.protected = "test_stats.py"; c.implementer = .claude; c.reviewer = .codex
+        let before = model.state.projectPath
+        model.state.projectPath = project.path
+        await shot("swarm-new")
+        c.start(in: project.path)
+        await until(20) { c.run?.status == .running && c.isWorking(.claude) }
+        await shot("swarm-working")
+        check("swarm: run finishes ready for approval", await until(60) { c.run?.status == .readyForApproval }, "\(c.run?.status.title ?? "no run"). \(c.run?.statusDetail ?? "") \(c.problem ?? "")")
+        check("swarm: finding and answer were exchanged", c.events.contains { $0.kind == .review && $0.text.contains("ZeroDivisionError") } && c.events.contains { $0.kind == .report && $0.text.contains("R1.1 fixed") })
+        check("swarm: check ran in the sandbox", c.events.filter { $0.kind == .check }.count == 3 && c.events.filter { $0.kind == .check }.allSatisfy { $0.facts["sandboxed"] == "true" })
+        check("swarm: marked as simulated", c.run?.simulated == true)
+        await shot("swarm-ready")
+        c.accept()
+        check("swarm: accept commits to its own branch", await until(10) { c.run?.status == .accepted && c.run?.commit != nil }, c.run?.branch ?? "")
+        let git = await Subprocess.run("/usr/bin/git", ["status", "--porcelain", "--branch"], directory: project.path)
+        check("swarm: the project folder is untouched", git?.stdout == "## main\n" && !FileManager.default.fileExists(atPath: project.path + "/stats.py"), git?.stdout ?? "")
+        await shot("swarm-accepted")
+        model.state.projectPath = before
+        await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
+    }
+
     // MARK: Phase 2, a second launch on the same data
 
     func restoredPhase() async {
@@ -312,6 +372,8 @@ final class Verifier {
         await until(3) { window.firstResponder === session?.view }
         await type("echo still-$((4*4))")
         check("sessions survive a workspace switch", await shows("still-16") && kept > 0 && session?.pid == kept)
+
+        await swarmChecks()
 
         let stopped = model.open(.gemini)
         await until(6) { stopped.status != .running }
