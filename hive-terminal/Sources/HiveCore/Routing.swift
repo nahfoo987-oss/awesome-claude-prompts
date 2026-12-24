@@ -30,10 +30,11 @@ public struct LocalFirstRouter: ModelRouting {
             if let name = preferred.first(where: { p in installed.contains { $0.name == p } }) {
                 return RoutingDecision(launcher: .ollama(model: name), reason: "\(name) is your preferred installed local model.")
             }
-            if let m = installed.min(by: { ($1.size, $0.name) < ($0.size, $1.name) }) {
+            // Embedding models can't chat. Ollama's list has no field for that, but their names say so.
+            if let m = installed.filter({ !$0.name.lowercased().contains("embed") }).min(by: { ($1.size, $0.name) < ($0.size, $1.name) }) {
                 return RoutingDecision(launcher: .ollama(model: m.name), reason: "\(m.name) is the largest installed local model.")
             }
-            local = "No local model is installed."
+            local = "No local chat model is installed."
         case .notInstalled: local = "Ollama isn’t installed."
         case .notRunning: local = "Ollama isn’t running."
         case .limited, .unknown: local = "Local models aren’t available."

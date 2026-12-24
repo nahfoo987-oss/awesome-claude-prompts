@@ -65,7 +65,7 @@ struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                Text(title.uppercased()).font(Theme.mono(12.5)).foregroundStyle(Theme.dim)
+                Text(title.uppercased()).font(Theme.mono(12.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                     .padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: 27, alignment: .leading)
                     .background(Theme.panelHead)
                 Rectangle().fill(Theme.border).frame(height: 1)

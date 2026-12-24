@@ -45,7 +45,7 @@ public struct StateStore: Sendable {
             return state.sanitized()
         }
         let aside = url.deletingPathExtension()
-            .appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json")
+            .appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json")
         try? FileManager.default.moveItem(at: url, to: aside)
         return nil
     }

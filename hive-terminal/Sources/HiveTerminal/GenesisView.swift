@@ -3,18 +3,22 @@ import SwiftUI
 
 struct GenesisView: View {
     let model: AppModel
+    /// Where the dial ended up, so the construction lines behind it share its centre.
+    @State private var dial = CGRect.zero
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let side = min(300, w * 0.23), middle = w - side * 2 - 88
             ZStack {
-                DialGround(sideWidth: side).equatable()
+                DialGround(centreY: dial.midY, limit: min(dial.width, dial.height) / 2).equatable()
                 VStack(spacing: 0) {
                     VStack(spacing: 3) {
                         Text("STARTUP & ORCHESTRATION INCEPTION").font(.system(size: 23, weight: .semibold)).foregroundStyle(Theme.ink)
                         Text("(Agents, Projects & Local Compute)").font(.system(size: 15)).foregroundStyle(Theme.faint)
                     }.lineLimit(1).minimumScaleFactor(0.6).frame(width: middle)
-                    Dial(model: model).frame(width: middle).frame(maxHeight: .infinity).padding(.vertical, 6)
+                    Dial(model: model).frame(width: middle).frame(maxHeight: .infinity)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("genesis")) } action: { dial = $0 }
+                        .padding(.vertical, 6)
                     TelemetryStrip(hardware: model.hardware).padding(.bottom, 10)
                     CommandField(model: model)
                 }
@@ -30,25 +34,40 @@ struct GenesisView: View {
                 }
                 .padding(.horizontal, 24).padding(.top, 74).padding(.bottom, 34)
             }
+            .coordinateSpace(.named("genesis"))
         }
     }
 }
 
 /// Static construction lines. Drawn once, then again only when the window changes size.
 struct DialGround: View, Equatable {
-    let sideWidth: CGFloat
+    let centreY: CGFloat, limit: CGFloat
     var body: some View {
         Canvas { g, size in
-            let c = CGPoint(x: size.width / 2, y: size.height / 2 - 14)
+            let c = CGPoint(x: size.width / 2, y: centreY)
             g.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(Gradient(colors: [Theme.groundCentre, Theme.ground]), center: c, startRadius: 0, endRadius: size.width * 0.5))
             var marks = Path()
-            let n = 18.0, m = 18.0
+            let n = 18.0, m = 23.0
             for (x, sx) in [(m, 1.0), (size.width - m, -1.0)] { for (y, sy) in [(m, 1.0), (size.height - m, -1.0)] {
                 marks.move(to: CGPoint(x: x + n * sx, y: y)); marks.addLine(to: CGPoint(x: x, y: y)); marks.addLine(to: CGPoint(x: x, y: y + n * sy))
             } }
             g.stroke(marks, with: .color(Theme.line), lineWidth: 1)
             let r = size.height * 0.62
             g.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(Theme.hairline), style: StrokeStyle(lineWidth: 1, dash: [7, 6]))
+            guard limit > 0 else { return }
+            // The circle that carries the four diamonds.
+            let rim = limit * DialGrid.scale, d = rim * 1.39
+            g.stroke(Path(ellipseIn: CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)), with: .color(Theme.border), lineWidth: 1)
+            var rays = Path()
+            func p(_ a: Double, _ k: Double) -> CGPoint { CGPoint(x: c.x + cos(a) * k, y: c.y + sin(a) * k) }
+            for i in 0..<4 {
+                let a = Double(i) * .pi / 2 + .pi / 4, q = p(a, d)
+                rays.move(to: p(a, rim * 1.16)); rays.addLine(to: p(a, d - 11)); rays.move(to: p(a, d + 11)); rays.addLine(to: p(a, d + 30))
+                rays.move(to: CGPoint(x: q.x, y: q.y - 11)); rays.addLine(to: CGPoint(x: q.x + 11, y: q.y)); rays.addLine(to: CGPoint(x: q.x, y: q.y + 11)); rays.addLine(to: CGPoint(x: q.x - 11, y: q.y)); rays.closeSubpath()
+            }
+            for s in [-1.0, 1.0] { rays.move(to: CGPoint(x: c.x + s * rim * 1.12, y: c.y)); rays.addLine(to: CGPoint(x: c.x + s * rim * 1.72, y: c.y)) }
+            g.stroke(rays, with: .color(Theme.line), lineWidth: 1)
+            guard size.height >= 720 else { return }  // the side panels cover this spot in a small window
             var gauge = Path(); let x = c.x - r
             gauge.move(to: CGPoint(x: x - 22, y: c.y)); gauge.addLine(to: CGPoint(x: x + 22, y: c.y))
             for k in [-16.0, 0, 16] { gauge.move(to: CGPoint(x: x + k, y: c.y - 7)); gauge.addLine(to: CGPoint(x: x + k, y: c.y + 7)) }
@@ -57,16 +76,19 @@ struct DialGround: View, Equatable {
     }
 }
 
-/// The ring is a polar chart. Its radius is measured CPU load over the last four minutes,
-/// starting at twelve o'clock and running clockwise to now. The faint inner ring is memory.
+/// A polar chart of up to four minutes. Time runs clockwise from twelve o'clock, where a small gap
+/// separates the oldest reading from the newest. Bright is CPU, faint is memory, both on the grid's scale.
 struct Dial: View {
     let model: AppModel
     var body: some View {
         let latest = model.hardware.latest
         let history = Array(model.hardware.history)
         let ready = AgentFamily.allCases.map { model.agentState($0).isReady }
+        let span = max(history.count - 1, 0) * Int(HardwareMonitor.interval)
+        // Padded, so the lettering doesn't shift round the ring when a number gains a digit.
+        func pad(_ s: String, _ n: Int) -> String { String(repeating: " ", count: max(0, n - s.count)) + s }
         let text = [
-            "HIVE GENESIS", "CPU: \(Format.percent(latest.cpu))", "MEM: \(Format.gigabytes(latest.memoryUsed)) OF \(Format.gigabytes(latest.memoryTotal))",
+            "HIVE GENESIS", "WINDOW: \(pad("\(span)", 3)) S", "CPU: \(pad(Format.percent(latest.cpu), 6))", "MEM: \(pad(Format.gigabytes(latest.memoryUsed), 7)) OF \(Format.gigabytes(latest.memoryTotal))",
             "PRESSURE: \(latest.pressure?.name ?? "n/a")", "THERMAL: \(latest.thermal.isEmpty ? "n/a" : latest.thermal)",
             "AGENTS READY: \(ready.filter { $0 }.count) OF 4", "PROJECTS: \(model.projects.count)", "SESSIONS RUNNING: \(model.runningCount)",
         ].joined(separator: " // ").uppercased() + " // "
@@ -75,21 +97,22 @@ struct Dial: View {
             Canvas { g, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
                 let outer = min(size.width, size.height) / 2 * DialGrid.scale
-                curved(text, &g, c, outer + 11, size: max(10, outer / 25))
-                ring(history.compactMap(\.memoryFraction), &g, c, outer, count: 700, spread: 0.02, base: 0.26, reach: 0.62, seed: 7, dim: 0.45)
-                ring(history.compactMap(\.cpu).map { $0.squareRoot() }, &g, c, outer, count: 2600, spread: 0.055, base: 0.36, reach: 0.56, seed: 1, dim: 1)
+                curved(text, &g, c, outer + 11, size: max(10, outer / 24))
+                ring(history.compactMap(\.memoryFraction), &g, c, outer, count: 700, spread: 0.02, seed: 7, dim: 0.5)
+                ring(history.compactMap(\.cpu), &g, c, outer, count: 2600, spread: 0.055, seed: 1, dim: 1)
             }
         }
-        .help("Outer ring: CPU load, last 4 minutes. Inner ring: memory in use.")
+        .help("Bright: CPU. Faint: memory. Last \(span) seconds, clockwise from the top. Circles mark 0, 10, 25, 50, 75 and 100%.")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU \(Format.percent(latest.cpu)), memory \(Format.gigabytes(latest.memoryUsed)) used")
     }
 
     private func curved(_ s: String, _ g: inout GraphicsContext, _ c: CGPoint, _ r: Double, size: Double) {
-        let chars = Array(s), step = 2 * Double.pi / Double(chars.count)
-        // Spread around the whole circle, but never tighter than the type allows.
-        let scale = min(1, step * r / (size * 0.52))
-        let font = Theme.mono(size * scale)
+        // Repeated as often as it fits, then sized so the lettering closes the circle evenly.
+        let around = 2 * Double.pi * r
+        let copies = max(1, Int((around / (Double(s.count) * size * 0.54)).rounded()))
+        let chars = Array(String(repeating: s, count: copies)), step = 2 * Double.pi / Double(chars.count)
+        let font = Theme.mono(min(13, around / Double(chars.count) / 0.54))
         for (i, ch) in chars.enumerated() where ch != " " {
             let a = -Double.pi * 0.86 + Double(i) * step
             var t = g
@@ -99,22 +122,21 @@ struct Dial: View {
     }
 
     private func ring(_ values: [Double], _ g: inout GraphicsContext, _ c: CGPoint, _ outer: Double, count: Int,
-                      spread: Double, base: Double, reach: Double, seed: UInt64, dim: Double) {
+                      spread: Double, seed: UInt64, dim: Double) {
         guard values.count > 1 else { return }
         var layers = [Path(), Path(), Path()]
         var rng = SplitMix(seed: seed)
-        // The seam between now and four minutes ago is eased over a few degrees.
         func value(_ t: Double) -> Double {
             let x = t * Double(values.count - 1), i = min(Int(x), values.count - 2), f = x - Double(i)
-            let s = f * f * (3 - 2 * f), v = values[i] * (1 - s) + values[i + 1] * s
-            return t < 0.96 ? v : v + (values[0] - v) * (t - 0.96) / 0.04
+            let s = f * f * (3 - 2 * f)
+            return values[i] * (1 - s) + values[i + 1] * s
         }
         for i in 0..<count {
             let t = Double(i) / Double(count)
             let n = rng.gaussian(), far = i % 5 == 0 ? 3.2 : i % 2 == 0 ? 1.1 : 0.28
-            let r = (base + value(t) * reach + n * spread * far * 0.5) * outer
+            let r = (DialGrid.radius(value(t)) + n * spread * far * 0.5) * outer
             guard r > outer * 0.27, r < outer * 1.0 else { continue }
-            let a = t * 2 * .pi - .pi / 2
+            let a = (0.008 + t * 0.984) * 2 * .pi - .pi / 2
             let k = far > 3 ? 0 : far > 1 ? 1 : 2, s = [0.55, 0.75, 1.05][k]
             layers[k].addEllipse(in: CGRect(x: c.x + cos(a) * r - s, y: c.y + sin(a) * r - s, width: s * 2, height: s * 2))
         }
@@ -136,26 +158,18 @@ struct SplitMix {
 
 struct DialGrid: View, Equatable {
     static let scale = 0.80
+    /// Square-root scale: a quiet Mac still shows detail. The grid circles use it too.
+    static func radius(_ share: Double) -> Double { 0.36 + 0.56 * min(max(share, 0), 1).squareRoot() }
     var body: some View {
         Canvas { g, size in
             let c = CGPoint(x: size.width / 2, y: size.height / 2), limit = min(size.width, size.height) / 2, r = limit * Self.scale
             func circle(_ k: Double) -> Path { Path(ellipseIn: CGRect(x: c.x - k, y: c.y - k, width: k * 2, height: k * 2)) }
             func p(_ a: Double, _ k: Double) -> CGPoint { CGPoint(x: c.x + cos(a) * k, y: c.y + sin(a) * k) }
             var fine = Path()
-            for k in [0.4, 0.52, 0.64, 0.76, 0.88, 0.96] { fine.addPath(circle(r * k)) }
+            for share in [0, 0.1, 0.25, 0.5, 0.75, 1] { fine.addPath(circle(r * Self.radius(share))) }
             for i in 0..<24 { let a = Double(i) * .pi / 12; fine.move(to: p(a, r * 0.25)); fine.addLine(to: p(a, r)) }
             g.stroke(fine, with: .color(Theme.border), lineWidth: 0.8)
             g.stroke(circle(r), with: .color(Theme.faint), lineWidth: 1.2)
-            var rays = Path()
-            for i in 0..<4 {
-                let a = Double(i) * .pi / 2 + .pi / 4, d = limit * 1.18
-                rays.move(to: p(a, limit * 0.95)); rays.addLine(to: p(a, d - 12)); rays.move(to: p(a, d + 12)); rays.addLine(to: p(a, d + 30))
-                let q = p(a, d)
-                rays.move(to: CGPoint(x: q.x, y: q.y - 11)); rays.addLine(to: CGPoint(x: q.x + 11, y: q.y)); rays.addLine(to: CGPoint(x: q.x, y: q.y + 11)); rays.addLine(to: CGPoint(x: q.x - 11, y: q.y)); rays.closeSubpath()
-                let b = Double(i) * .pi / 2
-                rays.move(to: p(b, limit * 0.97)); rays.addLine(to: p(b, limit * (i % 2 == 0 ? 1.3 : 1.0)))
-            }
-            g.stroke(rays, with: .color(Theme.line), lineWidth: 1)
             // hub
             let hub = r * 0.25
             g.fill(circle(hub), with: .color(Theme.ground)); g.stroke(circle(hub), with: .color(Theme.faint), lineWidth: 1.2)
@@ -201,11 +215,11 @@ struct ProjectsPanel: View {
                     .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
                 HStack(spacing: 14) {
-                    Button("Open Folder…") { model.chooseProject() }
-                    if model.projects.count > rows { Button("All \(model.projects.count)  ⌘P") { model.openPalette(.projects) } }
-                    if !model.historyRecords.isEmpty { Button("History  ⌘Y") { model.openPalette(.history) } }
+                    Button("Open…") { model.chooseProject() }.help("Open a folder  ⌘O")
+                    if model.projects.count > rows { Button("All \(model.projects.count)") { model.openPalette(.projects) }.help("Switch project  ⌘P") }
+                    if !model.historyRecords.isEmpty { Button("History") { model.openPalette(.history) }.help("Session history  ⌘Y") }
                 }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.sky).padding(.top, 7)
+                .buttonStyle(.plain).lineLimit(1).font(.system(size: 12)).foregroundStyle(Theme.sky).padding(.top, 7)
             }.padding(.horizontal, 12).padding(.vertical, 9)
         }
     }
@@ -272,8 +286,8 @@ struct AgentCard: View {
                         if ready { launch } else { Text("—").foregroundStyle(Theme.line) }
                         Spacer(minLength: 0)
                         if running > 0 {
-                            Text("\(running) running").font(Theme.mono(11.5)).foregroundStyle(Theme.accent(family))
-                            AgentActivity(sessions: sessions, color: Theme.accent(family)).frame(width: 56, height: 18)
+                            Text("×\(running)").font(Theme.mono(11.5)).foregroundStyle(Theme.accent(family)).fixedSize().accessibilityLabel("\(running) running")
+                            AgentActivity(sessions: sessions, color: Theme.accent(family)).frame(minWidth: 20, maxWidth: 56).frame(height: 18)
                         }
                     }.frame(height: 22)
                 }
@@ -319,7 +333,7 @@ struct TelemetryStrip: View {
                     }
                     g.stroke(p, with: .color(Theme.dim), lineWidth: 1.2)
                 }.help("CPU, last 4 minutes")
-                Sparkline(values: all.map { $0.memoryFraction ?? 0 }, color: Theme.violet).help("Memory in use, last 4 minutes")
+                Sparkline(values: all.map { $0.memoryFraction ?? 0 }, color: Theme.violet, capacity: 120).help("Memory in use, last 4 minutes")
             }.frame(height: 24).padding(.horizontal, 12).padding(.vertical, 7)
         }
         .accessibilityElement(children: .combine)
@@ -336,7 +350,7 @@ struct CommandField: View {
             TextField("", text: $text, prompt: Text("Type a command, or press Return for a shell").foregroundColor(Theme.faint))
                 .textFieldStyle(.plain).foregroundStyle(Theme.ink).tint(Theme.amber).focused($focused).onSubmit(run)
                 .accessibilityLabel("Command to run in \(model.projectName ?? "your home folder")")
-            Button(action: run) { Badge(text: "RUN IN \((model.projectName ?? "~").uppercased()): ↵", good: true) }.buttonStyle(.plain).fixedSize()
+            Button(action: run) { Badge(text: "RUN IN \((model.projectName ?? "~").uppercased().prefix(16)): ↵", good: true) }.buttonStyle(.plain).fixedSize().help("Runs in \(Format.home(model.state.projectPath ?? NSHomeDirectory()))")
         }
         .font(Theme.mono(15)).padding(.leading, 13).padding(.trailing, 9).frame(height: 38)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 7)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Theme.line : Theme.border))

@@ -25,10 +25,11 @@ final class PaneFrameView: NSView {
         let p = NSBezierPath(); p.lineWidth = 1
         func line(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) { p.move(to: NSPoint(x: x1, y: y1)); p.line(to: NSPoint(x: x2, y: y2)) }
         for (x, sx) in [(r.minX, CGFloat(1)), (r.maxX, -1)] { for (y, sy) in [(r.minY, CGFloat(1)), (r.maxY, -1)] {
-            line(x, y, x + n * sx, y); line(x, y, x, y + n * sy)
+            // Crop marks: the arms point outward from the corner.
+            line(x + n * sx, y + n * sy, x, y + n * sy); line(x + n * sx, y + n * sy, x + n * sx, y)
         } }
         let mx = r.midX.rounded() + 0.5, my = r.midY.rounded() + 0.5
-        for (x, y) in [(mx, r.minY), (mx, r.maxY), (r.minX, my), (r.maxX, my)] {
+        for (x, y) in [(mx, r.minY + n / 2), (mx, r.maxY - n / 2), (r.minX + n / 2, my), (r.maxX - n / 2, my)] {
             line(x - 4, y, x + 4, y); line(x, y - 4, x, y + 4)
         }
         Theme.ns(isFocused ? 0xA3A5AA : 0x3C3F47).setStroke()

@@ -147,9 +147,16 @@ private struct FakeMonitor: ProviderMonitoring {
         #expect(d.launcher == .claude)
         #expect(d.reason == "Ollama isn’t running. Claude Code is available. It runs remotely and may cost money.")
     }
+    @Test func embeddingModelsAreNotChosen() async throws {
+        let models = [model("qwen3-embedding:4b", size: 9), model("small:1b", size: 1)]
+        let monitor = LocalProviderMonitor(tools: [DiscoveredTool(name: "ollama", path: "/o", version: nil)], models: { models })
+        let d = try await LocalFirstRouter(monitor: monitor, models: { models }).route(RoutingRequest(task: "x"))
+        #expect(d.launcher == .ollama(model: "small:1b"))
+    }
+
     @Test func hostedModelsAreNotLocal() async {
         let router = LocalFirstRouter(monitor: FakeMonitor(states: [.local: .ready]), models: { [model("cloud", size: 9, host: "https://x")] })
-        await #expect(throws: RoutingError.nothingAvailable("No local model is installed. Remote agents aren’t allowed.")) {
+        await #expect(throws: RoutingError.nothingAvailable("No local chat model is installed. Remote agents aren’t allowed.")) {
             try await router.route(RoutingRequest(task: "t"))
         }
     }

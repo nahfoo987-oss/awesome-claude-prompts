@@ -5,6 +5,9 @@ import SwiftUI
 struct ShellView: View {
     let model: AppModel
     var body: some View {
+        GeometryReader { geo in content(wide: geo.size.width >= 1100) }
+    }
+    private func content(wide: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Rail(model: model)
             if model.state.filesVisible { FilesView(model: model).frame(width: 208) }
@@ -17,7 +20,8 @@ struct ShellView: View {
                     if let tab = model.currentTab {
                         PaneGrid(model: model, tab: tab, focusToken: model.focusToken)
                     } else { Color.clear }
-                    if model.state.instrumentsVisible { Instruments(model: model).frame(width: 190) }
+                    // In a narrow window the terminal needs the room more, unless the files are hidden.
+                    if model.state.instrumentsVisible, wide || !model.state.filesVisible { Instruments(model: model).frame(width: 190) }
                 }
             }
         }
@@ -60,11 +64,14 @@ struct TabStrip: View {
     let model: AppModel
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(model.state.tabs) { TabButton(model: model, tab: $0) }
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) { HStack(spacing: 2) { ForEach(model.state.tabs) { TabButton(model: model, tab: $0).id($0.id) } } }
+                    .scrollIndicators(.never).frame(height: 28).fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: model.state.selectedTab) { _, id in scroll.scrollTo(id) }
+            }
             Button { model.open(.shell) } label: {
                 Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Theme.dim).frame(width: 26, height: 28).contentShape(Rectangle())
             }.buttonStyle(.plain).help("New Shell  ⌘T").accessibilityLabel("New shell")
-            Spacer(minLength: 0)
         }
     }
 }
@@ -82,10 +89,11 @@ struct TabButton: View {
             Circle().fill(session?.status == .running ? Theme.accent(pane?.launcher.family) : Theme.line).frame(width: 5, height: 5)
             Text(label).font(Theme.mono(13)).lineLimit(1).foregroundStyle(selected ? Theme.ink : Theme.dim)
             if tab.panes.count > 1 { Text("\(tab.panes.count)").font(Theme.mono(11)).foregroundStyle(Theme.faint) }
+            Spacer(minLength: 0)
             Button { model.closeTab(tab.id) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.dim).frame(width: 14, height: 14) }
                 .buttonStyle(.plain).opacity(hovering || selected ? 1 : 0).accessibilityLabel("Close tab \(label)")
         }
-        .padding(.leading, 10).padding(.trailing, 6).frame(height: 28).frame(maxWidth: 190)
+        .padding(.leading, 10).padding(.trailing, 6).frame(minWidth: 96, maxWidth: 190, minHeight: 28, maxHeight: 28, alignment: .leading)
         .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture { model.select(tab: tab.id) }
@@ -102,6 +110,9 @@ struct StatusPill: View {
             ("SESSION", (model.focusedSession?.launcher.title ?? "none").uppercased()),
             ("RUNNING", "\(model.runningCount)"), ("CPU", Format.percent(h.cpu)), ("MEM", Format.gigabytes(h.memoryUsed)),
         ]
+        ViewThatFits(in: .horizontal) { pill(parts); pill(Array(parts.suffix(3))); pill(Array(parts.suffix(2))) }
+    }
+    private func pill(_ parts: [(String, String)]) -> some View {
         var text = Text("")
         for (i, p) in parts.enumerated() {
             let lead = i == 0 ? "" : " // "
@@ -165,7 +176,7 @@ struct FilesView: View {
     private func row(_ r: Row) -> some View {
         let c = change(r.entry.path)
         return HStack(spacing: 0) {
-            Text(r.guides).foregroundStyle(Theme.line).accessibilityHidden(true)
+            Text(r.guides).foregroundStyle(Theme.line).scaleEffect(x: 1, y: 1.26).accessibilityHidden(true)
             Text(r.entry.name + (r.entry.isDirectory ? "/" : "")).foregroundStyle(r.entry.isDirectory ? Theme.ink : Theme.dim).lineLimit(1)
             Spacer(minLength: 4)
             if let c { Circle().fill(c == .conflicted || c == .deleted ? Theme.red : c == .modified ? Theme.amber : Theme.mint).frame(width: 5, height: 5) }

@@ -10,7 +10,7 @@ struct AgentGlyph: View, Equatable {
         Canvas { g, size in
             let r = min(size.width, size.height) / 2 - 2
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
-            var path = Path(), dots = Path()
+            var path = Path(), back = Path(), dots = Path()
             func at(_ a: Double, _ k: Double = 1) -> CGPoint { CGPoint(x: c.x + cos(a) * r * k, y: c.y + sin(a) * r * k) }
             func dot(_ p: CGPoint, _ s: CGFloat = 1.6) { dots.addEllipse(in: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2)) }
             switch family {
@@ -43,19 +43,20 @@ struct AgentGlyph: View, Equatable {
                 }
             case .local:  // icosahedron in projection
                 let outer = (0..<6).map { at(Double($0) / 6 * 2 * .pi - .pi / 2) }
-                let up = (0..<3).map { at(Double($0) / 3 * 2 * .pi - .pi / 2, 0.58) }
-                let down = (0..<3).map { at(Double($0) / 3 * 2 * .pi + .pi / 2, 0.58) }
+                let up = (0..<3).map { at(Double($0) / 3 * 2 * .pi - .pi / 2, 0.618) }
+                let down = (0..<3).map { at(Double($0) / 3 * 2 * .pi + .pi / 2, 0.618) }
                 for i in 0..<6 {
                     dot(outer[i])
                     path.move(to: outer[i]); path.addLine(to: outer[(i + 1) % 6])
                 }
-                for t in [up, down] { path.addLines(t); path.closeSubpath() }
+                path.addLines(up); path.closeSubpath(); back.addLines(down); back.closeSubpath()
                 for i in 0..<3 {
                     for k in [-1, 0, 1] { path.move(to: up[i]); path.addLine(to: outer[(i * 2 + k + 6) % 6]) }
-                    for k in [2, 3, 4] { path.move(to: down[i]); path.addLine(to: outer[(i * 2 + k) % 6]) }
+                    for k in [2, 3, 4] { back.move(to: down[i]); back.addLine(to: outer[(i * 2 + k) % 6]) }
                 }
             }
             let ink = active ? Theme.ink : Theme.line
+            g.stroke(back, with: .color(ink.opacity(0.3)), lineWidth: 0.7)
             g.stroke(path, with: .color(ink.opacity(family == .codex ? 0.6 : 0.7)), lineWidth: 0.7)
             g.fill(dots, with: .color(ink))
         }
@@ -94,16 +95,19 @@ struct Sparkline: View {
     let values: [Double]  // 0...1
     var color: Color = Theme.dim
     var filled = true
+    /// With a capacity, a partly filled history sits at the right instead of stretching.
+    var capacity: Int?
     var body: some View {
         Canvas { g, size in
             guard values.count > 1 else { return }
+            let slots = max(capacity ?? 0, values.count)
             var p = Path()
             for (i, v) in values.enumerated() {
-                let q = CGPoint(x: Double(i) / Double(values.count - 1) * size.width, y: size.height - 1 - min(max(v, 0), 1) * (size.height - 2))
+                let q = CGPoint(x: Double(i + slots - values.count) / Double(slots - 1) * size.width, y: size.height - 1 - min(max(v, 0), 1) * (size.height - 2))
                 if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
             }
             if filled {
-                var a = p; a.addLine(to: CGPoint(x: size.width, y: size.height)); a.addLine(to: CGPoint(x: 0, y: size.height)); a.closeSubpath()
+                var a = p; a.addLine(to: CGPoint(x: size.width, y: size.height)); a.addLine(to: CGPoint(x: Double(slots - values.count) / Double(slots - 1) * size.width, y: size.height)); a.closeSubpath()
                 g.fill(a, with: .color(color.opacity(0.16)))
             }
             g.stroke(p, with: .color(color), lineWidth: 1)
