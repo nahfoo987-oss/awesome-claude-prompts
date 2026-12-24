@@ -3,6 +3,8 @@
 The first playable version of Tidemark's demo, set in Saltmere Harbour. The town is built by code from Roblox parts and terrain.
 Preview pictures are in `art/build/`; they are Blender renders of the same code, not Studio screenshots.
 
+Design documents for the wider world are in [docs/tidemark](../docs/tidemark/README.md).
+
 ## Play it
 1. Install Roblox Studio.
 2. Get `EbbRun.rbxlx` (or build it: `rojo build -o EbbRun.rbxlx` in this folder).
