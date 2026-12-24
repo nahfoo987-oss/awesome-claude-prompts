@@ -354,7 +354,7 @@ final class Verifier {
 
     /// The microscope against a stand-in that prints the real program's report format. Names and numbers in it are invented.
     func abundanceChecks() async {
-        let bin = URL(fileURLWithPath: output).appendingPathComponent("abundance-bin"), claude = bin.appendingPathComponent("claude")
+        let bin = URL(fileURLWithPath: output).appendingPathComponent("abundance-bin"), claude = bin.appendingPathComponent("claude"), codex = bin.appendingPathComponent("codex")
         let script = """
         #!/usr/bin/env python3
         import json,sys
@@ -374,9 +374,11 @@ final class Verifier {
             try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
             try script.write(to: claude, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+            try "#!/bin/sh\necho '[{\"name\":\"tide_charts\"}]'\n".write(to: codex, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
         } catch { check("abundance: stand-in", false, error.localizedDescription); return }
-        let a = model.abundance, real = a.claude
-        a.prepare(claude: claude.path, directories: [bin.path, "/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
+        let a = model.abundance, real = a.claude, realCodex = a.codex
+        a.prepare(claude: claude.path, codex: codex.path, directories: [bin.path, "/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
         await key("4", code: 21, [.command, .option])
         check("Option-Command-4 shows Abundance", await until(3) { model.state.workspace == .abundance })
         a.measure(in: "/tmp")
@@ -388,7 +390,10 @@ final class Verifier {
         a.selected = .engineering; await pause(0.4); await shot("abundance-lean")
         let plan = a.plan(for: .claude)
         check("abundance: a profile only adds launch options", !plan.arguments.isEmpty && !plan.arguments.contains("--permission-mode"))
-        a.task = ""; a.prepare(claude: real, directories: ["/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
+        let learned = await a.learnCodex()
+        a.task = ""
+        check("abundance: a lean Codex session leaves out its servers", learned && a.plan(for: .codex).arguments.contains("mcp_servers.tide_charts.enabled=false"), "\(a.plan(for: .codex).arguments)")
+        a.prepare(claude: real, codex: realCodex, directories: ["/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
 

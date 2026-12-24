@@ -28,7 +28,7 @@ final class AbundanceModel {
     @ObservationIgnored private let collab: CollabStore
     @ObservationIgnored private var environment: [String: String] = [:]
     @ObservationIgnored var claude: String?
-    @ObservationIgnored private var codex: String?
+    @ObservationIgnored private(set) var codex: String?
 
     init(home: URL, collab: CollabStore) {
         store = AbundanceStore(home: home); evidence = EvidenceStore(home: home); self.collab = collab
