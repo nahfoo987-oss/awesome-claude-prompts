@@ -245,6 +245,8 @@ func temporaryDirectory() -> URL {
     func escalatesOnlyAsFarAsNeeded(script: String, expected: SessionTerminator.Result) async throws {
         let s = try await session(script)
         #expect(await SessionTerminator.end(leader: s.leader, foreground: nil, grace: 0.5) == expected)
+        // The helper still has to reap it, which can take a moment.
+        for _ in 0..<100 where kill(s.leader, 0) == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(kill(s.leader, 0) != 0)
     }
 

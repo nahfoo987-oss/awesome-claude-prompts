@@ -31,6 +31,7 @@ jobs:
           key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
           restore-keys: debug-${{ runner.os }}-${{ runner.arch }}-
       - name: Build
+        id: build
         run: |
           set +e
           swift build --build-tests > build.log 2>&1; r=$?
@@ -39,9 +40,11 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build 2>&1 | tail -40
-      - name: Install the real agent CLIs
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        name: Install the real agent CLIs
         run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli 2>&1 | tail -5
-      - name: Drive the app
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        name: Drive the app
         run: |
           mkdir -p "$HOME/Developer/sample-project/src" out
           (cd "$HOME/Developer/sample-project" && git init -qb main . && echo '# Sample' > README.md && echo 'print(1)' > src/main.py)

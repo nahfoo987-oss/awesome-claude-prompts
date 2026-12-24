@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ])
         let find = NSMenuItem(title: "Find", action: nil, keyEquivalent: ""), findMenu = NSMenu(title: "Find")
         for (t, k, m, a) in [("Find…", "f", NSEvent.ModifierFlags.command, NSFindPanelAction.showFindPanel), ("Find Next", "g", .command, .next), ("Find Previous", "G", .command, .previous)] {
-            findMenu.addItem(item(t, Selector(("performFindPanelAction:")), k, m, tag: Int(a.rawValue), system: true))
+            findMenu.addItem(item(t, #selector(HiveTerminalView.performFindPanelAction(_:)), k, m, tag: Int(a.rawValue), system: true))
         }
         find.submenu = findMenu
         menu("Edit", [
