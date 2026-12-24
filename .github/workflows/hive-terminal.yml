@@ -16,7 +16,9 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-15] }
+      # The Intel runner is easier to get. It only compiles and runs the core tests:
+      # its virtual GPU makes Apple's Metal loader abort when the app opens.
+      matrix: { os: [macos-26, macos-15, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -45,10 +47,10 @@ jobs:
         run: |
           set -o pipefail
           swift test --skip-build 2>&1 | tail -40
-      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os != 'macos-15-intel' }}
         name: Install the real agent CLIs
         run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli 2>&1 | tail -5
-      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os != 'macos-15-intel' }}
         name: Drive the app
         run: |
           mkdir -p "$HOME/Developer/sample-project/src"
