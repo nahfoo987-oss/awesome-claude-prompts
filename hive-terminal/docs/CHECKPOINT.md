@@ -143,6 +143,7 @@ Benchmarks and the task queue are still not connected to a screen.
 ## Not done or not known
 
 - The Swarm picture's frame pacing on the M5.
+- Until this commit the command palette could keep showing old rows after typing, so Return could run something other than the highlighted row. Seen in a CI screenshot. The driven check read only the typed text, so it had passed.
 - The owner's installed app was built from cf978a4 and still has the faulty orb shader. The fix is in the source since 5ed72cf.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.

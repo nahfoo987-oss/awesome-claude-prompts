@@ -94,11 +94,11 @@ private struct Microscope: View {
                     if a.selected != .full, let f = a.readings[.full]?.total, f > 0 { Text("\(r.total * 100 / f)% of full").font(Theme.mono(13)).foregroundStyle(Theme.accent(.abundance)) }
                 }.padding(.horizontal, 6)
                 Threads(parts: r.parts.filter { !$0.onDemand && $0.tokens > 0 }.sorted { $0.tokens > $1.tokens }, full: full)
-                HStack {
-                    Text("1 line = \(Threads.unit(full).formatted()) tokens")
-                    if let d = r.parts.first(where: \.onDemand) { Text("·  \(d.tokens.formatted()) more on demand, not counted") }
-                    Spacer()
-                    Text("Claude Code’s own estimate, \(Format.ago(r.taken))").help(ContextReading.basis)
+                let line = Text("1 line = \(Threads.unit(full).formatted()) tokens"), more = r.parts.first(where: \.onDemand).map { Text("·  \($0.tokens.formatted()) more on demand, not counted") }
+                let basis = Text("Claude Code’s own estimate, \(Format.ago(r.taken))").help(ContextReading.basis)
+                ViewThatFits(in: .horizontal) {
+                    HStack { line; more; Spacer(); basis }
+                    VStack(alignment: .leading, spacing: 2) { HStack { line; more; Spacer(minLength: 0) }; basis }
                 }.font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1).padding(.horizontal, 6)
             }
         } else {

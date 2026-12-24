@@ -45,7 +45,8 @@ struct PaletteView: View {
             Hairline()
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    // At most 60 rows, each known by its item. Numbering them kept old rows on screen after typing.
+                    VStack(spacing: 0) {
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, item in
                             let on = i == model.paletteIndex
                             HStack(spacing: 9) {
@@ -56,14 +57,14 @@ struct PaletteView: View {
                             }
                             .font(.system(size: 14)).padding(.horizontal, 10).frame(height: 31)
                             .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
-                            .contentShape(Rectangle()).onTapGesture { model.runPalette(i) }.id(i)
+                            .contentShape(Rectangle()).onTapGesture { model.runPalette(i) }
                             .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                         }
                         if results.isEmpty { Text("Nothing matches").font(.system(size: 13)).foregroundStyle(Theme.dim).padding(14) }
                     }.padding(7)
                 }
                 .frame(height: min(CGFloat(max(results.count, 1)) * 31 + 14, 342))
-                .onChange(of: model.paletteIndex) { _, i in scroll.scrollTo(i) }
+                .onChange(of: model.paletteIndex) { _, i in if results.indices.contains(i) { scroll.scrollTo(results[i].id) } }
             }
         }
         .frame(width: 560).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 9))

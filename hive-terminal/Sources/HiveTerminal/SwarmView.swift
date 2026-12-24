@@ -379,6 +379,16 @@ private struct ActionButton: View {
 
 private struct NewRun: View {
     let model: AppModel
+    @ViewBuilder private func who(_ model: CollabModel) -> some View {
+        @Bindable var c = model
+        Picker("Implementer", selection: $c.implementer) { ForEach(c.implementers, id: \.self) { Text($0.title).tag($0) } }.fixedSize()
+        Picker("Reviewer", selection: $c.reviewer) { ForEach(c.reviewers, id: \.self) { Text($0.title).tag($0) }; Text("Nobody").tag(Participant.nobody) }.fixedSize()
+        Picker("Tests by", selection: $c.verifier) { ForEach(c.verifiers, id: \.self) { Text($0.title).tag(Participant?.some($0)) }; Text("Nobody").tag(Participant?.none) }.fixedSize()
+    }
+    private func rounds(_ model: CollabModel) -> some View {
+        @Bindable var c = model
+        return Stepper("At most \(c.rounds) rounds", value: $c.rounds, in: 1...8).fixedSize()
+    }
     var body: some View {
         @Bindable var c = model.collab
         let project = model.state.projectPath
@@ -391,11 +401,10 @@ private struct NewRun: View {
                     }
                     field("Check") { TextField("", text: $c.check, prompt: Text("python3 -m unittest discover -s tests").foregroundColor(Theme.faint)).accessibilityLabel("Check command") }
                     field("Protected") { TextField("", text: $c.protected, prompt: Text("Tests the implementer can’t change, separated by commas").foregroundColor(Theme.faint)).accessibilityLabel("Protected files") }
-                    HStack(spacing: 16) {
-                        Picker("Implementer", selection: $c.implementer) { ForEach(c.implementers, id: \.self) { Text($0.title).tag($0) } }.fixedSize()
-                        Picker("Reviewer", selection: $c.reviewer) { ForEach(c.reviewers, id: \.self) { Text($0.title).tag($0) }; Text("Nobody").tag(Participant.nobody) }.fixedSize()
-                        Picker("Tests by", selection: $c.verifier) { ForEach(c.verifiers, id: \.self) { Text($0.title).tag(Participant?.some($0)) }; Text("Nobody").tag(Participant?.none) }.fixedSize()
-                        Stepper("At most \(c.rounds) rounds", value: $c.rounds, in: 1...8).fixedSize()
+                    // One line where it fits, otherwise two.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { who(c); rounds(c) }
+                        VStack(alignment: .leading, spacing: 10) { HStack(spacing: 16) { who(c) }; rounds(c) }
                     }.font(.system(size: 12)).foregroundStyle(Theme.dim)
                     Text(notice(c)).font(.system(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                     if !c.advice.isEmpty { Text("Reviewer: \(c.advice)").font(.system(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
