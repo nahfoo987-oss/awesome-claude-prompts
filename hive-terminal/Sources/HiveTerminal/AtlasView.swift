@@ -43,7 +43,7 @@ struct AtlasView: View {
                     if let file, m.files.indices.contains(file) {
                         let f = m.files[file]
                         Text(f.path + (f.lines.map { "  \($0.formatted()) lines" } ?? "  not text")).foregroundStyle(Theme.ink)
-                    } else { Text("1 point = 1 file, larger = more lines" + (changed.isEmpty ? "" : ", amber = changed")).foregroundStyle(Theme.faint) }
+                    } else { Text("1 point = 1 file, larger = more lines" + (changed.isEmpty ? "" : ", ringed amber = changed")).foregroundStyle(Theme.faint) }
                     if m.leftOut > 0 { Text("\(m.leftOut.formatted()) more files aren’t shown").foregroundStyle(Theme.amber) }
                 }.font(Theme.mono(12)).lineLimit(1).truncationMode(.middle).padding(.leading, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).allowsHitTesting(false)
             }
@@ -119,7 +119,7 @@ struct AtlasView: View {
             Hairline().padding(.vertical, 16)
             Caption("As context")
             Text(Int64(text).formatted(.byteCount(style: .file))).font(Theme.mono(20)).foregroundStyle(Theme.ink).padding(.top, 9)
-            Text("of text if it’s all read. That’s very roughly \(((text / 4 + 500) / 1000).formatted())k tokens, at 4 bytes each.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            Text("of text if it’s all read. That’s \(ProjectMap.roughTokens(bytes: text)), at 4 bytes each.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             GoTo("Use as task in Abundance", .abundance) {
                 let a = model.abundance, t = "Work in \(c.path.isEmpty ? model.projectName ?? "this project" : c.path)"
                 if !a.task.contains(t) { a.task = a.task.isEmpty ? t : a.task + "\n" + t }
@@ -185,17 +185,19 @@ private struct MapDrawing: View, Equatable {
                 if on { g.fill(hex, with: .radialGradient(Gradient(colors: [glow.opacity(0.26), .clear]), center: c, startRadius: 0, endRadius: r)) }
                 for k in [1, 3, 5] { hex.move(to: c); hex.addLine(to: corner(k)) }
                 g.stroke(hex, with: .color(on ? tint.opacity(0.8) : Theme.line.opacity(0.75)), lineWidth: 1)
-                var plain = Path(), other = Path(), edited = Path(), stars = Path()
+                var plain = Path(), other = Path(), edited = Path(), rings = Path(), stars = Path()
                 for (k, q) in places[i].enumerated() {
                     let f = map.files[map.groups[i].files[k]], p = Self.at(s, q), size = 1 + 2.6 * CGFloat((Double(f.lines ?? 0) / longest).squareRoot())
                     let box = CGRect(x: p.x - size, y: p.y - size, width: size * 2, height: size * 2)
-                    if changed.contains(f.path) { edited.addEllipse(in: box.insetBy(dx: -0.8, dy: -0.8)) }
+                    if changed.contains(f.path) { edited.addEllipse(in: box); rings.addEllipse(in: box.insetBy(dx: -2.6, dy: -2.6)) }
                     else if f.lines == nil { other.addEllipse(in: box) }
                     else if crystals, on { Crystal.add(to: &stars, p, size + 1.2) }
                     else { plain.addEllipse(in: box) }
                 }
-                g.fill(plain, with: .color(Theme.champagne.opacity(on ? 0.95 : 0.55))); g.fill(other, with: .color(Theme.faint.opacity(on ? 0.9 : 0.5)))
-                g.stroke(stars, with: .color(Theme.champagne), lineWidth: 0.9); g.fill(edited, with: .color(Theme.amber))
+                g.fill(plain, with: .color(Theme.ink.opacity(on ? 0.85 : 0.45))); g.fill(other, with: .color(Theme.faint.opacity(on ? 0.9 : 0.5)))
+                g.stroke(stars, with: .color(Theme.ink), lineWidth: 0.9)
+                // A ring as well as a colour, so a changed file never depends on telling two warm tones apart.
+                g.fill(edited, with: .color(Theme.amber)); g.stroke(rings, with: .color(Theme.amber), lineWidth: 1.2)
                 if let file, let k = map.groups[i].files.firstIndex(of: file) {
                     let p = Self.at(s, places[i][k]); g.stroke(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.ink), lineWidth: 1)
                 }

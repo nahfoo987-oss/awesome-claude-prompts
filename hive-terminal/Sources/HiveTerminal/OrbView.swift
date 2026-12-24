@@ -432,7 +432,7 @@ final class OrbSurface: NSView {
             e.setRenderPipelineState(engine.marks); e.setVertexBytes(dots, length: dots.count * 16, index: 0)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: dots.count / 2)
         }
-        e.endEncoding(); buffer.present(drawable); buffer.commit()
+        e.endEncoding(); PresentedFrames.watch(drawable); buffer.present(drawable); buffer.commit()
     }
 
     private func marks(_ fit: SIMD2<Float>, _ s: Float) -> [SIMD4<Float>] {

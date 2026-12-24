@@ -17,6 +17,7 @@ struct SwarmFieldView: View {
                 ForEach(field.nodes) { n in label(n, field, geo.size) }
             }
             .contentShape(Rectangle()).onTapGesture { collab.focus = nil }
+            .overlay(alignment: .topLeading) { if collab.run?.simulated == true { Badge(text: "simulated agents, not a real run").padding(6).allowsHitTesting(false) } }
         }
         .frame(minHeight: 220).clipped()
     }
@@ -289,6 +290,6 @@ final class FieldSurface: NSView {
         }
         e.setVertexBytes(bodies, length: bodies.count * 16, index: 1); e.setVertexBuffer(engine.edges, offset: 0, index: 2)
         e.setRenderPipelineState(engine.body); e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: FieldEngine.dots, instanceCount: field.nodes.count)
-        e.endEncoding(); buffer.present(drawable); buffer.commit()
+        e.endEncoding(); PresentedFrames.watch(drawable); buffer.present(drawable); buffer.commit()
     }
 }

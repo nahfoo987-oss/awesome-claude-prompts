@@ -28,6 +28,12 @@ public struct ProjectMap: Equatable, Sendable {
     /// The languages whose imports are read.
     public static let languages = "Swift, JavaScript, TypeScript, Python, Rust, Go and C"
 
+    /// Only as exact as four bytes a token allows, so small amounts never read as zero or as a precise count.
+    public static func roughTokens(bytes: Int) -> String {
+        let n = (bytes + 2) / 4
+        if n < 100 { return "under 100 tokens" }
+        return "very roughly " + (n < 950 ? "\((n + 50) / 100 * 100)" : "\(((n + 500) / 1000).formatted())k") + " tokens"
+    }
     public static func read(_ project: String, git: String) async -> ProjectMap? {
         // The same list as Git's own: tracked files and new ones, without what the project ignores.
         guard let out = await Subprocess.run(git, ["--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"],

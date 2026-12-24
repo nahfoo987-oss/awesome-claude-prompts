@@ -4,7 +4,7 @@
 #        scripts/genesis-perf.sh trace [renderer]               (records Instruments traces to open in Xcode)
 set -uo pipefail
 cd "$(dirname "$0")/.."
-BIN="$PWD/dist/Hive Terminal.app/Contents/MacOS/HiveTerminal"
+BIN="${HIVE_APP:-$PWD/dist/Hive Terminal.app}/Contents/MacOS/HiveTerminal"
 [ -n "${SKIP_BUILD:-}" ] || scripts/bundle.sh | tail -1
 [ -x "$BIN" ] || { echo "Build failed. Run scripts/bundle.sh to see why."; exit 1; }
 export SHELL=/bin/zsh
@@ -34,14 +34,14 @@ reports = sorted((json.load(open(f)) for f in glob.glob(sys.argv[1] + "/*.json")
 if not reports: sys.exit(1)
 r = reports[0]
 print(f"Display {r['displayHz']} Hz, window {r['window']}, thermal {r['thermal']}, low power {r['lowPower']}")
-print("Screen: how often the picture changed. Hitch: a gap over 25 ms. Main: longest main-thread gap.\n")
-print(f"{'dial':8}{'case':11}{'screen fps':>11}{'median ms':>11}{'p95 ms':>9}{'p99 ms':>9}{'worst ms':>10}{'hitches':>9}{'main ms':>9}{'app CPU':>9}{'Mac GPU':>9}{'app MB':>8}")
+print("Screen: how often the picture changed. Metal: frames of the orb or Swarm that reached the display, by Metal's own report. Hitch: a gap over 25 ms. Main: longest main-thread gap.\n")
+print(f"{'dial':8}{'case':11}{'screen fps':>11}{'Metal fps':>11}{'median ms':>11}{'p95 ms':>9}{'p99 ms':>9}{'worst ms':>10}{'hitches':>9}{'main ms':>9}{'app CPU':>9}{'Mac GPU':>9}{'app MB':>8}")
 for r in reports:
     if r["capture"] != "ok": print(f"{r['renderer']}: frames on screen were {r['capture']}")
     for c in r["cases"]:
         s, m = c.get("shown"), c.get("mainThread")
         f = lambda d, k, n=1: f"{d[k]:.{n}f}" if d else "n/a"
-        print(f"{r['renderer']:8}{c['name']:11}{f(s,'framesPerSecond'):>11}{f(s,'medianMs'):>11}{f(s,'p95Ms'):>9}{f(s,'p99Ms'):>9}{f(s,'longestMs'):>10}{f(s,'hitches',0):>9}{f(m,'longestMs'):>9}{c['appCPUPercent']:>8.1f}%{f(c,'gpuPercent') if c.get('gpuPercent') is not None else 'n/a':>8}%{f(c,'memoryMB',0) if c.get('memoryMB') is not None else 'n/a':>8}")
+        print(f"{r['renderer']:8}{c['name']:11}{f(s,'framesPerSecond'):>11}{f(c.get('presented'),'framesPerSecond'):>11}{f(s,'medianMs'):>11}{f(s,'p95Ms'):>9}{f(s,'p99Ms'):>9}{f(s,'longestMs'):>10}{f(s,'hitches',0):>9}{f(m,'longestMs'):>9}{c['appCPUPercent']:>8.1f}%{f(c,'gpuPercent') if c.get('gpuPercent') is not None else 'n/a':>8}%{f(c,'memoryMB',0) if c.get('memoryMB') is not None else 'n/a':>8}")
         if s and s.get('silentEndMs') is not None and max(s['silentStartMs'], s['silentEndMs']) > 100: print(f"{'':8}  no new picture for {s['silentStartMs']:.0f} ms at the start and {s['silentEndMs']:.0f} ms at the end")
         for k, v in sorted((c.get('switchMs') or {}).items()): print(f"{'':8}  to {k}: " + ' '.join(f'{x:.0f}' for x in v) + ' ms of work until the new screen was committed')
 P

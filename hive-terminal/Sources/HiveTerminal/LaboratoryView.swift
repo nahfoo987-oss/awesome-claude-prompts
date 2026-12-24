@@ -134,7 +134,7 @@ private struct CaseDetail: View {
             Text(c.faulty ? "Has a planted bug" : "Correct").font(.system(size: 12)).foregroundStyle(c.faulty ? Theme.red : Theme.mint).padding(.top, 4)
             ScrollView([.vertical, .horizontal]) {
                 Text(c.added.trimmingCharacters(in: .newlines)).font(Theme.mono(11.5)).foregroundStyle(Theme.dim).lineSpacing(3).textSelection(.enabled).fixedSize().frame(maxWidth: .infinity, alignment: .topLeading)
-            }.scrollIndicators(.never).frame(maxHeight: .infinity).padding(.top, 14)
+            }.scrollIndicators(.never).defaultScrollAnchor(.topLeading, for: .alignment).frame(maxHeight: .infinity).padding(.top, 14)
             Hairline().padding(.vertical, 12)
             if let row {
                 Caption(row.reviewer.title, color: Theme.accent(row.reviewer.family))

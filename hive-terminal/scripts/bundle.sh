@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds "dist/Hive Terminal.app". Signed for this Mac only (ad hoc), so it isn't for distribution.
+# Builds "dist/Hive Terminal.app", or the path in HIVE_APP. Signed for this Mac only (ad hoc), so it isn't for distribution.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
 swift build -c "$CONFIG" --product HiveTerminal
 swift build -c "$CONFIG" --product hive
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
-APP="dist/Hive Terminal.app"
+APP="${HIVE_APP:-dist/Hive Terminal.app}"  # set HIVE_APP to build a candidate without touching the installed app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/HiveTerminal" "$APP/Contents/MacOS/HiveTerminal"
@@ -36,4 +36,4 @@ P
 codesign --force --sign - "$APP/Contents/Helpers/hive"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
-echo "Built $PWD/$APP"
+echo "Built $APP"

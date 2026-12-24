@@ -61,6 +61,13 @@ import Testing
         } }
         #expect(ProjectMap().spots(width: 100, height: 100).isEmpty)
     }
+    @Test func tokenGuessNeverReadsAsZeroOrExact() {
+        #expect(ProjectMap.roughTokens(bytes: 9) == "under 100 tokens")
+        #expect(ProjectMap.roughTokens(bytes: 1_300) == "very roughly 300 tokens")
+        #expect(ProjectMap.roughTokens(bytes: 3_790) == "very roughly 900 tokens")
+        #expect(ProjectMap.roughTokens(bytes: 3_800) == "very roughly 1k tokens")
+        #expect(ProjectMap.roughTokens(bytes: 296_000) == "very roughly 74k tokens")
+    }
     @Test func thisProjectCanBeRead() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
         guard let git = ToolDiscovery.locate("git", in: ["/usr/bin", "/opt/homebrew/bin"]), let m = await ProjectMap.read(root, git: git) else { return }

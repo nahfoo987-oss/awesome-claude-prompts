@@ -1,5 +1,6 @@
 import AppKit
 import HiveCore
+import Metal
 import ScreenCaptureKit
 
 /// `-frameTest <file.json>` measures how smooth Genesis is, then quits. Started by scripts/genesis-perf.sh.
@@ -7,7 +8,7 @@ import ScreenCaptureKit
 /// how regularly the main thread ran. The first counts Core Animation's frames too, which the app can't see itself.
 @MainActor
 final class FrameTest: NSObject {
-    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double; let gpuPercent: Double?; let memoryMB: Double?; let switchMs: [String: [Double]]? }
+    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let presented: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double; let gpuPercent: Double?; let memoryMB: Double?; let switchMs: [String: [Double]]? }
     struct Report: Codable {
         let renderer: String, motion: String, displayHz: Int, window: String, thermal: String, lowPower: Bool
         let capture: String, cases: [Case]
@@ -29,6 +30,7 @@ final class FrameTest: NSObject {
             let settle = UserDefaults.standard.string(forKey: "frameSettle") ?? "66"
             await pause(Double(settle) ?? 66)
             let capture = await beginCapture()
+            PresentedFrames.on = true
             let l = window.contentView!.displayLink(target: self, selector: #selector(tick))
             l.add(to: .main, forMode: .common); link = l
             await pause(1)
@@ -109,15 +111,16 @@ final class FrameTest: NSObject {
 
     private func run(_ name: String, _ work: () async -> Void) async {
         await pause(0.5)
-        ticks = []; switches = [:]; _ = counter.take()
+        ticks = []; switches = [:]; _ = counter.take(); _ = PresentedFrames.take()
         let t = CACurrentMediaTime(), cpu = Self.cpu()
         let began = Date()
         await work()
         let seconds = CACurrentMediaTime() - t, used = Self.cpu() - cpu
+        let presented = PresentedFrames.take()
         // GPU is the whole Mac's, from the same readings the app shows.
         let readings = model.hardware.history.filter { $0.date >= began }
         func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
-        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds, from: t),
+        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds, from: t), presented: FrameStats(times: presented, duration: seconds, from: t),
                           mainThread: FrameStats(times: ticks, duration: seconds, from: t), appCPUPercent: used / seconds * 100,
                           gpuPercent: mean(readings.compactMap(\.gpu)).map { $0 * 100 }, memoryMB: mean(readings.compactMap { $0.appFootprint.map { Double($0) / 1_048_576 } }), switchMs: switches.isEmpty ? nil : switches))
     }
@@ -142,6 +145,22 @@ final class FrameTest: NSObject {
             return "ok"
         } catch { return "not available: \(error.localizedDescription)" }
     }
+}
+
+/// When the orb's or Swarm's own Metal picture reached the display, as Metal reports it. A second witness beside the screen
+/// recording: if only the recording has a gap, the recorder had it. Does nothing outside a frame test.
+enum PresentedFrames {
+    nonisolated(unsafe) static var on = false
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var times: [TimeInterval] = []
+    static func watch(_ d: CAMetalDrawable) {
+        guard on else { return }
+        d.addPresentedHandler { shown in
+            guard shown.presentedTime > 0 else { return }  // 0 means it was dropped
+            lock.lock(); times.append(shown.presentedTime); lock.unlock()
+        }
+    }
+    static func take() -> [TimeInterval] { lock.lock(); defer { times = []; lock.unlock() }; return times }
 }
 
 final class FrameCounter: NSObject, SCStreamOutput, @unchecked Sendable {
