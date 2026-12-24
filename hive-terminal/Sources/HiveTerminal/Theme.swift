@@ -19,6 +19,21 @@ enum Theme {
     static let mint = c(0x89BD97), mintGround = c(0x264133)
     static let violet = c(0xA39BCD), amber = c(0xFABD84), sky = c(0xAABFD3), red = c(0xE58B85)
 
+    /// Genesis. The orb's own particle colours are in OrbView's shader.
+    static let champagne = c(0xE8CFA6)
+
+    /// One colour family for each workspace.
+    static func accent(_ workspace: WorkspaceKind) -> SwiftUI.Color {
+        switch workspace {
+        case .genesis: champagne
+        case .shell: c(0xD9DCE2)
+        case .swarm: c(0xC9A8E0)
+        case .observatory: c(0x7CC7E8)
+        case .laboratory: c(0x86C9A4)
+        default: ink
+        }
+    }
+
     static let titlebar = ns(0x2E2F34), groundNS = ns(0x0E0F13)
 
     static func accent(_ family: AgentFamily?) -> SwiftUI.Color {

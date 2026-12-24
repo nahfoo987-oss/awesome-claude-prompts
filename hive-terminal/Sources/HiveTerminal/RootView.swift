@@ -84,7 +84,7 @@ struct WorkspaceSwitch: View {
                 let on = model.state.workspace == k
                 Button { model.show(k) } label: {
                     HStack(spacing: 5) {
-                        WorkspaceGlyph(kind: k, color: on ? Theme.ink : Theme.dim).scaleEffect(0.75)
+                        WorkspaceGlyph(kind: k, color: on ? Theme.accent(k) : Theme.dim).scaleEffect(0.75)
                         Text(k.title).font(.system(size: 11)).foregroundStyle(on ? Theme.ink : Theme.dim)
                     }.padding(.horizontal, 6).frame(height: 20).background(on ? Theme.line.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])

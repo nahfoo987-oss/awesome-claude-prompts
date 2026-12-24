@@ -24,7 +24,9 @@ Built: the collaboration core, the `hive` command and the Swarm conversation vie
 
 | Check | Result |
 | --- | --- |
-| Core tests on Linux, stand-in agents | All pass (71 now). An earlier set of 70 was repeated 30 times. One earlier run, straight after a full build, failed because a Git command in the test setup took over 20 s. Cause not found. |
+| Core tests on Linux, stand-in agents | 77 of 77. The rare Git timeout is explained: on Linux, Foundation's `Process` learns that a command ended through a socket that a neighbouring child could inherit, so a finished command looked hung until the neighbour ended. `Subprocess` now starts helpers itself, and `SpawnRaceTests` covers it. The timeout wasn't raised. |
+| M5, commit 7366364 | 74 of 74 core tests |
+| Real Claude Code with local reviewers on the M5 | Four runs on copies of a small project, all awaiting the owner's approval. In one, the independent check failed, Claude Code corrected its change, and round 2 passed. Results and a reviewer mistake: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md) |
 | macOS 15 on Apple Silicon CI, commit 78026d7 | 74 of 74 core tests including the sandbox ones, 66 of 66 driven checks. The Swarm checks use stand-in agents. Layout faults seen in those screenshots were fixed afterwards. |
 | Real Claude Code and Codex on one task | **Not done.** Codex on the M5 is at its usage limit until 26 December 2026, 2:53 PM local time. |
 
@@ -46,16 +48,33 @@ The ring now shows a true 60 seconds and turns once a minute, so it takes a minu
 
 `scripts/genesis-perf.sh` compares the old dial (`-dial canvas`), the new one (`-dial layers`) and a Metal version (`-dial metal`) in four cases: still, typing, resizing and switching workspaces. `scripts/genesis-perf.sh trace` records Instruments traces. The old dial can go once the M5 comparison is done.
 
-**First M5 result, old dial only** (commit e3de632, on battery, 60 Hz display, 1208 x 860 points at 2x):
+**Measured on the M5** (commit 7366364, battery about 11%, 60 Hz, 1208 x 860 points at 2x, no thermal limit). Screen figures come from ScreenCaptureKit, and a hitch is a gap over 25 ms.
 
-| Case | Main thread | Longest gap | CPU, one core |
-| --- | --- | --- | --- |
-| Still | 60.0 fps | 28.5 ms | 31.1% |
-| Typing | 60.1 fps | not recorded here | 33.6% |
-| Resizing | **20.1 fps** | 133.6 ms | 100% |
-| Switching workspaces | 55.5 fps | 89.7 ms | 26.8% |
+| Dial | Case | Screen fps | p95 ms | Worst ms | Hitches | App CPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| Old (canvas) | still | 13.7 | 101.4 | 946.5 | 97 | 2.7% |
+| | typing | 15.5 | 87.6 | 101.0 | 91 | 10.2% |
+| | resizing | 57.0 | 20.9 | 68.6 | 9 | 54.9% |
+| | switching | 19.5 | 231.5 | 397.1 | 52 | 10.5% |
+| Layers | still | 60.0 | 17.1 | 19.1 | 0 | 2.8% |
+| | typing | 60.0 | 17.8 | 19.1 | 0 | 11.5% |
+| | resizing | 60.1 | 17.4 | 18.0 | 0 | 42.0% |
+| | switching | **36.5** | 107.2 | 431.2 | 31 | 12.6% |
+| Metal ring | still | 60.0 | 17.2 | 18.4 | 0 | 7.6% |
+| | typing | 60.0 | 17.8 | 19.1 | 0 | 16.0% |
+| | resizing | 59.9 | 17.6 | 18.6 | 0 | 42.3% |
+| | switching | **35.9** | 90.1 | 432.6 | 38 | 13.0% |
 
-The script then hung, so there is nothing yet for the new dial. The test asked the app to quit from a main-actor task that quitting itself waits for. Fixed in 2e5c92d. The screen-capture figure read about 60 fps in every case, even for a dial with no animation, so it can't yet be used to tell dials apart.
+The app quit normally after all three runs. Switching workspaces still has gaps: the main thread stops for about 80 ms, probably because each switch rebuilds the whole view. Shell being still explains part of the lower rate. GPU and memory weren't recorded in that run. The script records them now.
+
+## Genesis orb: built, not yet seen on a Mac
+
+`Orb.swift` in HiveCore holds the geometry, `OrbView.swift` the Metal renderer, pointer input and inspector. It replaces the flat dial as the default. `-dial layers`, `metal` and `canvas` still work, for comparison.
+
+- Particles are made once and stay in one GPU buffer. The shader turns, opens and dims them. Only the CPU and memory trace is rebuilt, once per reading.
+- Measured: the CPU and memory trace, core brightness (CPU now), and the nodes, which are real agents, projects and sessions. Decoration: shells, filaments and the Lorenz attractor. The help text says so.
+- Drag turns it, scroll or pinch zooms, double-click opens the core, hovering names a node, and clicking pins an inspector.
+- The look was judged from a software preview with the same maths. **Compiling, frame pacing, GPU load and pointer input still have to be checked on a Mac.**
 
 Added in I.1: identity plate instead of the large Genesis heading, new label and reading typography, lighter panels, four collapsible and movable instrument modules with saved arrangement, project explorer with guides, folder change markers and hover, tabs with agent marks and split buttons, Antigravity CLI support, `--metrics`, `--doctor` and `scripts/validate.sh`.
 
@@ -83,7 +102,7 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 
 - `Sources/HiveCore`: layout tree, saved state, history, launchers, discovery, Ollama, palette ranking, termination, and the Abundance backends (`Abundance`, `StatusLine`, `TaskQueue`, `Routing`, `ContextBudget`).
 - `Sources/HiveCore/Collaboration`: agent review runs. `Sources/HiveCommand`: the `hive` command.
-- `Sources/HiveTerminal`: `CollabModel` and `SwarmView` (review runs), `AppModel` (all behaviour), `TerminalSession`, `PaneGrid`, `ShellView`, `GenesisView`, `GenesisDial`, `FrameTest` (`-frameTest`), `Theme` and `Glyphs` (design system), `HardwareMonitor`, `Diagnostics` (`--metrics`, `--doctor`), `Verifier` (debug builds only).
+- `Sources/HiveTerminal`: `CollabModel` and `SwarmView` (review runs), `AppModel` (all behaviour), `TerminalSession`, `PaneGrid`, `ShellView`, `GenesisView`, `GenesisDial`, `OrbView`, `FrameTest` (`-frameTest`), `Theme` and `Glyphs` (design system), `HardwareMonitor`, `Diagnostics` (`--metrics`, `--doctor`), `Verifier` (debug builds only).
 - `scripts/bundle.sh` builds the app. `scripts/drive.sh <folder>` drives the debug app through two launches. `scripts/measure.sh <folder>` measures the release app. `scripts/compare-metrics.py <binary>` checks readings against macOS tools. `scripts/validate.sh` runs all of them into one report.
 
 ## Project Abundance
@@ -92,7 +111,8 @@ Benchmarking, checkpoints, compute discovery, provider availability, task queue,
 
 ## Not done or not known
 
-- Genesis frame pacing on the M5, before and after.
+- The Genesis orb on any Mac, and smooth workspace switching.
+- The new `Subprocess` on macOS, including the login-shell lookup.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.
 - Hardware readings against macOS tools on the M5: not in the owner's message.
@@ -102,6 +122,6 @@ Benchmarking, checkpoints, compute discovery, provider availability, task queue,
 ## Continue
 
 1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` screenshots.
-2. On the M5, run `scripts/genesis-perf.sh`, on power, and record the new dial's table here.
-3. On the M5, run a real review on a copy of a small project. Until Codex's limit resets, only a local model can be the reviewer, which doesn't meet the II.1 milestone.
+2. On the M5, on power, run the core tests, then `scripts/genesis-perf.sh`, and record the orb's table here. Look at it before styling anything else.
+3. Run the known-bug test for local reviewers. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
 4. Then II.2 in [PHASE2.md](PHASE2.md).

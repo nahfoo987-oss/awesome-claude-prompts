@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// how regularly the main thread ran. The first counts Core Animation's frames too, which the app can't see itself.
 @MainActor
 final class FrameTest: NSObject {
-    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double }
+    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double; let gpuPercent: Double?; let memoryMB: Double? }
     struct Report: Codable {
         let renderer: String, motion: String, displayHz: Int, window: String, thermal: String, lowPower: Bool
         let capture: String, cases: [Case]
@@ -77,10 +77,15 @@ final class FrameTest: NSObject {
         await pause(0.5)
         ticks = []; _ = counter.take()
         let t = CACurrentMediaTime(), cpu = Self.cpu()
+        let began = Date()
         await work()
         let seconds = CACurrentMediaTime() - t, used = Self.cpu() - cpu
+        // GPU is the whole Mac's, from the same readings the app shows.
+        let readings = model.hardware.history.filter { $0.date >= began }
+        func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
         cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds),
-                          mainThread: FrameStats(times: ticks, duration: seconds), appCPUPercent: used / seconds * 100))
+                          mainThread: FrameStats(times: ticks, duration: seconds), appCPUPercent: used / seconds * 100,
+                          gpuPercent: mean(readings.compactMap(\.gpu)).map { $0 * 100 }, memoryMB: mean(readings.compactMap { $0.appFootprint.map { Double($0) / 1_048_576 } })))
     }
 
     private static func cpu() -> Double {

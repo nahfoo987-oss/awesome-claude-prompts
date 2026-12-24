@@ -66,7 +66,7 @@ Checked with real calls on the target Mac on 24 December 2026, except where note
 | Structured reply | Yes | Yes | Yes | Unknown |
 
 - Codex has no structured code for a usage limit. Hive recognises the wording of `turn.failed`, which can change.
-- With its default features on, Codex sent 264,923 tokens for one tiny request to a local model. With the features a reviewer doesn't need switched off, the same request took 1,624. Both are Ollama's counts. The effect on hosted Codex isn't measured.
+- With its default features on, Codex sent 264,923 tokens for one tiny request to a local model. With the features a reviewer doesn't need switched off, the same request took 1,624. Both are Ollama's counts. That saving applies to local models only: with its hosted model Codex loads tools on demand. See [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md).
 
 ## Security and permissions
 

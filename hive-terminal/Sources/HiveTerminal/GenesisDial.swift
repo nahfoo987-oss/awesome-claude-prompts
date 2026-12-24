@@ -4,11 +4,11 @@ import Metal
 import os
 import SwiftUI
 
-/// `-dial layers` (default), `-dial metal`, or `-dial canvas`, the drawing used up to commit c11fc27.
-/// The other two are kept so all three can be measured on the same Mac. See scripts/genesis-perf.sh.
+/// `-dial orb` (default), or one of the flat dials it replaced: `layers`, `metal`, and `canvas`, used up to commit c11fc27.
+/// The old ones are kept so all can be measured on the same Mac. See scripts/genesis-perf.sh.
 enum DialRenderer: String {
-    case layers, metal, canvas
-    static let current = UserDefaults.standard.string(forKey: "dial").flatMap(DialRenderer.init) ?? .layers
+    case orb, layers, metal, canvas
+    static let current = UserDefaults.standard.string(forKey: "dial").flatMap(DialRenderer.init) ?? .orb
 }
 
 /// Reads the live values, so a new reading redraws this view and nothing around it.

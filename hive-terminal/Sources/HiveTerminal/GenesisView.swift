@@ -36,7 +36,11 @@ struct GenesisView: View {
         }
     }
     @ViewBuilder private var dialView: some View {
-        if DialRenderer.current == .canvas { CanvasDial(model: model) } else { LiveDial(model: model) }
+        switch DialRenderer.current {
+        case .orb: LiveOrb(model: model)
+        case .canvas: CanvasDial(model: model)
+        case .layers, .metal: LiveDial(model: model)
+        }
     }
 }
 
@@ -98,6 +102,17 @@ struct DialGround: View, Equatable {
             guard limit > 0 else { return }
             // The circle that carries the four diamonds.
             let rim = limit * DialGrid.scale, d = rim * 1.39
+            if DialRenderer.current == .orb {
+                // The orb brings its own geometry, so the ground stays almost empty: axes and a faint warmth.
+                g.fill(Path(ellipseIn: CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)), with: .radialGradient(Gradient(colors: [Theme.champagne.opacity(0.05), .clear]), center: c, startRadius: 0, endRadius: d))
+                var axes = Path()
+                for s in [-1.0, 1.0] {
+                    axes.move(to: CGPoint(x: c.x + s * rim * 1.1, y: c.y)); axes.addLine(to: CGPoint(x: c.x + s * rim * 1.32, y: c.y))
+                    axes.move(to: CGPoint(x: c.x, y: c.y + s * rim * 1.07)); axes.addLine(to: CGPoint(x: c.x, y: c.y + s * rim * 1.17))
+                }
+                g.stroke(axes, with: .color(Theme.line), lineWidth: 1)
+                return
+            }
             g.stroke(Path(ellipseIn: CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)), with: .color(Theme.border), lineWidth: 1)
             var rays = Path()
             func p(_ a: Double, _ k: Double) -> CGPoint { CGPoint(x: c.x + cos(a) * k, y: c.y + sin(a) * k) }
