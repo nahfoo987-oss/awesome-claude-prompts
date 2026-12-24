@@ -316,5 +316,6 @@ Next work, not started: [ACTIVITY-PLAN.md](ACTIVITY-PLAN.md).
 1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` and `abundance-*` screenshots.
 2. On the M5, on power, after the owner approves the commit: build, run the core tests and driven checks, run `scripts/genesis-perf.sh`, and replace the installed app.
 3. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
-4. Council and Collaborative Engineering wait for the owner's illustrations.
-5. The four finished runs on the M5 wait for the owner's approval. Don't merge them.
+4. Several agents at once in Swarm: the owner chose this on 24 December 2026. Each agent works on its own part in its own worktree, and nothing is merged without approval. Finish the validation first, then show the owner a short design. Don't build before they approve it. Measure one agent on the same task too, or the result says nothing about efficiency.
+5. Council and Collaborative Engineering wait for the owner's illustrations.
+6. The four finished runs on the M5 wait for the owner's approval. Don't merge them.
