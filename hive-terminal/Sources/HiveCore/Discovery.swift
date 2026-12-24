@@ -156,6 +156,8 @@ public struct GitStatus: Equatable, Sendable {
     public var ahead = 0
     public var behind = 0
     public var changes: [String: Change] = [:]
+    /// The most serious change inside each folder, worked out once per reading rather than on every redraw.
+    public private(set) var folders: [String: Change] = [:]
 
     public static func read(_ path: String, git: String) async -> GitStatus? {
         // Optional locks off, so this never collides with a git command the user is running.
@@ -163,6 +165,18 @@ public struct GitStatus: Equatable, Sendable {
                                        directory: path, timeout: 8)
         guard let out, out.status == 0 else { return nil }
         return parse(out.stdout)
+    }
+
+    private mutating func summarizeFolders() {
+        let order: [Change] = [.conflicted, .deleted, .modified, .added, .untracked]
+        for (path, change) in changes {
+            var folder = path
+            while let slash = folder.lastIndex(of: "/") {
+                folder = String(folder[..<slash])
+                if let old = folders[folder], order.firstIndex(of: old)! <= order.firstIndex(of: change)! { break }
+                folders[folder] = change
+            }
+        }
     }
 
     public static func parse(_ text: String) -> GitStatus {
@@ -186,6 +200,7 @@ public struct GitStatus: Equatable, Sendable {
                 if p.count == 11 { s.changes[String(p[10])] = .conflicted }
             }
         }
+        s.summarizeFolders()
         return s
     }
     private static func kind(_ xy: Substring) -> Change {

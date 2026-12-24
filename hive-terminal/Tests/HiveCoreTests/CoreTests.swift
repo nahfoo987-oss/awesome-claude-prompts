@@ -209,6 +209,10 @@ func temporaryDirectory() -> URL {
         let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: json))
         #expect(old.instruments == nil)
     }
+    @Test func foldersShowTheirMostSeriousChange() {
+        let s = GitStatus.parse("? a/new/x.txt\0? a/top.txt\01 .D N... 1 1 1 a b a/deep/er/gone.txt\0? b/\0")
+        #expect(s.folders == ["a": .deleted, "a/new": .untracked, "a/deep": .deleted, "a/deep/er": .deleted, "b": .untracked])
+    }
     @Test func antigravityIsPreferredOverGeminiCLI() {
         let agy = DiscoveredTool(name: "agy", path: "/a", version: nil), old = DiscoveredTool(name: "gemini", path: "/g", version: nil)
         #expect(AgentFamily.gemini.tool(in: [old, agy]) == agy)

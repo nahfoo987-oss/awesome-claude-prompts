@@ -200,12 +200,10 @@ struct FilesView: View {
         }.buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
-    /// The most serious change inside a folder, so it can be seen while the folder is closed.
+    /// Shows changes inside a folder while it is closed.
     private func changeInside(_ path: String) -> GitStatus.Change? {
-        guard let root = model.state.projectPath, let git = model.git, path.hasPrefix(root + "/") else { return nil }
-        let prefix = path.dropFirst(root.count + 1) + "/"
-        let inside = git.changes.filter { $0.key.hasPrefix(prefix) }.values
-        return [.conflicted, .deleted, .modified, .added, .untracked].first { inside.contains($0) }
+        guard let root = model.state.projectPath, path.hasPrefix(root + "/") else { return nil }
+        return model.git?.folders[String(path.dropFirst(root.count + 1))]
     }
     private func letter(_ c: GitStatus.Change) -> (String, Color) {
         switch c {

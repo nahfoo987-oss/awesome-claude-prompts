@@ -56,7 +56,7 @@ The panel beside the terminal has four modules: agent matrix, system, output and
 scripts/validate.sh
 ```
 
-It takes about 15 minutes, installs nothing and uses a throwaway data folder. It compares every hardware reading with macOS tools, looks for each agent, drives the app with real key events, and measures CPU, memory and the Metal renderer. It opens windows and types, so leave the keyboard alone. Agents are started but sent no prompt. The report goes to `validation/report.txt`. For agents and hardware readings only, add `quick`.
+It takes about 15 minutes, installs nothing and uses a throwaway data folder. It compares CPU, memory and swap readings with macOS tools (GPU has only one source, so it can't be checked independently), looks for each agent, drives the app with real key events, and measures CPU, memory and the Metal renderer. It opens windows and types, so leave the keyboard alone. Agents are started but sent no prompt. The report goes to `validation/report.txt`. For agents and hardware readings only, add `quick`.
 
 ## Tests
 
