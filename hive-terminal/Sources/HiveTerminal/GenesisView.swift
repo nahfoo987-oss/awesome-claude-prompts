@@ -85,10 +85,9 @@ struct Dial: View {
         let history = Array(model.hardware.history)
         let ready = AgentFamily.allCases.map { model.agentState($0).isReady }
         let span = max(history.count - 1, 0) * Int(HardwareMonitor.interval)
-        // Padded, so the lettering doesn't shift round the ring when a number gains a digit.
-        func pad(_ s: String, _ n: Int) -> String { String(repeating: " ", count: max(0, n - s.count)) + s }
+        let window = pad(String(span), 3), cpu = pad(Format.percent(latest.cpu), 6), memory = pad(Format.gigabytes(latest.memoryUsed), 7)
         let text = [
-            "HIVE GENESIS", "WINDOW: \(pad("\(span)", 3)) S", "CPU: \(pad(Format.percent(latest.cpu), 6))", "MEM: \(pad(Format.gigabytes(latest.memoryUsed), 7)) OF \(Format.gigabytes(latest.memoryTotal))",
+            "HIVE GENESIS", "WINDOW: \(window) S", "CPU: \(cpu)", "MEM: \(memory) OF \(Format.gigabytes(latest.memoryTotal))",
             "PRESSURE: \(latest.pressure?.name ?? "n/a")", "THERMAL: \(latest.thermal.isEmpty ? "n/a" : latest.thermal)",
             "AGENTS READY: \(ready.filter { $0 }.count) OF 4", "PROJECTS: \(model.projects.count)", "SESSIONS RUNNING: \(model.runningCount)",
         ].joined(separator: " // ").uppercased() + " // "
@@ -106,6 +105,9 @@ struct Dial: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU \(Format.percent(latest.cpu)), memory \(Format.gigabytes(latest.memoryUsed)) used")
     }
+
+    /// Padded, so the lettering doesn't shift round the ring when a number gains a digit.
+    private func pad(_ s: String, _ n: Int) -> String { String(repeating: " ", count: max(0, n - s.count)) + s }
 
     private func curved(_ s: String, _ g: inout GraphicsContext, _ c: CGPoint, _ r: Double, size: Double) {
         // Repeated as often as it fits, then sized so the lettering closes the circle evenly.
