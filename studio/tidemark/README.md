@@ -1,5 +1,7 @@
 # Tidemark production workspace
 
+> **Moved.** Tidemark now lives in its own private repository. This copy is frozen; don't work from it.
+
 What Relay Studio needs to run Tidemark: the production documents agents read, the department list, and skill notes.
 Ebb Run (`../../ebb-run`) is the first slice.
 

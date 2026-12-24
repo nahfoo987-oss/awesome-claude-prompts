@@ -1,5 +1,7 @@
 # Waiting for the owner
 
+> **Moved.** Tidemark now lives in its own private repository. This copy is frozen; don't work from it.
+
 Four finished pieces from the first studio run, 23 December 2026. Each passed its checks and an independent AI review. **None is merged into Ebb Run, and none has been opened in Roblox Studio.**
 
 | Piece | Read first |
