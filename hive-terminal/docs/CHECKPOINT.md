@@ -159,16 +159,98 @@ The owner approved a reference sheet for all workspaces, then changed the agent 
 
 103 of 103 core tests, 71 of 73 driven checks. Both failures were faults in the checks, fixed since. Installed on the owner's Mac. The orb was still at 60.0 fps with no gap over 25 ms while still, typing and resizing. Switching workspaces had gaps up to 385 ms. Idle: Swarm 1.17% of one core and 79 MB, Abundance 0.04% and 61 MB, Genesis 4.60% and 146 MB, Shell 0.69% and 69 MB.
 
-## CI on commit 40c6300
+## M5 validation of commit 40c6300: not passed as it stood
 
-macOS 26 on Apple Silicon: 121 of 121 core tests, 86 of 86 driven checks. Intel: core tests passed. Screenshots of every workspace were looked at. Small faults seen there and not fixed yet: Laboratory's code sample sits in the middle of its panel, Atlas says "0k tokens" for tiny folders, and its amber for changed files is too close to the normal point colour.
+24 December 2026, battery at about 80%, macOS 27.2, 60 Hz, window 1209 x 860 at 2x, no thermal limit. The app wasn't installed, because Codex failed (below). The fixes are in the commits after it and need a run on the M5 before anything is replaced.
 
-Next work: [ACTIVITY-PLAN.md](ACTIVITY-PLAN.md).
+| Check | Result |
+| --- | --- |
+| Core tests | 121 of 121 |
+| Driven checks | 83 of 83 reported, Gemini skipped because it isn't installed. **One pass was false:** Codex had exited with code 1. |
+| CI, macOS 26 on Apple Silicon | 121 of 121 and 86 of 86. Intel: core tests passed. |
+
+### Faults found
+
+| Fault | Cause | State |
+| --- | --- | --- |
+| Codex doesn't start with the Engineering, Research or Minimal profile: `invalid transport in mcp_servers.codex_app` | Hive switched off every server Codex lists. Codex refuses to start when told to switch off one that has no entry in its own settings. Reproduced with codex-cli 0.180.0 on Linux. The version installed before has it too. | Fixed: Hive tries first, leaves such a server alone and names it. Old lists are asked for again. Two tests. |
+| The driven check called that a launch | It accepted any exit that printed something | Fixed: an exit with an error message fails |
+| The driven checks used the first project on the Mac, and made and removed a file in it | `scripts/drive.sh` had no project of its own | Fixed: it makes one. The final screenshot shows the file gone and no changes in the project. |
+| Laboratory's code sample in the middle of its panel | Scroll content is centred by default | Fixed |
+| Atlas says "0k tokens" | Rounding | Fixed: small amounts read "under 100 tokens" |
+| Atlas's changed files hard to tell apart | Two warm tones | Fixed: other files are neutral, changed ones are amber with a ring |
+
+### Frames
+
+Hitch: a gap over 25 ms. GPU is the whole Mac's, with the recording in it. Swarm's two rows use an invented run on screen.
+
+| Case | Screen fps | p95 ms | Worst ms | Hitches | App CPU | Mac GPU | Memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Genesis still | 60.0 | 17.3 | 18.5 | 0 | 9.2% | 55% | 144 MB |
+| Genesis typing | 60.0 | 17.9 | 19.3 | 0 | 16.5% | 54% | 145 MB |
+| Genesis resizing | 59.9 to 60.0, see below | 17.5 to 18.1 | 23 | 0 | 38.7% | 42% | 279 MB |
+| Shell and Genesis in turn | 35.7 | 96.7 | 266 | 41 | 13.5% | 48% | 210 MB |
+| Swarm, agents working | 60.1 | 17.3 | 21.0 | 0 | 8.4% | 50% | 172 MB |
+| Swarm, 16 messages | 60.1 | 17.4 | 20.4 | 0 | 12.0% | 49% | 157 MB |
+| Genesis and Swarm in turn | 57.4 | 17.9 | 74.9 | 10 | 17.2% | 52% | 204 MB |
+
+- **Unexplained:** in one of eight runs, resizing Genesis gave no new picture for 6.9 seconds. The main thread kept running. Seven later runs were clean, five of them watched by a second recorder. The recorder is the likely cause, but that isn't proven. The frame test now also counts the frames Metal reports as shown, which will settle it if it happens again. Resizing CPU, GPU and memory above are from that run.
+- In one of the seven later runs, Genesis standing still ran at 17 fps, 8 seconds after launch. The other six were at 60.
+- Shell and Genesis in turn is no worse than before: 36 to 40 fps with the old version, 36 to 37 with the new one. Shell is a still picture, which is part of the gaps.
+
+### Swarm with real agents
+
+A small sample repository and a data folder of its own. Claude Code fixed `merge()`, another Claude Code wrote tests without seeing the change, and qwen3:8b asked for a file and then approved. 53 seconds, nothing merged. Measured from outside the app in slices of 5 seconds:
+
+| While | Screen fps | Worst ms | Hitches in 5 s | App CPU | Mac GPU |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code works | 59.6 to 60.0 | 28.9 | 0 to 1 | 6% | 47 to 50% |
+| The local model works | 59.2 to 59.9 | 72.1 | 1 to 3 | 4 to 6% | 75 to 98% |
+| The run is over | stops | | | 0.1% | 5 to 9% |
+
+Memory was 125 to 130 MB, then 84 MB. Tokens as reported: Claude Code 24,843 in (18,074 of them cached) and 1,809 out, qwen3:8b 1,990 in and 202 out. Claude Code's own list price estimate is $0.094. That isn't a bill, and nothing is known about the subscription's share.
+
+**qwen3:8b's approval is worth nothing.** The same hour it approved all six planted bugs in the known-bug test. In this run, Hive's check and the independent tests are what count.
+
+### Idle, on copies of real records
+
+| | Genesis | Shell | Swarm | Abundance | Observatory | Atlas | Laboratory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CPU, % of one core | 2.25 | 0.95 | 0.25 | 0.08 | 0.08 | 0.20 | 0.08 |
+| Memory, MB | 140 | 57 | 68 | 55 | 46 | 48 | 32 |
+
+### Real data and simulated data
+
+- Observatory showed Claude 142,652 in and 8,641 out, local models 19,203 in and 872 out. A separate count of the stored records gives the same numbers.
+- Atlas read this repository, and Laboratory showed the qwen3:8b test above.
+- The app itself makes no invented data. Only the driven checks and the frame test do. Simulated runs are left out of Observatory and Abundance, and are marked in Swarm's list, in the `hive` command and now on the picture itself.
+- Logos, agent colours and the winter look were checked in the M5 screenshots. Codex's blue and orange Claude are as chosen.
+- Logo permission isn't settled: [NOTICES.md](NOTICES.md).
+
+Screenshots are on the owner's Mac only, because they show private project names: `~/Library/Application Support/Hive Terminal Backups/validation-40c6300`.
+
+### Do it again
+
+Run in `hive-terminal`. Keep your hands off the keyboard for the second and fourth.
+
+```bash
+swift test
+scripts/drive.sh /tmp/hive-drive
+HIVE_APP="/tmp/hive-candidate/Hive Terminal.app" scripts/bundle.sh
+HIVE_APP="/tmp/hive-candidate/Hive Terminal.app" SKIP_BUILD=1 scripts/genesis-perf.sh /tmp/hive-perf orb
+swiftc -O scripts/window-frames.swift -o /tmp/window-frames
+/tmp/window-frames PID 60 5
+HIVE_HOME=/tmp/hive-lab .build/release/hive calibrate ollama:qwen3:8b
+```
+
+`HIVE_APP` builds a candidate without touching the installed app. For real agents, start `hive review` and the candidate with the same `HIVE_HOME`, then run `window-frames` with the app's process number.
+
+Next work, not started: [ACTIVITY-PLAN.md](ACTIVITY-PLAN.md).
 
 ## Not done or not known
 
-- The Swarm picture's frame pacing on the M5 while agents work. `-frameTest` now has cases for it, with an invented run on screen.
-- Seasons, logos, Observatory, Atlas and Laboratory on the M5.
+- The fixes made after 40c6300, on the M5. Codex in particular hasn't started there with a lean profile yet.
+- Swarm with Codex as one of the agents.
 - Until this commit the command palette could keep showing old rows after typing, so Return could run something other than the highlighted row. Seen in a CI screenshot. The driven check read only the typed text, so it had passed.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.

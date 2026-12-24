@@ -33,7 +33,9 @@ public struct AgentInventory: Codable, Equatable, Sendable {
         var plugin: String? { name.contains(":") ? String(name.prefix { $0 != ":" }) : nil }
     }
     public var servers: [String], skills: [Skill], plugins: [String]
-    public init(servers: [String] = [], skills: [Skill] = [], plugins: [String] = []) { self.servers = servers; self.skills = skills; self.plugins = plugins }
+    /// Servers the agent lists but refuses to start with when they're switched off by name. Nil means Hive never tried.
+    public var fixed: [String]?
+    public init(servers: [String] = [], skills: [Skill] = [], plugins: [String] = [], fixed: [String]? = nil) { self.servers = servers; self.skills = skills; self.plugins = plugins; self.fixed = fixed }
 }
 
 public struct LaunchProfile: Codable, Equatable, Hashable, Sendable {
@@ -117,16 +119,19 @@ public struct ProfilePlan: Equatable, Sendable {
     private static func codex(_ p: LaunchProfile, _ have: AgentInventory) -> ProfilePlan {
         let servers = p.id == .minimal ? [] : p.selection.servers.filter(have.servers.contains)
         var a = ["--disable", "apps", "--disable", "plugins"], notes: [String] = []
-        for s in have.servers where !servers.contains(s) { a += ["-c", "mcp_servers.\(key(s)).enabled=false"] }
+        let fixed = have.fixed ?? []
+        for s in have.servers where !servers.contains(s) && !fixed.contains(s) { a += off(s) }
         if p.id != .research { a += ["--disable", "browser_use", "--disable", "computer_use", "--disable", "image_generation", "-c", "web_search=\"disabled\""] }
         if p.id == .minimal { a += ["--disable", "multi_agent", "-c", "skills.include_instructions=false"] }
         else if p.selection.skills.isEmpty { a += ["-c", "skills.include_instructions=false"] }
         else { notes.append("Codex is told about all its skills when any is picked.") }
+        if !fixed.isEmpty { notes.append("Codex doesn’t let one launch switch off \(fixed.joined(separator: ", ")). Apps and plugins are off, which is where such servers usually come from.") }
         notes.append("Codex keeps its shell in every profile. Its own sandbox and approvals still apply.")
         let missing = p.selection.servers.filter { !have.servers.contains($0) }
         if !missing.isEmpty { notes.append("Not found, so not included: \(missing.joined(separator: ", ")).") }
         return ProfilePlan(profile: p.id, arguments: a, notes: notes)
     }
+    fileprivate static func off(_ server: String) -> [String] { ["-c", "mcp_servers.\(key(server)).enabled=false"] }
     private static func key(_ s: String) -> String {
         s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } ? s : "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
@@ -172,12 +177,21 @@ extension AgentInventory {
         }
         return list.compactMap { $0["id"] as? String }.sorted()
     }
+    /// Apps and plugins are off in every lean profile, so only servers left after that are listed.
     public static func codex(_ path: String, environment: [String: String]) async throws -> AgentInventory {
-        guard let out = await Subprocess.run(path, ["mcp", "list", "--json"], environment: environment, timeout: 30, limit: 4 << 20), out.status == 0,
+        let lean = ["--disable", "apps", "--disable", "plugins"]
+        guard let out = await Subprocess.run(path, lean + ["mcp", "list", "--json"], environment: environment, timeout: 30, limit: 4 << 20), out.status == 0,
               let list = (try? JSONSerialization.jsonObject(with: Data(out.stdout.utf8))) as? [[String: Any]] else {
             throw MicroscopeError.noAnswer("Codex didn’t list its servers, so Hive can’t switch them off for a launch.")
         }
-        return AgentInventory(servers: list.compactMap { $0["name"] as? String }.sorted())
+        let servers = list.compactMap { $0["name"] as? String }.sorted()
+        // Codex won't start at all when told to switch off a server that has no entry in its own settings. So Hive tries first.
+        func accepts(_ names: [String]) async -> Bool {
+            await Subprocess.run(path, lean + names.flatMap(ProfilePlan.off) + ["mcp", "list", "--json"], environment: environment, timeout: 30, limit: 4 << 20)?.status == 0
+        }
+        var fixed: [String] = []
+        if !servers.isEmpty, await !accepts(servers) { for s in servers where await !accepts([s]) { fixed.append(s) } }
+        return AgentInventory(servers: servers, fixed: fixed)
     }
 }
 

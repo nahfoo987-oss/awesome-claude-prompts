@@ -10,11 +10,22 @@ How Hive uses them:
 - They're never tinted, given a glow or animated, whatever an agent is doing and whatever the season is. An agent’s colour (Claude orange, Codex blue, Gemini purple, Ollama white) is in Hive’s own body, name and selection corners round the mark.
 - **Season > Show Provider Logos** turns them off everywhere. Hive's own bodies and names are enough to tell agents apart.
 
-What the owners' published rules say, as read on 24 December 2026:
+### Permission: not settled
 
-- Anthropic's trademark guidelines allow use of its marks only as Anthropic permits and in materials it approves beforehand, and don't allow changes to them. **Hive has no such approval.** Ask before distributing the app: marketing@anthropic.com.
-- OpenAI's brand page asks for its marks to be used as provided, with clear space, without unapproved colours or effects, and in line with its terms or with permission. The mark here comes from the icon set below, not from OpenAI's own download.
-- Google's and Ollama's rules for these marks weren't checked in detail.
+The owners' pages were read again on 24 December 2026. This is a reading of public pages, not legal advice.
+
+| Mark | What the owner's page says | Hive today |
+| --- | --- | --- |
+| Claude | Only as Anthropic permits, only in material it approves beforehand, with images it supplies, and no change of colour, font or proportion ([guidelines](https://www.anthropic.com/legal)) | **No approval.** The white outline isn't an image Anthropic supplied. |
+| Codex | Under OpenAI's usage terms or with separate permission. Use the logo file exactly as provided, no unapproved variations or colours. The main Codex logo is the Blossom with the word Codex ([brand page](https://openai.com/brand/)) | **No permission.** The outline comes from the icon set below, not from OpenAI's download. |
+| Gemini | Google asks for a request through its Partner Marketing Hub before a product icon is used ([how to show Google's brand](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/)) | **No request made.** The white version isn't a file from Google. |
+| Ollama | No logo rules found. Its terms reserve all rights in its trademarks ([terms](https://ollama.com/terms)) | **Not asked.** |
+
+So none of the four is cleared, and this repository is public. Choices, for the owner to decide:
+
+1. Ask all four, and keep the marks off in anything handed to others until they answer. Contacts: marketing@anthropic.com, OpenAI's brand page, Google's Partner Marketing Hub, Ollama's site.
+2. Take the outlines out of the public repository and load them from a private file on the owner's Mac.
+3. Drop the marks. Bodies, names and colours already tell the agents apart.
 
 ## LobeHub Icons
 

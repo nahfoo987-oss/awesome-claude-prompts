@@ -325,3 +325,32 @@ private let report = """
         }
     }
 }
+
+@Suite struct CodexServerListTests {
+    /// Behaves as codex-cli 0.180.0 does: overriding a server that has no entry of its own in config.toml stops it from starting.
+    private func codex(refuses: String?) throws -> String {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("codex-\(UUID().uuidString)")
+        try """
+        #!/bin/sh
+        case "$*" in *"mcp_servers.\(refuses ?? "-").enabled=false"*) echo 'Error: invalid transport' >&2; exit 1;; esac
+        echo '[{"name":"tide_charts"},{"name":"codex_app"}]'
+        """.write(to: f, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
+        return f.path
+    }
+    @Test func aServerCodexWontSwitchOffIsLeftAloneAndNamed() async throws {
+        let path = try codex(refuses: "codex_app"); defer { try? FileManager.default.removeItem(atPath: path) }
+        let have = try await AgentInventory.codex(path, environment: ["PATH": "/usr/bin:/bin"])
+        #expect(have.servers == ["codex_app", "tide_charts"] && have.fixed == ["codex_app"])
+        let plan = ProfilePlan.make(LaunchProfile(.engineering), for: .codex, inventory: have)
+        #expect(plan.arguments.contains("mcp_servers.tide_charts.enabled=false"))
+        #expect(!plan.arguments.contains { $0.contains("codex_app") })
+        #expect(plan.notes.contains { $0.contains("codex_app") })
+    }
+    @Test func everyServerIsSwitchedOffWhenCodexAllowsIt() async throws {
+        let path = try codex(refuses: nil); defer { try? FileManager.default.removeItem(atPath: path) }
+        let have = try await AgentInventory.codex(path, environment: ["PATH": "/usr/bin:/bin"])
+        #expect(have.fixed == [])
+        #expect(ProfilePlan.make(LaunchProfile(.engineering), for: .codex, inventory: have).arguments.filter { $0.hasPrefix("mcp_servers.") }.count == 2)
+    }
+}

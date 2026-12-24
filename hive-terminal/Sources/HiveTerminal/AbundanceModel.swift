@@ -60,7 +60,8 @@ final class AbundanceModel {
     }
 
     /// What a lean launch may use: the full inventory, or only the plugins when nothing was measured yet.
-    func known(_ agent: LauncherID) -> AgentInventory? { store.inventory(agent) ?? (agent == .claude ? quick : nil) }
+    /// A Codex list from before Hive tried its servers is asked for again: it could stop Codex from starting.
+    func known(_ agent: LauncherID) -> AgentInventory? { store.inventory(agent).flatMap { agent == .codex && $0.fixed == nil ? nil : $0 } ?? (agent == .claude ? quick : nil) }
     @ObservationIgnored private var quick: AgentInventory?
     func learn(_ agent: LauncherID) async -> Bool {
         if agent == .codex { return await learnCodex() }

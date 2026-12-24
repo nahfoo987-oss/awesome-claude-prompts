@@ -107,7 +107,8 @@ final class Verifier {
         let h = model.hardware.latest
         check("hardware readings are plausible", (0...1).contains(h.cpu ?? -1) && (h.memoryUsed ?? 0) > 1 << 28 && (h.memoryUsed ?? .max) < h.memoryTotal && h.cores.count == ProcessInfo.processInfo.activeProcessorCount,
               "cpu \(Format.percent(h.cpu)), mem \(Format.gigabytes(h.memoryUsed)), gpu \(Format.percent(h.gpu)), swap \(Format.gigabytes(h.swapUsed)), pressure \(h.pressure?.name ?? "n/a")")
-        if let p = model.projects.first { model.state.projectPath = p.path }
+        // The checks make and remove a file, so they work in a project of their own whenever scripts/drive.sh gives them one.
+        if let p = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"] ?? model.projects.first?.path { model.state.projectPath = p }
         await shot("genesis")
 
         await type("echo from-genesis-$((6*7))")
@@ -220,7 +221,7 @@ final class Verifier {
             await pause(2.5)
             // Without a sign-in some of them print why and exit, which is a correct launch.
             var state = "running", failed = false
-            if case .ended(let c)? = s?.status { state = "ended by itself, code \(c.map(String.init) ?? "none")"; failed = c == nil || c == 126 || c == 127 }
+            if case .ended(let c)? = s?.status { state = "ended by itself, code \(c.map(String.init) ?? "none")"; failed = c == nil || c == 126 || c == 127 || (c != 0 && text(s).contains("Error:")) }
             check("\(l.title) launches", opened && drew && !failed, "\(state), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
             await shot("agent-\(l.rawValue)")
             if s?.status == .running, model.asksBeforeStopping == false {

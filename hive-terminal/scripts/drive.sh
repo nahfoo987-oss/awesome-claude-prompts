@@ -4,7 +4,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="$1"; mkdir -p "$OUT"; rm -f "$OUT"/report-*.json; quit=0
-export HIVE_HOME="$(mktemp -d)" HIVE_VERIFY_OUT="$OUT" HIVE_SOURCE="$PWD" SHELL=/bin/zsh
+PROJECT="$(cd "$(mktemp -d)" && pwd -P)/sample-project"; mkdir -p "$PROJECT/src"  # never one of your own projects
+(cd "$PROJECT" && git init -qb main . && echo '# Sample' > README.md && echo 'print(1)' > src/main.py)
+export HIVE_VERIFY_PROJECT="$PROJECT" HIVE_HOME="$(mktemp -d)" HIVE_VERIFY_OUT="$OUT" HIVE_SOURCE="$PWD" SHELL=/bin/zsh
 BIN="$(swift build --show-bin-path)/HiveTerminal"
 HIVE_EXTRA=("${@:2}")
 for phase in 1 2; do
