@@ -10,7 +10,7 @@ struct ShellView: View {
     private func content(wide: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Rail(model: model)
-            if model.state.filesVisible { FilesView(model: model).frame(width: 208) }
+            if model.state.filesVisible { FilesView(model: model).frame(width: 216) }
             VStack(spacing: 6) {
                 HStack(spacing: 10) {
                     TabStrip(model: model)
@@ -21,7 +21,7 @@ struct ShellView: View {
                         PaneGrid(model: model, tab: tab, focusToken: model.focusToken)
                     } else { Color.clear }
                     // In a narrow window the terminal needs the room more, unless the files are hidden.
-                    if model.state.instrumentsVisible, wide || !model.state.filesVisible { Instruments(model: model).frame(width: 190) }
+                    if model.state.instrumentsVisible, wide || !model.state.filesVisible { Instruments(model: model).frame(width: 204) }
                 }
             }
         }
@@ -50,8 +50,7 @@ struct Rail: View {
             toggle("gauge.with.dots.needle.33percent", "Instruments  ⌘I", model.state.instrumentsVisible) { model.state.instrumentsVisible.toggle() }
         }
         .padding(.vertical, 9).frame(width: 34)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.border))
+        .panelStyle(9)
     }
     private func toggle(_ icon: String, _ help: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -65,14 +64,19 @@ struct TabStrip: View {
     var body: some View {
         HStack(spacing: 2) {
             ScrollViewReader { scroll in
-                ScrollView(.horizontal) { HStack(spacing: 2) { ForEach(model.state.tabs) { TabButton(model: model, tab: $0).id($0.id) } } }
-                    .scrollIndicators(.never).frame(height: 28).fixedSize(horizontal: false, vertical: true)
+                ScrollView(.horizontal) { HStack(spacing: 1) { ForEach(model.state.tabs) { TabButton(model: model, tab: $0).id($0.id) } } }
+                    .scrollIndicators(.never).frame(height: 30).fixedSize(horizontal: false, vertical: true)
                     .onChange(of: model.state.selectedTab) { _, id in scroll.scrollTo(id) }
             }
-            Button { model.open(.shell) } label: {
-                Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Theme.dim).frame(width: 26, height: 28).contentShape(Rectangle())
-            }.buttonStyle(.plain).help("New Shell  ⌘T").accessibilityLabel("New shell")
+            tool("plus", "New Shell  ⌘T") { model.open(.shell) }
+            tool("rectangle.split.2x1", "Split Right  ⌘D") { model.split(.horizontal) }
+            tool("rectangle.split.1x2", "Split Down  ⇧⌘D") { model.split(.vertical) }
         }
+    }
+    private func tool(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Theme.dim).frame(width: 25, height: 30).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 }
 
@@ -86,19 +90,29 @@ struct TabButton: View {
         let session = model.sessions[tab.focused]
         let label = session?.label ?? pane.map { $0.launcher.isAgent ? $0.launcher.title : ($0.directory as NSString).lastPathComponent } ?? "Shell"
         HStack(spacing: 7) {
-            Circle().fill(session?.status == .running ? Theme.accent(pane?.launcher.family) : Theme.line).frame(width: 5, height: 5)
-            Text(label).font(Theme.mono(13)).lineLimit(1).foregroundStyle(selected ? Theme.ink : Theme.dim)
+            mark(pane?.launcher.family, running: session?.status == .running)
+            Text(label).font(Theme.mono(12.5, selected ? .medium : .regular)).lineLimit(1).foregroundStyle(selected ? Theme.ink : Theme.dim)
             if tab.panes.count > 1 { Text("\(tab.panes.count)").font(Theme.mono(11)).foregroundStyle(Theme.faint) }
             Spacer(minLength: 0)
             Button { model.closeTab(tab.id) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.dim).frame(width: 14, height: 14) }
                 .buttonStyle(.plain).opacity(hovering || selected ? 1 : 0).accessibilityLabel("Close tab \(label)")
         }
-        .padding(.leading, 10).padding(.trailing, 6).frame(minWidth: 96, maxWidth: 190, minHeight: 28, maxHeight: 28, alignment: .leading)
-        .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.leading, 10).padding(.trailing, 6).frame(minWidth: 96, maxWidth: 190, minHeight: 30, maxHeight: 30, alignment: .leading)
+        .background(selected ? Theme.selected.opacity(0.75) : hovering ? Theme.selected.opacity(0.35) : .clear,
+                    in: UnevenRoundedRectangle(topLeadingRadius: 5, topTrailingRadius: 5))
+        // The line along the bottom is the terminal's upper edge. Colour marks the tab that owns it.
+        .overlay(alignment: .bottom) { Rectangle().fill(selected ? Theme.accent(pane?.launcher.family) : Theme.border).frame(height: 1) }
         .contentShape(Rectangle())
         .onTapGesture { model.select(tab: tab.id) }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+    /// A prompt for shells, a square for agents. Hollow means the program isn't running.
+    @ViewBuilder private func mark(_ family: AgentFamily?, running: Bool) -> some View {
+        if let family {
+            RoundedRectangle(cornerRadius: 1.5).fill(running ? Theme.accent(family) : .clear)
+                .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Theme.accent(family), lineWidth: 1)).frame(width: 7, height: 7)
+        } else { WorkspaceGlyph(kind: .shell, color: running ? Theme.dim : Theme.line).scaleEffect(0.75).frame(width: 11, height: 11) }
     }
 }
 
@@ -113,15 +127,13 @@ struct StatusPill: View {
         ViewThatFits(in: .horizontal) { pill(parts); pill(Array(parts.suffix(3))); pill(Array(parts.suffix(2))) }
     }
     private func pill(_ parts: [(String, String)]) -> some View {
-        var text = Text("")
-        for (i, p) in parts.enumerated() {
-            let lead = i == 0 ? "" : " // "
-            text = text + Text(lead + p.0 + ": ").foregroundColor(Theme.dim) + Text(p.1).foregroundColor(Theme.ink)
+        HStack(spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+                if i > 0 { Rectangle().fill(Theme.border).frame(width: 1, height: 11).padding(.horizontal, 10) }
+                Reading(label: p.0, value: p.1)
+            }
         }
-        return text.font(Theme.mono(12.5)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 12).frame(height: 30)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))
+        .fixedSize().padding(.horizontal, 12).frame(height: 30).panelStyle()
     }
 }
 
@@ -131,16 +143,25 @@ struct FilesView: View {
     let model: AppModel
     @State private var expanded: Set<String> = []
     @State private var rows: [Row] = []
-    struct Row: Identifiable, Equatable { let entry: FileEntry; let guides: String; var id: String { entry.path } }
+    /// `guides` says, for each level above, whether its line carries on below this row.
+    struct Row: Identifiable, Equatable { let entry: FileEntry; let guides: [Bool]; let last: Bool; var id: String { entry.path } }
+    @State private var hovered: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                Caption("Project", color: Theme.faint)
+                Spacer()
+                headerButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { expanded = [] }.opacity(expanded.isEmpty ? 0 : 1).disabled(expanded.isEmpty)
+                headerButton("plus", "Open Folder…  ⌘O") { model.chooseProject() }
+            }.frame(height: 30)
             Button { model.openPalette(.projects) } label: {
                 HStack(spacing: 6) {
-                    Text((model.projectName ?? "No project") + (model.state.projectPath == nil ? "" : "/")).font(Theme.mono(14, .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(model.projectName ?? "Choose a project").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Theme.faint)
-                }.frame(height: 28).contentShape(Rectangle())
+                }.frame(height: 26).contentShape(Rectangle())
             }.buttonStyle(.plain).help("Switch Project  ⌘P").accessibilityLabel("Switch project, current \(model.projectName ?? "none")")
+            Hairline().padding(.top, 5).padding(.bottom, 6)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) { ForEach(rows) { row($0) } }
             }.scrollIndicators(.never)
@@ -155,15 +176,15 @@ struct FilesView: View {
         guard let root = model.state.projectPath else { rows = []; return }
         let open = expanded
         let new = await Task.detached(priority: .userInitiated) {
-            func walk(_ dir: String, _ prefix: String, _ depth: Int) -> [Row] {
+            func walk(_ dir: String, _ above: [Bool]) -> [Row] {
                 let list = FileEntry.list(dir)
                 return list.enumerated().flatMap { i, e -> [Row] in
                     let last = i == list.count - 1
-                    let row = Row(entry: e, guides: prefix + (last ? "└─ " : "├─ "))
-                    return [row] + (e.isDirectory && open.contains(e.path) && depth < 12 ? walk(e.path, prefix + (last ? "   " : "│  "), depth + 1) : [])
+                    let row = Row(entry: e, guides: above, last: last)
+                    return [row] + (e.isDirectory && open.contains(e.path) && above.count < 12 ? walk(e.path, above + [!last]) : [])
                 }
             }
-            return walk(root, "", 0)
+            return walk(root, [])
         }.value
         if !Task.isCancelled, new != rows { rows = new }
     }
@@ -173,15 +194,59 @@ struct FilesView: View {
         return git.changes[String(path.dropFirst(root.count + 1))]
     }
 
-    private func row(_ r: Row) -> some View {
-        let c = change(r.entry.path)
-        return HStack(spacing: 0) {
-            Text(r.guides).foregroundStyle(Theme.line).scaleEffect(x: 1, y: 1.26).accessibilityHidden(true)
-            Text(r.entry.name + (r.entry.isDirectory ? "/" : "")).foregroundStyle(r.entry.isDirectory ? Theme.ink : Theme.dim).lineLimit(1)
-            Spacer(minLength: 4)
-            if let c { Circle().fill(c == .conflicted || c == .deleted ? Theme.red : c == .modified ? Theme.amber : Theme.mint).frame(width: 5, height: 5) }
+    private func headerButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9.5)).foregroundStyle(Theme.dim).frame(width: 20, height: 22).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(help).accessibilityLabel(help)
+    }
+
+    /// The most serious change inside a folder, so it can be seen while the folder is closed.
+    private func changeInside(_ path: String) -> GitStatus.Change? {
+        guard let root = model.state.projectPath, let git = model.git, path.hasPrefix(root + "/") else { return nil }
+        let prefix = path.dropFirst(root.count + 1) + "/"
+        let inside = git.changes.filter { $0.key.hasPrefix(prefix) }.values
+        return [.conflicted, .deleted, .modified, .added, .untracked].first { inside.contains($0) }
+    }
+    private func letter(_ c: GitStatus.Change) -> (String, Color) {
+        switch c {
+        case .modified: ("M", Theme.amber)
+        case .added: ("A", Theme.mint)
+        case .untracked: ("U", Theme.mint)
+        case .deleted: ("D", Theme.red)
+        case .conflicted: ("!", Theme.red)
         }
-        .font(Theme.mono(13.5)).frame(height: 21).contentShape(Rectangle())
+    }
+    private static let step = 14.0
+
+    private func row(_ r: Row) -> some View {
+        let folder = r.entry.isDirectory, open = expanded.contains(r.entry.path)
+        // Git lists an untracked folder with a slash at the end.
+        let own = change(r.entry.path) ?? (folder ? change(r.entry.path + "/") : nil)
+        let c = own ?? (folder && !open ? changeInside(r.entry.path) : nil)
+        return HStack(spacing: 5) {
+            Canvas { g, size in
+                var p = Path()
+                for (i, on) in r.guides.enumerated() where on {
+                    let x = Double(i) * Self.step + 4.5
+                    p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height))
+                }
+                let x = Double(r.guides.count) * Self.step + 4.5, mid = (size.height / 2).rounded() + 0.5
+                p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: r.last ? mid : size.height))
+                p.move(to: CGPoint(x: x, y: mid)); p.addLine(to: CGPoint(x: size.width, y: mid))
+                g.stroke(p, with: .color(Theme.border), lineWidth: 1)
+            }.frame(width: CGFloat(Double(r.guides.count) * Self.step + 12)).accessibilityHidden(true)
+            Image(systemName: folder ? (open ? "chevron.down" : "chevron.right") : "circle.fill")
+                .font(.system(size: folder ? 7.5 : 2.5, weight: .semibold)).foregroundStyle(folder ? Theme.dim : Theme.line).frame(width: 9)
+            Text(r.entry.name).foregroundStyle(folder ? Theme.ink : hovered == r.id ? Theme.ink : Theme.dim).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let c {
+                if own == nil { Circle().fill(letter(c).1).frame(width: 4, height: 4).padding(.trailing, 5).help("Contains changes") }
+                else { Text(letter(c).0).font(Theme.mono(11.5, .medium)).foregroundStyle(letter(c).1).padding(.trailing, 4) }
+            }
+        }
+        .font(Theme.mono(13)).frame(height: 22)
+        .background(hovered == r.id ? Theme.selected.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
+        .onHover { if $0 { hovered = r.id } else if hovered == r.id { hovered = nil } }
         .onTapGesture {
             if r.entry.isDirectory { if expanded.remove(r.entry.path) == nil { expanded.insert(r.entry.path) } }
             else { model.insert(LaunchBuilder.quote(r.entry.path) + " ") }
@@ -212,28 +277,90 @@ struct FilesView: View {
 
 // MARK: Instruments
 
+/// Independent modules. Each can be collapsed to one line, hidden or moved, and the arrangement is saved.
+/// A collapsed module draws only its summary.
 struct Instruments: View {
     let model: AppModel
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                heading("AGENT MATRIX")
-                AgentMatrix(model: model)
-                Hairline()
-                Gauges(hardware: model.hardware)
-                Hairline()
-                heading("OUTPUT, 24 S")
-                Waveform(session: model.focusedSession, hardware: model.hardware).frame(height: 62)
-                Hairline()
-                heading("CORE LOAD, 1 MIN")
-                CoreField(hardware: model.hardware)
-            }.padding(13)
+        let all = InstrumentSetting.complete(model.state.instruments)
+        let shown = all.filter(\.visible)
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Caption("Instruments", color: Theme.faint)
+                Spacer()
+                Menu {
+                    ForEach(all) { s in
+                        if let k = s.kind { Toggle(k.title, isOn: Binding(get: { s.visible }, set: { on in model.changeInstrument(k) { $0.visible = on } })) }
+                    }
+                    Divider()
+                    Button("Expand All") { InstrumentKind.allCases.forEach { model.changeInstrument($0) { $0.expanded = true } } }
+                    Button("Collapse All") { InstrumentKind.allCases.forEach { model.changeInstrument($0) { $0.expanded = false } } }
+                    Button("Hide Instruments  ⌘I") { model.state.instrumentsVisible = false }
+                } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 10)) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Theme.dim).help("Choose instruments")
+            }.padding(.horizontal, 12).frame(height: 30)
+            // As tall as its modules, and scrolls only when they don't fit.
+            ViewThatFits(in: .vertical) {
+                modules(shown)
+                ScrollView { modules(shown) }.scrollIndicators(.never)
+            }
         }
-        .scrollIndicators(.never)
-        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.border))
+        .panelStyle(8)
     }
-    private func heading(_ s: String) -> some View { Text(s).font(Theme.mono(12)).foregroundStyle(Theme.dim) }
+    private func modules(_ shown: [InstrumentSetting]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown) { s in if let k = s.kind { module(k, s.expanded, first: s.id == shown.first?.id, last: s.id == shown.last?.id) } }
+        }
+    }
+
+    @ViewBuilder private func module(_ k: InstrumentKind, _ expanded: Bool, first: Bool, last: Bool) -> some View {
+        Hairline()
+        Button { model.changeInstrument(k) { $0.expanded.toggle() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.system(size: 7, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 8)
+                Caption(k.title)
+                Spacer(minLength: 4)
+                InstrumentSummary(model: model, kind: k, expanded: expanded)
+            }.padding(.horizontal, 12).frame(height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(k.title).accessibilityValue(expanded ? "expanded" : "collapsed")
+        .contextMenu {
+            Button("Move Up") { model.moveInstrument(k, by: -1) }.disabled(first)
+            Button("Move Down") { model.moveInstrument(k, by: 1) }.disabled(last)
+            Button("Hide") { model.changeInstrument(k) { $0.visible = false } }
+        }
+        if expanded {
+            Group {
+                switch k {
+                case .agents: AgentMatrix(model: model)
+                case .gauges: VStack(spacing: 12) { Gauges(hardware: model.hardware) }
+                case .output: Waveform(session: model.focusedSession, hardware: model.hardware).frame(height: 56)
+                case .cores: CoreField(hardware: model.hardware)
+                }
+            }.padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 13)
+        }
+    }
+}
+
+struct InstrumentSummary: View {
+    let model: AppModel
+    let kind: InstrumentKind
+    let expanded: Bool
+    var body: some View {
+        Text(text).font(Theme.mono(11.5)).foregroundStyle(expanded ? Theme.faint : Theme.ink).lineLimit(1)
+    }
+    private var text: String {
+        switch kind {
+        case .agents: return "\(model.sessions.values.filter { $0.launcher.isAgent && $0.status == .running }.count) running"
+        case .output: return "24 s"
+        case .gauges:
+            let h = model.hardware.latest
+            return expanded ? "" : "\(Format.percent(h.cpu))  \(Format.gigabytes(h.memoryUsed))"
+        case .cores:
+            let h = model.hardware.latest
+            return expanded ? "1 min" : h.cores.max().map { "peak " + Format.percent($0) } ?? "n/a"
+        }
+    }
 }
 
 /// Which agent is in which tab. A filled node is running, a ring is present but stopped.
@@ -287,7 +414,7 @@ struct Gauges: View {
             GridRow { gauge("GPU", h.gpu, Format.percent(h.gpu)); gauge("SWAP", swap, Format.gigabytes(h.swapUsed)) }
         }
         HStack {
-            Text("PRESSURE").foregroundStyle(Theme.dim)
+            Caption("Pressure", color: Theme.faint)
             Spacer()
             Text(h.pressure?.name ?? "n/a").foregroundStyle(h.pressure == .critical ? Theme.red : h.pressure == .warning ? Theme.amber : Theme.mint)
         }.font(Theme.mono(12))
@@ -303,8 +430,8 @@ struct Gauges: View {
                 g.stroke(arc(v), with: .color(v > 0.9 ? Theme.amber : Theme.dim), lineWidth: 2)
                 g.stroke(Path { $0.move(to: CGPoint(x: c.x + cos(a) * r * 0.2, y: c.y + sin(a) * r * 0.2)); $0.addLine(to: CGPoint(x: c.x + cos(a) * r * 0.72, y: c.y + sin(a) * r * 0.72)) }, with: .color(Theme.ink), lineWidth: 1.5)
             }.frame(height: 42)
-            Text(name).font(Theme.mono(11.5)).foregroundStyle(Theme.dim)
-            Text(text).font(Theme.mono(12)).foregroundStyle(Theme.ink)
+            Caption(name, color: Theme.faint)
+            Text(text).font(Theme.mono(13)).foregroundStyle(Theme.ink)
         }
         .frame(maxWidth: .infinity).accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(text)")
     }

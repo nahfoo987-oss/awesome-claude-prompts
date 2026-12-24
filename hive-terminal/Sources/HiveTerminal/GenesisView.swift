@@ -1,4 +1,5 @@
 import HiveCore
+import AppKit
 import SwiftUI
 
 struct GenesisView: View {
@@ -12,10 +13,7 @@ struct GenesisView: View {
             ZStack {
                 DialGround(centreY: dial.midY, limit: min(dial.width, dial.height) / 2).equatable()
                 VStack(spacing: 0) {
-                    VStack(spacing: 3) {
-                        Text("STARTUP & ORCHESTRATION INCEPTION").font(.system(size: 23, weight: .semibold)).foregroundStyle(Theme.ink)
-                        Text("(Agents, Projects & Local Compute)").font(.system(size: 15)).foregroundStyle(Theme.faint)
-                    }.lineLimit(1).minimumScaleFactor(0.6).frame(width: middle)
+                    IdentityPlate(model: model).frame(width: middle)
                     Dial(model: model).frame(width: middle).frame(maxHeight: .infinity)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("genesis")) } action: { dial = $0 }
                         .padding(.vertical, 6)
@@ -36,6 +34,46 @@ struct GenesisView: View {
             }
             .coordinateSpace(.named("genesis"))
         }
+    }
+}
+
+/// The workspace's name set like an instrument plate: a ruled scale, wide lettering and facts about this Mac.
+struct IdentityPlate: View {
+    let model: AppModel
+    private static let chip = (HardwareMonitor.string("machdep.cpu.brand_string") ?? "Mac").replacingOccurrences(of: "Apple ", with: "")
+    private static let system = ProcessInfo.processInfo.operatingSystemVersion
+    var body: some View {
+        let info = ProcessInfo.processInfo
+        let facts = ["\(Self.chip)", "\(info.processorCount) CORES", "\(info.physicalMemory / 1_073_741_824) GB", "MACOS \(Self.system.majorVersion).\(Self.system.minorVersion)"]
+        VStack(spacing: 7) {
+            HStack(spacing: 14) {
+                Ruler(flipped: false)
+                // Tracking also follows the last letter, so pad the front to stay centred.
+                Text("HIVE").font(.system(size: 13, weight: .semibold)).tracking(7).padding(.leading, 7).foregroundStyle(Theme.ink)
+                WorkspaceGlyph(kind: .genesis, color: Theme.dim)
+                Text("GENESIS").font(.system(size: 13, weight: .light)).tracking(7).padding(.leading, 7).foregroundStyle(Theme.ink)
+                Ruler(flipped: true)
+            }
+            Text((facts + [(model.projectName ?? "no project").uppercased()]).joined(separator: "  ·  "))
+                .font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Hive Genesis, project \(model.projectName ?? "none")").accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Ruled ticks that fade away from the name.
+struct Ruler: View {
+    let flipped: Bool
+    var body: some View {
+        Canvas { g, size in
+            let n = Int(size.width / 6)
+            for i in 0..<max(n, 0) {
+                let x = Double(i) * 6 + 0.5, near = Double(i) / Double(max(n, 1)), h = i % 5 == 0 ? 7.0 : 3.5
+                let px = flipped ? Double(size.width) - x : x
+                g.stroke(Path { $0.move(to: CGPoint(x: px, y: size.height / 2 - h / 2)); $0.addLine(to: CGPoint(x: px, y: size.height / 2 + h / 2)) },
+                         with: .color(Theme.line.opacity(near)), lineWidth: 1)
+            }
+        }.frame(maxWidth: 110).frame(height: 9)
     }
 }
 
@@ -196,7 +234,7 @@ struct ProjectsPanel: View {
     let model: AppModel
     let rows: Int
     var body: some View {
-        Panel(title: "Project seed & directory") {
+        Panel(title: "Projects", detail: model.projects.isEmpty ? nil : "\(model.projects.count)") {
             VStack(alignment: .leading, spacing: 0) {
                 if model.projects.isEmpty {
                     Text(model.discovered ? "No Git projects found in the usual folders." : "Looking for projects…")
@@ -206,7 +244,7 @@ struct ProjectsPanel: View {
                     let on = p.path == model.state.projectPath
                     HStack(spacing: 8) {
                         Image(systemName: on ? "folder.fill" : "folder").font(.system(size: 12)).foregroundStyle(on ? Theme.ink : Theme.faint)
-                        Text(p.name + "/").font(Theme.mono(14.5)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1)
+                        Text(p.name + "/").font(Theme.mono(13.5)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1)
                         Spacer(minLength: 4)
                         if let b = p.branch { Badge(text: b, good: on).lineLimit(1).frame(maxWidth: 110, alignment: .trailing) }
                     }
@@ -230,7 +268,7 @@ struct ProjectsPanel: View {
 struct BootPanel: View {
     let lines: [BootLine]
     var body: some View {
-        Panel(title: "Boot sequence log") {
+        Panel(title: "Boot log", detail: "\(lines.filter(\.ok).count)/\(lines.count)") {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(lines) { l in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -238,7 +276,7 @@ struct BootPanel: View {
                         Text(l.text).foregroundStyle(Theme.ink.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            }.font(Theme.mono(12.5)).padding(11)
+            }.font(Theme.mono(12)).padding(12)
         }
     }
 }
@@ -248,9 +286,11 @@ struct AgentsPanel: View {
     let compact: Bool
     var body: some View {
         VStack(spacing: 9) {
-            Text("AGENT IDENTITIES & STATUS").font(Theme.mono(12.5)).foregroundStyle(Theme.dim).padding(.horizontal, 11)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .background(Theme.panelHead, in: RoundedRectangle(cornerRadius: 7)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.border))
+            HStack {
+                Caption("Agents")
+                Spacer()
+                Text("\(AgentFamily.allCases.filter { model.agentState($0).isReady }.count)/\(AgentFamily.allCases.count)").font(Theme.mono(11.5)).foregroundStyle(Theme.faint)
+            }.padding(.horizontal, 12).frame(height: 27).background(Theme.panelHead.opacity(0.55)).panelStyle()
             ForEach(AgentFamily.allCases, id: \.self) { AgentCard(model: model, family: $0, compact: compact) }
         }
     }
@@ -261,17 +301,18 @@ struct AgentCard: View {
     let family: AgentFamily
     let compact: Bool
 
-    private var name: String { switch family { case .claude: "CLAUDE CODE"; case .codex: "CODEX"; case .gemini: "GEMINI CLI"; case .local: "LOCAL MODELS" } }
+    private var name: String { switch family { case .claude: "CLAUDE CODE"; case .codex: "CODEX"; case .gemini: "GEMINI"; case .local: "LOCAL MODELS" } }
     private var facts: [String] {
         switch model.agentState(family) {
         case .checking: return ["Checking…"]
-        case .missing: return ["Not installed"]
+        case .missing: return family == .gemini ? ["Not found on this Mac", "Looked for agy and gemini"] : ["Not found on this Mac"]
         case .ready(let t):
             if family == .local {
                 guard model.models != nil else { return ["Ollama \(t.version ?? "")", "Server not running"] }
                 return ["\(model.localModels.count) installed", "In memory: " + (model.loadedModels.isEmpty ? "none" : model.loadedModels.map(\.name).joined(separator: ", "))]
             }
-            return ["Version \(t.version ?? "unknown")", Format.home(t.path)]
+            let program = t.name == "agy" ? "Antigravity CLI " : t.name == "gemini" ? "Gemini CLI " : "Version "
+            return [program + (t.version ?? "unknown"), Format.home(t.path)]
         }
     }
 
@@ -282,10 +323,10 @@ struct AgentCard: View {
             HStack(spacing: 12) {
                 AgentGlyph(family: family, active: ready).equatable().frame(width: compact ? 58 : 76, height: compact ? 58 : 76)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 14, weight: .medium)).foregroundStyle(ready ? Theme.ink : Theme.dim)
-                    ForEach(facts, id: \.self) { Text("• " + $0).font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1).truncationMode(.middle) }
+                    Text(name).font(.system(size: 12.5, weight: .semibold)).tracking(0.7).foregroundStyle(ready ? Theme.ink : Theme.dim)
+                    ForEach(facts, id: \.self) { Text($0).font(Theme.mono(12)).foregroundStyle(Theme.dim).lineLimit(1).truncationMode(.middle) }
                     HStack(spacing: 8) {
-                        if ready { launch } else { Text("—").foregroundStyle(Theme.line) }
+                        if ready { launch } else if model.agentState(family) == .missing { guide } else { Text("—").foregroundStyle(Theme.line) }
                         Spacer(minLength: 0)
                         if running > 0 {
                             Text("×\(running)").font(Theme.mono(11.5)).foregroundStyle(Theme.accent(family)).fixedSize().accessibilityLabel("\(running) running")
@@ -295,6 +336,18 @@ struct AgentCard: View {
                 }
             }.padding(compact ? 8 : 11).frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Opens the maker's own page. Hive never installs an agent.
+    private var guide: some View {
+        let page = switch family {
+        case .claude: "https://code.claude.com/docs/en/setup"
+        case .codex: "https://developers.openai.com/codex/cli"
+        case .gemini: "https://antigravity.google/product/antigravity-cli"
+        case .local: "https://ollama.com/download"
+        }
+        return Button { NSWorkspace.shared.open(URL(string: page)!) } label: { Badge(text: "SETUP GUIDE") }
+            .buttonStyle(.plain).help(page).accessibilityLabel("Open the setup guide for \(name)")
     }
 
     @ViewBuilder private var launch: some View {
@@ -325,7 +378,14 @@ struct TelemetryStrip: View {
     let hardware: Hardware
     var body: some View {
         let h = hardware.latest, all = Array(hardware.history)
-        Panel(title: "CPU: \(Format.percent(h.cpu)) // MEM: \(Format.gigabytes(h.memoryUsed)) // GPU: \(Format.percent(h.gpu)) // SWAP: \(Format.gigabytes(h.swapUsed)) // HIVE: \(h.appFootprint.map { "\($0 / 1_048_576) MB" } ?? "n/a")") {
+        let readings: [(String, String)] = [
+            ("CPU", Format.percent(h.cpu)), ("MEM", Format.gigabytes(h.memoryUsed)), ("GPU", Format.percent(h.gpu)),
+            ("SWAP", Format.gigabytes(h.swapUsed)), ("HIVE", h.appFootprint.map { "\($0 / 1_048_576) MB" } ?? "n/a"),
+        ]
+        Panel {
+            ViewThatFits(in: .horizontal) { row(readings); row(Array(readings.prefix(4))); row(Array(readings.prefix(3))) }
+                .frame(maxWidth: .infinity).frame(height: 30).background(Theme.panelHead.opacity(0.55))
+            Hairline()
             HStack(spacing: 14) {
                 Canvas { g, size in
                     var p = Path()
@@ -339,6 +399,14 @@ struct TelemetryStrip: View {
             }.frame(height: 24).padding(.horizontal, 12).padding(.vertical, 7)
         }
         .accessibilityElement(children: .combine)
+    }
+    private func row(_ items: [(String, String)]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, r in
+                if i > 0 { Rectangle().fill(Theme.border).frame(width: 1, height: 11).padding(.horizontal, 13) }
+                Reading(label: r.0, value: r.1)
+            }
+        }.padding(.horizontal, 12)
     }
 }
 

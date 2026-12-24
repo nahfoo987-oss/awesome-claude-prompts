@@ -89,6 +89,12 @@ jobs:
           key: release-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Measure
         run: scripts/measure.sh "$PWD/out"
+      - name: Compare hardware readings with macOS tools
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          "dist/Hive Terminal.app/Contents/MacOS/HiveTerminal" --doctor
+          python3 scripts/compare-metrics.py "dist/Hive Terminal.app/Contents/MacOS/HiveTerminal"
       - name: Zip
         if: always()
         run: ditto -c -k --keepParent "dist/Hive Terminal.app" out/HiveTerminal.zip; du -sh dist

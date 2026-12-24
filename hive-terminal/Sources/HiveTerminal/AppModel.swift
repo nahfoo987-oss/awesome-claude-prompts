@@ -79,11 +79,11 @@ final class AppModel {
         discovered = true
         for f in [AgentFamily.claude, .codex, .gemini] {
             if let t = tool(f) { boot.append(BootLine(ok: true, text: "\(f.title) \(t.version ?? "found")")) }
-            else { boot.append(BootLine(ok: false, text: "\(f.title) isn’t installed")) }
+            else { boot.append(BootLine(ok: false, text: "\(f.title) not found")) }
         }
         await refreshModels()
         if let models { boot.append(BootLine(ok: true, text: "Ollama running, \(models.filter(\.isLocal).count) local models")) }
-        else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama isn’t installed" : "Ollama isn’t running")) }
+        else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama not found" : "Ollama isn’t running")) }
         await refreshGit()
     }
 
@@ -97,13 +97,29 @@ final class AppModel {
     }
 
     func tool(_ f: AgentFamily) -> DiscoveredTool? {
-        let name = f == .local ? "ollama" : f.rawValue
-        return tools.first { $0.name == name }
+        f.tool(in: tools)
     }
     func agentState(_ f: AgentFamily) -> AgentState {
         if let t = tool(f) { return .ready(t) }
         return discovered ? .missing : .checking
     }
+    // MARK: Instruments
+
+    func changeInstrument(_ k: InstrumentKind, _ change: (inout InstrumentSetting) -> Void) {
+        var all = InstrumentSetting.complete(state.instruments)
+        guard let i = all.firstIndex(where: { $0.kind == k }) else { return }
+        change(&all[i]); state.instruments = all
+    }
+    /// Swaps with the next visible module in that direction.
+    func moveInstrument(_ k: InstrumentKind, by step: Int) {
+        var all = InstrumentSetting.complete(state.instruments)
+        guard let i = all.firstIndex(where: { $0.kind == k }) else { return }
+        var j = i + step
+        while all.indices.contains(j), !all[j].visible { j += step }
+        guard all.indices.contains(j) else { return }
+        all.swapAt(i, j); state.instruments = all
+    }
+
     var localModels: [OllamaModel] { (models ?? []).filter(\.isLocal) }
 
     // MARK: Hardware tick, only while visible
@@ -376,6 +392,12 @@ final class AppModel {
             PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.state.instrumentsVisible.toggle() },
             PaletteItem(id: "folder", title: "Open Folder…", detail: "⌘O") { self.chooseProject() },
         ]
+        for k in InstrumentKind.allCases {
+            items.append(PaletteItem(id: "i" + k.rawValue, title: "Show or Hide Instrument: \(k.title)") {
+                self.state.instrumentsVisible = true
+                self.changeInstrument(k) { $0.visible.toggle() }
+            })
+        }
         return items + projectItems + historyItems.prefix(20)
     }
 

@@ -44,7 +44,7 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case .shell: "Shell"
         case .claude: "Claude Code"
         case .codex: "Codex"
-        case .gemini: "Gemini CLI"
+        case .gemini: "Gemini"
         case .ollama(let m): m
         }
     }
@@ -73,6 +73,19 @@ public enum LauncherID: Hashable, Codable, Sendable {
 public enum AgentFamily: String, CaseIterable, Sendable, Codable {
     case claude, codex, gemini, local
     public var title: String { rawValue.capitalized }
+    /// Programs that provide this agent, best first. Google moved free, Pro and Ultra accounts from Gemini CLI
+    /// to Antigravity CLI (`agy`) on 18 June 2026. Gemini CLI still serves Code Assist licences and API keys.
+    public var programs: [String] {
+        switch self {
+        case .claude: ["claude"]
+        case .codex: ["codex"]
+        case .gemini: ["agy", "gemini"]
+        case .local: ["ollama"]
+        }
+    }
+    public func tool(in tools: [DiscoveredTool]) -> DiscoveredTool? {
+        programs.lazy.compactMap { name in tools.first { $0.name == name } }.first
+    }
 }
 
 public struct ProcessSpec: Equatable, Sendable {

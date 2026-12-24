@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item("New Shell", #selector(newShell), "t"),
             item("New Claude Code Session", #selector(newClaude), "1", [.command, .control]),
             item("New Codex Session", #selector(newCodex), "2", [.command, .control]),
-            item("New Gemini CLI Session", #selector(newGemini), "3", [.command, .control]), sep(),
+            item("New Gemini Session", #selector(newGemini), "3", [.command, .control]), sep(),
             item("Split Right", #selector(splitRight), "d"), item("Split Down", #selector(splitDown), "D"), sep(),
             item("Open Folder…", #selector(openFolder), "o"), item("Switch Project…", #selector(projects), "p"),
             item("Session History…", #selector(history), "y"), sep(),

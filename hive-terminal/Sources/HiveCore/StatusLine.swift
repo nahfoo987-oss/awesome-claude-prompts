@@ -66,7 +66,7 @@ public struct LocalProviderMonitor: ProviderMonitoring {
     /// An installed agent whose limits aren't reported is `unknown`, not `ready`.
     /// For local models, `ready` means the server answers. It may still have no models.
     public func availability(of family: AgentFamily) async -> ProviderAvailability {
-        guard tools.contains(family == .local ? "ollama" : family.rawValue) else { return .notInstalled }
+        guard !tools.isDisjoint(with: family.programs) else { return .notInstalled }
         switch family {
         case .local: return await models() == nil ? .notRunning : .ready
         case .claude: return await report()?.availability(at: now()) ?? .unknown

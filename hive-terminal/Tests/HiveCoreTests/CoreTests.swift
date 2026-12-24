@@ -196,6 +196,27 @@ func temporaryDirectory() -> URL {
     }
 }
 
+@Suite struct PhaseOneOneTests {
+    @Test func instrumentsSurviveOldNewAndDamagedSettings() throws {
+        #expect(InstrumentSetting.complete(nil).map(\.id) == ["agents", "gauges", "output", "cores"])
+        var cores = InstrumentSetting(.cores); cores.expanded = false
+        var unknown = InstrumentSetting(.agents); unknown.id = "future"
+        #expect(InstrumentSetting.complete([cores, unknown, cores]).map(\.id) == ["cores", "agents", "gauges", "output"])
+        #expect(InstrumentSetting.complete([cores]).first?.expanded == false)
+        // A file written before modules existed must still load.
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(WorkspaceState())) as! [String: Any]
+        json["instruments"] = nil
+        let old = try JSONDecoder().decode(WorkspaceState.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.instruments == nil)
+    }
+    @Test func antigravityIsPreferredOverGeminiCLI() {
+        let agy = DiscoveredTool(name: "agy", path: "/a", version: nil), old = DiscoveredTool(name: "gemini", path: "/g", version: nil)
+        #expect(AgentFamily.gemini.tool(in: [old, agy]) == agy)
+        #expect(AgentFamily.gemini.tool(in: [old]) == old)
+        #expect(AgentFamily.gemini.tool(in: []) == nil)
+    }
+}
+
 @Suite struct MetricsTests {
     @Test func ringAndTicks() {
         var r = RingBuffer<Int>(capacity: 3)

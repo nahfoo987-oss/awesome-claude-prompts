@@ -63,6 +63,29 @@ public struct WindowFrame: Codable, Equatable, Sendable {
     }
 }
 
+public enum InstrumentKind: String, CaseIterable, Sendable {
+    case agents, gauges, output, cores
+    public var title: String {
+        switch self { case .agents: "Agent matrix"; case .gauges: "System"; case .output: "Output"; case .cores: "Core load" }
+    }
+}
+
+public struct InstrumentSetting: Codable, Equatable, Sendable, Identifiable {
+    /// Stored as text, so a file from a newer version with another module still loads.
+    public var id: String
+    public var visible = true
+    public var expanded = true
+    public init(_ kind: InstrumentKind) { id = kind.rawValue }
+    public var kind: InstrumentKind? { InstrumentKind(rawValue: id) }
+
+    /// Every known module exactly once, in the saved order, with new ones at the end.
+    public static func complete(_ saved: [InstrumentSetting]?) -> [InstrumentSetting] {
+        var seen = Set<String>()
+        let kept = (saved ?? []).filter { $0.kind != nil && seen.insert($0.id).inserted }
+        return kept + InstrumentKind.allCases.filter { !seen.contains($0.rawValue) }.map(InstrumentSetting.init)
+    }
+}
+
 public struct WorkspaceState: Codable, Equatable, Sendable {
     public static let currentVersion = 1
     public var version = Self.currentVersion
@@ -73,6 +96,8 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public var projectRoots: [String] = []
     public var instrumentsVisible = true
     public var filesVisible = true
+    /// Order, visibility and collapse of the instrument modules. Optional so older files still load.
+    public var instruments: [InstrumentSetting]?
     public var window: WindowFrame?
     public var fontSize: Double = 14
 

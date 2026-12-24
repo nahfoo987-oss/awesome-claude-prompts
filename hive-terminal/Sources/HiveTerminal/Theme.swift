@@ -58,24 +58,57 @@ enum Theme {
     }
 }
 
-/// Floating instrument panel: hairline edge, soft shadow, optional header band.
+/// Small tracked capitals for every section label, so readings in mono stand out against them.
+struct Caption: View {
+    let text: String
+    var color = Theme.dim
+    init(_ text: String, color: SwiftUI.Color = Theme.dim) { self.text = text; self.color = color }
+    var body: some View {
+        Text(text.uppercased()).font(.system(size: 10, weight: .medium)).tracking(1.1).foregroundStyle(color).lineLimit(1)
+    }
+}
+
+/// A reading: quiet label, bright value.
+struct Reading: View {
+    let label: String, value: String
+    var color = Theme.ink
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Caption(label, color: Theme.faint)
+            Text(value).font(Theme.mono(13)).foregroundStyle(color)
+        }.lineLimit(1).fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("\(label) \(value)")
+    }
+}
+
+/// Floating instrument panel: hairline edge lit from above, soft shadow, optional header.
 struct Panel<Content: View>: View {
     var title: String?
+    var detail: String?
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                Text(title.uppercased()).font(Theme.mono(12.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: 27, alignment: .leading)
-                    .background(Theme.panelHead)
-                Rectangle().fill(Theme.border).frame(height: 1)
+                HStack(spacing: 8) {
+                    Caption(title)
+                    Spacer(minLength: 4)
+                    if let detail { Text(detail).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1) }
+                }
+                .padding(.horizontal, 12).frame(height: 27).background(Theme.panelHead.opacity(0.55))
+                Hairline()
             }
             content
         }
-        .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 9, y: 4)
+        .panelStyle()
+    }
+}
+
+extension View {
+    func panelStyle(_ radius: CGFloat = 6) -> some View {
+        background(Theme.panel.opacity(0.94))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius)
+                .strokeBorder(LinearGradient(colors: [Theme.line.opacity(0.75), Theme.border.opacity(0.7)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
     }
 }
 

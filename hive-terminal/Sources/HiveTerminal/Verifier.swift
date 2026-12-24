@@ -56,6 +56,35 @@ final class Verifier {
     func text(_ s: TerminalSession? = nil) -> String { (s ?? session)?.transcript() ?? "" }
     func shows(_ needle: String, _ limit: Double = 8) async -> Bool { await until(limit) { self.text().contains(needle) } }
 
+    /// Time from posting a key to its echo being parsed, in milliseconds, fastest first. Drawing isn't included.
+    func echoLatency() async -> [Double] {
+        guard let s = session else { return [] }
+        var out: [Double] = []
+        for _ in 0..<40 {
+            await pause(0.06)
+            let before = s.activity.total, t = ProcessInfo.processInfo.systemUptime
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber,
+                                           context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 7) else { continue }
+            NSApp.postEvent(e, atStart: false)
+            while s.activity.total == before, ProcessInfo.processInfo.systemUptime - t < 0.5 { try? await Task.sleep(for: .microseconds(300)) }
+            if s.activity.total != before { out.append((ProcessInfo.processInfo.systemUptime - t) * 1000) }
+        }
+        await key("c", code: 8, .control); await pause(0.2)
+        return out.sorted()
+    }
+    /// The longest time the main thread went without running a 5 ms timer, in milliseconds.
+    func longestGap(during work: () async -> Void) async -> Double {
+        var last = ProcessInfo.processInfo.systemUptime, worst = 0.0
+        let timer = Timer(timeInterval: 0.005, repeats: true) { _ in
+            let now = ProcessInfo.processInfo.systemUptime
+            worst = max(worst, now - last); last = now
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        await work()
+        timer.invalidate()
+        return worst * 1000
+    }
+
     func shot(_ name: String) async {
         await pause(0.4)
         let path = output + "/\(name).png"
@@ -128,6 +157,13 @@ final class Verifier {
         await type("seq 1 200000 | tail -c 1300000; echo flood-$((1+1))")
         check("large output completes", await until(20) { text().contains("flood-2") }, String(format: "%.1f s", Date().timeIntervalSince(started)))
 
+        // Responsiveness, measured rather than judged by eye
+        let echo = await echoLatency()
+        check("typing reaches the shell and comes back quickly", !echo.isEmpty && echo[echo.count / 2] < 50,
+              echo.isEmpty ? "no samples" : String(format: "median %.1f ms, slowest %.1f ms, %d keys", echo[echo.count / 2], echo.last!, echo.count))
+        let gap = await longestGap { await self.type("seq 1 60000; echo flood-$((1+2))"); _ = await self.until(20) { self.text().contains("flood-3") } }
+        check("the window keeps responding during heavy output", gap < 250, String(format: "longest pause %.0f ms", gap))
+
         // Splits
         let first = session
         await key("d", code: 2, .command)
@@ -144,6 +180,11 @@ final class Verifier {
         for i in 1...6 { await type("printf '\\e[3\(i)m%s\\e[0m %s\\n' ok 'line \(i)'") }
         await pause(2.2)
         await shot("shell-splits")
+
+        // Instruments
+        model.changeInstrument(.cores) { $0.expanded = false }; model.moveInstrument(.cores, by: -1)
+        await shot("shell-instruments")
+        check("instruments collapse and move", model.state.instruments?.map(\.id) == ["agents", "gauges", "cores", "output"])
 
         // Palette
         await key("k", code: 40, .command)
@@ -222,6 +263,7 @@ final class Verifier {
         await until(3) { window.isKeyWindow }
         check("layout is restored", model.currentTab?.panes.count == 3 && model.state.workspace == .shell, "\(model.currentTab?.panes.count ?? 0) panes")
         if case .split(_, _, let f, _, _)? = model.currentTab?.layout { check("divider position is restored", abs(f - 0.62) < 0.001, "\(f)") } else { check("divider position is restored", false, "no split") }
+        check("instrument arrangement is restored", model.state.instruments?.first { $0.kind == .cores }?.expanded == false)
         check("shells restart", await until(8) { model.currentTab?.panes.allSatisfy { model.sessions[$0.id]?.status == .running } == true })
         check("scrollback is restored", await until(5) { model.sessions.values.contains { self.text($0).contains("remember-55") && self.text($0).contains("restored") } })
         await until(3) { window.firstResponder === session?.view }

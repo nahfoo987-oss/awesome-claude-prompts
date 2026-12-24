@@ -8,7 +8,7 @@ public struct DiscoveredTool: Equatable, Sendable, Identifiable {
 }
 
 public enum ToolDiscovery {
-    public static let agents = ["claude", "codex", "gemini", "ollama"]
+    public static let agents = AgentFamily.allCases.flatMap(\.programs)
     public static let engineering = ["git", "gh", "node", "python3", "swift", "cargo", "go", "docker", "uv", "brew", "lms"]
 
     /// Apps started from the Finder get a minimal PATH, so ask the login shell for the real one.
@@ -25,8 +25,13 @@ public enum ToolDiscovery {
     }
 
     public static func fallbackDirectories(home: String) -> [String] {
-        ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.claude/local",
-         "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.cargo/bin", "/usr/bin", "/bin"]
+        // Node version managers often add themselves only to some shells, so npm-installed agents can be missed.
+        let versions = home + "/.nvm/versions/node"
+        let nvm = ((try? FileManager.default.contentsOfDirectory(atPath: versions)) ?? [])
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map { "\(versions)/\($0)/bin" }
+        return ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.claude/local",
+                "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.cargo/bin", "\(home)/.volta/bin",
+                "\(home)/.asdf/shims", "\(home)/.local/share/mise/shims", "\(home)/Library/pnpm"] + nvm + ["/usr/bin", "/bin"]
     }
 
     public static func locate(_ name: String, in directories: [String]) -> String? {

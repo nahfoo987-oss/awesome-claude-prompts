@@ -32,19 +32,31 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌘D, ⇧⌘D | Split right, split down |
 | ⌥⌘ arrows | Move between panes |
 | ⌘1 to ⌘9 | Go to a tab |
-| ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini CLI session |
+| ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
 | ⌥⌘1, ⌥⌘2 | Genesis, Shell |
 | ⌘B, ⌘I | Show files, show instruments |
 | ⌘F, ⇧⌘K | Find, clear scrollback |
 
 ## How it behaves
 
-- Agents run as plain commands (`claude`, `codex`, `gemini`, `ollama run <model>`) through your login shell. Hive adds no approval, sandbox or model flags.
+- Agents run as plain commands (`claude`, `codex`, `agy` or `gemini`, `ollama run <model>`) through your login shell. Gemini uses Antigravity CLI (`agy`) when it's present: Google moved free, Pro and Ultra accounts there on 18 June 2026. Hive adds no approval, sandbox or model flags.
 - After a restart, shells resume in their old folders with their old text. Agents wait for you to press Return, because starting one can use your quota.
 - Closing a pane sends a hang-up, then a terminate, then a kill signal. Programs you detached on purpose are left alone.
 - Every number on screen is measured. A value the system won't give is shown as `n/a`. GPU load comes from a driver figure Apple doesn't document.
 - Monitoring stops while the window is hidden.
 - Everything is stored in `~/Library/Application Support/Hive Terminal`, readable only by you. That includes the last 2,000 lines of each pane, so secrets printed in a terminal are saved there until the pane is closed. Hive sends nothing over the network except to Ollama on this Mac.
+
+## Instruments
+
+The panel beside the terminal has four modules: agent matrix, system, output and core load. Click a title to collapse it, right-click it to move or hide it, or use the slider button. The arrangement is saved.
+
+## Check it on your Mac
+
+```bash
+scripts/validate.sh
+```
+
+It takes about 15 minutes, installs nothing and uses a throwaway data folder. It compares every hardware reading with macOS tools, looks for each agent, drives the app with real key events, and measures CPU, memory and the Metal renderer. It opens windows and types, so leave the keyboard alone. Agents are started but sent no prompt. The report goes to `validation/report.txt`. For agents and hardware readings only, add `quick`.
 
 ## Tests
 

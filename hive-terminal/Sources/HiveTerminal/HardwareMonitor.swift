@@ -40,6 +40,20 @@ final class HardwareMonitor: @unchecked Sendable {
         }
     }
 
+    /// One reading averaged over `seconds`, for comparing with other tools. Used by `--metrics`.
+    func reading(over seconds: TimeInterval) -> HardwareSample {
+        previous = ticks()
+        Thread.sleep(forTimeInterval: seconds)
+        return sample()
+    }
+
+    static func string(_ name: String) -> String? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var b = [CChar](repeating: 0, count: size)
+        return sysctlbyname(name, &b, &size, nil, 0) == 0 ? String(cString: b) : nil
+    }
+
     private func sample() -> HardwareSample {
         let now = ticks()
         var s = HardwareSample(memoryTotal: ProcessInfo.processInfo.physicalMemory)
