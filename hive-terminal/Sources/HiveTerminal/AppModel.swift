@@ -20,7 +20,13 @@ struct PaletteItem: Identifiable {
 final class AppModel {
     enum PaletteMode { case all, projects, history }
 
-    var state: WorkspaceState { didSet { if state != oldValue { scheduleSave() } } }
+    var state: WorkspaceState {
+        didSet {
+            guard state != oldValue else { return }
+            scheduleSave()
+            if state.projectPath != oldValue.projectPath { git = nil; gitRead = false; refreshProjectView() }
+        }
+    }
     private(set) var sessions: [PaneID: TerminalSession] = [:]
     private(set) var projects: [Project] = []
     private(set) var tools: [DiscoveredTool] = []
@@ -29,6 +35,10 @@ final class AppModel {
     private(set) var loadedModels: [OllamaClient.Loaded] = []
     private(set) var boot: [BootLine] = []
     private(set) var git: GitStatus?
+    /// False until Git has answered for the current project, so "not a repository" is never shown too early.
+    private(set) var gitRead = false
+    /// Set by the Shell workspace: too narrow for files and instruments together.
+    var narrow = false
     private(set) var historyRecords: [SessionRecord] = []
     /// Bumped when the file tree should be read again.
     private(set) var filesVersion = 0
@@ -74,7 +84,7 @@ final class AppModel {
         async let foundTools = ToolDiscovery.discover(ToolDiscovery.agents + ToolDiscovery.engineering,
                                                       in: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()))
         await rescanProjects()
-        boot.append(BootLine(ok: true, text: "Found \(projects.count) projects"))
+        boot.append(BootLine(ok: true, text: "Found \(projects.count) project\(projects.count == 1 ? "" : "s")"))
         tools = await foundTools
         discovered = true
         for f in [AgentFamily.claude, .codex, .gemini] {
@@ -104,6 +114,14 @@ final class AppModel {
         return discovered ? .missing : .checking
     }
     // MARK: Instruments
+
+    /// In a narrow window files and instruments share one place, and the one asked for last gets it.
+    var instrumentsShown: Bool { state.instrumentsVisible && !(narrow && state.filesVisible) }
+    func toggleInstruments() {
+        if instrumentsShown { state.instrumentsVisible = false; return }
+        state.instrumentsVisible = true
+        if narrow { state.filesVisible = false }
+    }
 
     func changeInstrument(_ k: InstrumentKind, _ change: (inout InstrumentSetting) -> Void) {
         var all = InstrumentSetting.complete(state.instruments)
@@ -141,25 +159,26 @@ final class AppModel {
         let busy = s.isBusy
         if lastBusy[s.id] == true, !busy { refreshProjectView() }  // a command finished
         lastBusy[s.id] = busy
-        // An agent is busy the whole time, so look when its output pauses, and every 10 seconds while it doesn't.
-        if s.launcher.isAgent {
-            let total = s.activity.total
-            var r = agentRefresh[s.id] ?? (seen: total, refreshed: total, at: Date())
-            if total != r.refreshed, total == r.seen || Date().timeIntervalSince(r.at) > 10 {
-                r.refreshed = total; r.at = Date(); refreshProjectView()
-            }
-            r.seen = total; agentRefresh[s.id] = r
+        // Agents are busy the whole time and quick commands finish between two ticks,
+        // so also look when output pauses, and every 10 seconds while it doesn't.
+        let total = s.activity.total
+        var r = outputRefresh[s.id] ?? (seen: total, refreshed: total, at: Date())
+        if total != r.refreshed, total == r.seen || Date().timeIntervalSince(r.at) > 10 {
+            r.refreshed = total; r.at = Date(); refreshProjectView()
         }
+        r.seen = total; outputRefresh[s.id] = r
     }
-    @ObservationIgnored private var agentRefresh: [PaneID: (seen: Int, refreshed: Int, at: Date)] = [:]
+    @ObservationIgnored private var outputRefresh: [PaneID: (seen: Int, refreshed: Int, at: Date)] = [:]
     @ObservationIgnored private var lastBusy: [PaneID: Bool] = [:]
 
     func refreshProjectView() { filesVersion += 1; Task { await refreshGit() } }
 
     private func refreshGit() async {
-        guard let path = state.projectPath, let git = tools.first(where: { $0.name == "git" }), git.version != nil else { self.git = nil; return }
+        guard let path = state.projectPath, let git = tools.first(where: { $0.name == "git" }), git.version != nil else { self.git = nil; gitRead = discovered; return }
         let status = await GitStatus.read(path, git: git.path)
-        if state.projectPath == path, status != self.git { self.git = status }
+        guard state.projectPath == path else { return }
+        if status != self.git { self.git = status }
+        gitRead = true
     }
 
     // MARK: Tabs and panes
@@ -283,7 +302,7 @@ final class AppModel {
             if s.tabs.isEmpty { s.workspace = .genesis }
         }
         state = s
-        transcripts.remove(id); savedOutput[id] = nil; lastBusy[id] = nil; agentRefresh[id] = nil
+        transcripts.remove(id); savedOutput[id] = nil; lastBusy[id] = nil; outputRefresh[id] = nil
         if let session = sessions.removeValue(forKey: id) {
             session.closing = true
             closing[id] = session
@@ -330,7 +349,6 @@ final class AppModel {
 
     func openProject(_ path: String) {
         state.projectPath = path
-        git = nil
         if let tab = state.tabs.first(where: { $0.panes.contains { ($0.directory + "/").hasPrefix(path + "/") } }) {
             state.workspace = .shell; select(tab: tab.id)
         } else { open(.shell, in: path) }
@@ -389,12 +407,12 @@ final class AppModel {
             PaletteItem(id: "genesis", title: "Go to Genesis", detail: "⌥⌘1") { self.show(.genesis) },
             PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
-            PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.state.instrumentsVisible.toggle() },
+            PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.toggleInstruments() },
             PaletteItem(id: "folder", title: "Open Folder…", detail: "⌘O") { self.chooseProject() },
         ]
         for k in InstrumentKind.allCases {
             items.append(PaletteItem(id: "i" + k.rawValue, title: "Show or Hide Instrument: \(k.title)") {
-                self.state.instrumentsVisible = true
+                if !self.instrumentsShown { self.toggleInstruments() }
                 self.changeInstrument(k) { $0.visible.toggle() }
             })
         }
@@ -467,6 +485,8 @@ final class AppModel {
         let all = Array(sessions.values) + Array(closing.values)
         for s in all { s.closing = true }
         await withTaskGroup(of: Void.self) { group in for s in all { group.addTask { _ = await s.terminate(); await s.waitForEnd() } } }
+        // A busy Mac can report an exit too late. Hive stopped these, so they weren't interrupted.
+        for s in all { if let r = s.recordID { history.finish(r, outcome: .signalled) } }
     }
 
     func confirm(_ title: String, _ text: String, _ action: String) -> Bool {

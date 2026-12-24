@@ -10,8 +10,10 @@ Only checks that ran are listed.
 | --- | --- | --- |
 | Builds and launches | Target M5 Mac, reported by its owner | Yes, before the I.1 visual changes |
 | I.1 compiles, core tests | macOS 15 Intel, commit b99213a | Pass, 41 tests |
-| Core tests | Linux, current version | Pass, 42 tests |
-| Driven checks, first launch | macOS 15 Apple Silicon CI, commit c7a76eb | 31 of 36 passed. The 5 failures were traced (close alert, signed-out Gemini, quit) and changed, but that run hasn't been repeated. |
+| Core tests | macOS 26 Apple Silicon CI, commit dd36740 | Pass, 42 tests |
+| Driven checks, two launches | Same | 51 of 52 passed: typing, signals, splits, Claude Code, Codex and Gemini launching, stopping, layout and scrollback restored, no processes left behind. The failure was the history check. |
+| Key to echo | Same, virtual M1, debug build | Median 14.2 ms, slowest 42.8 ms, 40 keys. Drawing isn't included. |
+| Longest pause while printing 60,000 lines | Same | 86 ms |
 
 Added in I.1: identity plate instead of the large Genesis heading, new label and reading typography, lighter panels, four collapsible and movable instrument modules with saved arrangement, project explorer with guides, folder change markers and hover, tabs with agent marks and split buttons, Antigravity CLI support, `--metrics`, `--doctor` and `scripts/validate.sh`.
 
@@ -45,8 +47,9 @@ Benchmarking, checkpoints, compute discovery, provider availability, task queue,
 
 ## Not done or not known
 
-- The I.1 interface hasn't been seen running. The target Mac's Genesis and Shell screenshots never reached the development session, so the comparison with the concept illustrations was made from code only.
-- No results yet for: saved sessions coming back after a restart, hardware readings against macOS tools, key-to-echo time, idle CPU and memory of the release build, and Metal against Core Graphics. `scripts/validate.sh` measures all of them.
+- The history failure is probably exits reported after the 1.5 s wait at quit. Quitting now records them itself. Not confirmed by a new run.
+- The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.
+- No results yet for: hardware readings against macOS tools, idle CPU and memory of the release build, and Metal against Core Graphics. `scripts/validate.sh` measures all of them.
 - Whether `agy` or `gemini` is on the target Mac. `scripts/validate.sh quick` answers it.
 - GPU load has one source, the graphics driver's counter, so it can't be checked independently without `sudo powermetrics`.
 - GitHub often has no Apple Silicon Mac free, and its Macs have a virtual GPU.

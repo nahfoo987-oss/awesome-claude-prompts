@@ -183,7 +183,16 @@ final class Verifier {
 
         // Instruments
         model.changeInstrument(.cores) { $0.expanded = false }; model.moveInstrument(.cores, by: -1)
+        let files = model.state.filesVisible
+        if !model.instrumentsShown { model.toggleInstruments() }
         await shot("shell-instruments")
+        check("instruments can be shown in a narrow window", model.instrumentsShown)
+        model.state.filesVisible = files
+        check("the project's Git state is read", await until(5) { model.git?.branch == "main" }, model.git.map { "\($0.changes.count) changes" } ?? "none")
+        await type("touch made-by-hive.txt")
+        check("a quick command updates the files", await until(8) { model.git?.changes["made-by-hive.txt"] == .untracked })
+        await shot("shell-files")
+        await type("rm made-by-hive.txt")
         check("instruments collapse and move", model.state.instruments?.map(\.id) == ["agents", "gauges", "cores", "output"])
 
         // Palette
@@ -243,7 +252,7 @@ final class Verifier {
         await until(4) { session?.status == .running && window.firstResponder === session?.view }
         await pause(2.3)
         let tabs = model.state.tabs.count
-        await type("exit")
+        await type("exit 0")
         check("typing exit closes the pane", await until(5) { model.state.tabs.count == tabs - 1 })
 
         // Leave a recognisable layout for phase 2.
@@ -272,7 +281,7 @@ final class Verifier {
         let old = (try? String(contentsOfFile: output + "/pids.txt", encoding: .utf8))?.split(separator: "\n").compactMap { pid_t($0) } ?? []
         check("quitting left no processes behind", !old.isEmpty && old.allSatisfy { kill($0, 0) != 0 }, "\(old.count) checked")
         let r = model.historyRecords
-        check("history records sessions and results", r.contains { $0.launcher == .shell && $0.outcome == .exited(code: 0) } && !r.contains { $0.outcome == .interrupted }, "\(r.count) records")
+        check("history records sessions and results", r.contains { $0.launcher == .shell && $0.outcome == .exited(code: 0) } && !r.contains { $0.outcome == .interrupted }, "\(r.count) records, " + r.map { "\($0.launcher.rawValue) \($0.outcome)" }.joined(separator: ", "))
         await key("y", code: 16, .command); await pause(0.6)
         check("history opens", model.palette == .history && !model.paletteResults.isEmpty)
         await shot("history")

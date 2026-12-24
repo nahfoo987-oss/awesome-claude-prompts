@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case #selector(newGemini): return model.agentState(.gemini).isReady
         case #selector(selectTab(_:)): return model.state.tabs.indices.contains(i.tag - 1)
         case #selector(toggleFiles): i.state = model.state.filesVisible ? .on : .off
-        case #selector(toggleInstruments): i.state = model.state.instrumentsVisible ? .on : .off
+        case #selector(toggleInstruments): i.state = model.instrumentsShown ? .on : .off
         case #selector(splitRight), #selector(splitDown), #selector(closePane), #selector(closeTab), #selector(clear),
              #selector(focusLeft), #selector(focusRight), #selector(focusUp), #selector(focusDown), #selector(nextTab), #selector(previousTab): return shell
         default: break
@@ -210,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func goGenesis() { model.show(.genesis) }
     @objc private func goShell() { model.show(.shell) }
     @objc private func toggleFiles() { model.state.filesVisible.toggle() }
-    @objc private func toggleInstruments() { model.state.instrumentsVisible.toggle() }
+    @objc private func toggleInstruments() { model.toggleInstruments() }
     @objc private func bigger() { model.changeFont(1) }
     @objc private func smaller() { model.changeFont(-1) }
     @objc private func actualSize() { model.changeFont(0) }

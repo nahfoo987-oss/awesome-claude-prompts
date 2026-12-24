@@ -244,7 +244,7 @@ struct ProjectsPanel: View {
                     let on = p.path == model.state.projectPath
                     HStack(spacing: 8) {
                         Image(systemName: on ? "folder.fill" : "folder").font(.system(size: 12)).foregroundStyle(on ? Theme.ink : Theme.faint)
-                        Text(p.name + "/").font(Theme.mono(13.5)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1)
+                        Text(p.name + "/").font(Theme.mono(13.5)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1).layoutPriority(1)
                         Spacer(minLength: 4)
                         if let b = p.branch { Badge(text: b, good: on).lineLimit(1).frame(maxWidth: 110, alignment: .trailing) }
                     }
@@ -417,7 +417,7 @@ struct CommandField: View {
     var body: some View {
         HStack(spacing: 9) {
             Text(">").foregroundStyle(Theme.dim)
-            TextField("", text: $text, prompt: Text("Type a command, or press Return for a shell").foregroundColor(Theme.faint))
+            TextField("", text: $text, prompt: Text("Type a command").foregroundColor(Theme.faint))
                 .textFieldStyle(.plain).foregroundStyle(Theme.ink).tint(Theme.amber).focused($focused).onSubmit(run)
                 .accessibilityLabel("Command to run in \(model.projectName ?? "your home folder")")
             Button(action: run) { Badge(text: "RUN IN \((model.projectName ?? "~").uppercased().prefix(16)): ↵", good: true) }.buttonStyle(.plain).fixedSize().help("Runs in \(Format.home(model.state.projectPath ?? NSHomeDirectory()))")

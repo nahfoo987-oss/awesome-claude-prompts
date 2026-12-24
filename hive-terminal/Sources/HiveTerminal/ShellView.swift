@@ -5,9 +5,11 @@ import SwiftUI
 struct ShellView: View {
     let model: AppModel
     var body: some View {
-        GeometryReader { geo in content(wide: geo.size.width >= 1100) }
+        GeometryReader { geo in
+            content.onChange(of: geo.size.width < 1100, initial: true) { _, narrow in model.narrow = narrow }
+        }
     }
-    private func content(wide: Bool) -> some View {
+    private var content: some View {
         HStack(alignment: .top, spacing: 12) {
             Rail(model: model)
             if model.state.filesVisible { FilesView(model: model).frame(width: 216) }
@@ -20,8 +22,7 @@ struct ShellView: View {
                     if let tab = model.currentTab {
                         PaneGrid(model: model, tab: tab, focusToken: model.focusToken)
                     } else { Color.clear }
-                    // In a narrow window the terminal needs the room more, unless the files are hidden.
-                    if model.state.instrumentsVisible, wide || !model.state.filesVisible { Instruments(model: model).frame(width: 204) }
+                    if model.instrumentsShown { Instruments(model: model).frame(width: 204) }
                 }
             }
         }
@@ -47,7 +48,7 @@ struct Rail: View {
             }
             Spacer()
             toggle("sidebar.left", "Files  ⌘B", model.state.filesVisible) { model.state.filesVisible.toggle() }
-            toggle("gauge.with.dots.needle.33percent", "Instruments  ⌘I", model.state.instrumentsVisible) { model.state.instrumentsVisible.toggle() }
+            toggle("gauge.with.dots.needle.33percent", "Instruments  ⌘I", model.instrumentsShown) { model.toggleInstruments() }
         }
         .padding(.vertical, 9).frame(width: 34)
         .panelStyle(9)
@@ -148,6 +149,8 @@ struct FilesView: View {
     @State private var hovered: String?
 
     var body: some View {
+        // Read here, so a new Git state redraws the rows even though the list builds them lazily.
+        let git = model.git
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 Caption("Project", color: Theme.faint)
@@ -163,7 +166,7 @@ struct FilesView: View {
             }.buttonStyle(.plain).help("Switch Project  ⌘P").accessibilityLabel("Switch project, current \(model.projectName ?? "none")")
             Hairline().padding(.top, 5).padding(.bottom, 6)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) { ForEach(rows) { row($0) } }
+                LazyVStack(alignment: .leading, spacing: 0) { ForEach(rows) { row($0, git) } }
             }.scrollIndicators(.never)
             Hairline()
             footer.frame(height: 34)
@@ -189,8 +192,8 @@ struct FilesView: View {
         if !Task.isCancelled, new != rows { rows = new }
     }
 
-    private func change(_ path: String) -> GitStatus.Change? {
-        guard let root = model.state.projectPath, let git = model.git, path.hasPrefix(root + "/") else { return nil }
+    private func change(_ path: String, _ git: GitStatus?) -> GitStatus.Change? {
+        guard let root = model.state.projectPath, let git, path.hasPrefix(root + "/") else { return nil }
         return git.changes[String(path.dropFirst(root.count + 1))]
     }
 
@@ -201,9 +204,9 @@ struct FilesView: View {
     }
 
     /// Shows changes inside a folder while it is closed.
-    private func changeInside(_ path: String) -> GitStatus.Change? {
+    private func changeInside(_ path: String, _ git: GitStatus?) -> GitStatus.Change? {
         guard let root = model.state.projectPath, path.hasPrefix(root + "/") else { return nil }
-        return model.git?.folders[String(path.dropFirst(root.count + 1))]
+        return git?.folders[String(path.dropFirst(root.count + 1))]
     }
     private func letter(_ c: GitStatus.Change) -> (String, Color) {
         switch c {
@@ -216,11 +219,11 @@ struct FilesView: View {
     }
     private static let step = 14.0
 
-    private func row(_ r: Row) -> some View {
+    private func row(_ r: Row, _ git: GitStatus?) -> some View {
         let folder = r.entry.isDirectory, open = expanded.contains(r.entry.path)
         // Git lists an untracked folder with a slash at the end.
-        let own = change(r.entry.path) ?? (folder ? change(r.entry.path + "/") : nil)
-        let c = own ?? (folder && !open ? changeInside(r.entry.path) : nil)
+        let own = change(r.entry.path, git) ?? (folder ? change(r.entry.path + "/", git) : nil)
+        let c = own ?? (folder && !open ? changeInside(r.entry.path, git) : nil)
         return HStack(spacing: 5) {
             Canvas { g, size in
                 var p = Path()
@@ -269,7 +272,7 @@ struct FilesView: View {
                 if !g.changes.isEmpty { Text("[+\(new) ~\(edited) −\(gone)]").foregroundStyle(Theme.amber).fixedSize().help("Files added, changed and deleted") }
                 if g.ahead + g.behind > 0 { Text("↑\(g.ahead) ↓\(g.behind)").foregroundStyle(Theme.dim).fixedSize() }
             }.font(Theme.mono(13))
-        } else { Text(model.state.projectPath == nil ? "Press ⌘P to choose one" : "Not a Git repository").font(Theme.mono(12.5)).foregroundStyle(Theme.faint) }
+        } else { Text(model.state.projectPath == nil ? "Press ⌘P to choose one" : model.gitRead ? "Not a Git repository" : "Reading Git…").font(Theme.mono(12.5)).foregroundStyle(Theme.faint) }
     }
 }
 
