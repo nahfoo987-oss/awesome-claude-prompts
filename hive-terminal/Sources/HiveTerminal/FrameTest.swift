@@ -125,7 +125,7 @@ final class FrameTest: NSObject {
         // GPU is the whole Mac's, from the same readings the app shows.
         let readings = model.hardware.history.filter { $0.date >= began }
         func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
-        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds, from: t), presented: FrameStats(times: presented, duration: seconds, from: t),
+        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds, from: t), presented: name == "resizing" ? nil : FrameStats(times: presented, duration: seconds, from: t),
                           mainThread: FrameStats(times: ticks, duration: seconds, from: t), appCPUPercent: used / seconds * 100,
                           gpuPercent: mean(readings.compactMap(\.gpu)).map { $0 * 100 }, memoryMB: mean(readings.compactMap { $0.appFootprint.map { Double($0) / 1_048_576 } }), switchMs: switches.isEmpty ? nil : switches))
     }
@@ -153,7 +153,8 @@ final class FrameTest: NSObject {
 }
 
 /// When the orb's or Swarm's own Metal picture reached the display, as Metal reports it. A second witness beside the screen
-/// recording: if only the recording has a gap, the recorder had it. Does nothing outside a frame test.
+/// recording: if only the recording has a gap, the recorder had it. Not used while the window changes size: Metal then reports most
+/// pictures as dropped although they show, as a test with a different grey in every picture proved. Does nothing outside a frame test.
 enum PresentedFrames {
     nonisolated(unsafe) static var on = false
     private static let lock = NSLock()

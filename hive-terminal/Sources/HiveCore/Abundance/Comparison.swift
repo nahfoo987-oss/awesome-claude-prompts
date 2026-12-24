@@ -45,7 +45,8 @@ public struct TrialRunner: Sendable {
     /// `allow` lists tool rules such as `Bash(python3 *)`. Both sides get the same ones.
     public func run(project: String, task: String, score: String, model: String, plans: [ProfilePlan], repeats: Int, budgetUSD: Double, allow: [String],
                     timeout: TimeInterval = 900, progress: @Sendable (ProfileTrial.Attempt) -> Void) async throws -> ProfileTrial {
-        guard let head = await Subprocess.run(git, ["-C", project, "rev-parse", "HEAD"], environment: environment, timeout: 20), head.status == 0 else { throw CollabError.git("\(project) has no commit to start from.") }
+        guard let head = await Subprocess.run(git, ["-C", project, "rev-parse", "HEAD"], environment: environment, timeout: 60) else { throw CollabError.git("git didn’t answer within a minute.") }
+        guard head.status == 0 else { throw CollabError.git("\(project) has no commit to start from.") }
         let commit = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         var shared = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-mode", "acceptEdits", "--model", model, "--max-budget-usd", String(budgetUSD)]
         if !allow.isEmpty { shared += ["--allowedTools"] + allow }

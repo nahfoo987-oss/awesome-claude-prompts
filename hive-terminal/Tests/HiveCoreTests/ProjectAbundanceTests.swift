@@ -355,7 +355,8 @@ private let report = """
     }
 }
 
-@Suite struct ReviewerAuthorityTests {
+/// One at a time: each runs git and Python many times, and the Intel test machine is slow.
+@Suite(.serialized) struct ReviewerAuthorityTests {
     private func cases(_ who: Participant, _ model: String, good: Bool) -> [ReviewerCase] {
         KnownCase.all.map { c in ReviewerCase(reviewer: who, model: model, suite: KnownCase.suite, name: c.name, faulty: c.faulty, verdict: good && c.faulty ? .stopped : .approved, namedTheBug: c.faulty && good ? true : nil, seconds: 1) }
     }

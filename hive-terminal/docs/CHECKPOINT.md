@@ -140,6 +140,56 @@ Benchmarks and the task queue are still not connected to a screen.
 
 `SwarmField.swift` places agents and paths from stored events only. `SwarmFieldView.swift` draws them with Metal: another body for each agent, light along a path when a message really passed, and a direct path between agents. It moves only while something works or has just arrived. Clicking an agent or path filters the exchange below. **Compiled, driven and seen on CI's Mac with stand-in agents. Not yet on the M5, and not measured there.** The first screenshots showed names cut off and notes over each other in a small window. Sizes and places are now computed in the core and tested at four window sizes.
 
+## Validation of cae4f8a on the M5, 24 December 2026
+
+An isolated candidate build. The installed app kept running the whole time and wasn't touched. On battery, 62 to 73%.
+
+| Gate | Result |
+| --- | --- |
+| Core tests | 124 of 124 |
+| Driven checks | 84 of 84, in a sample project of their own |
+| Codex starts in Hive's terminal | Yes. `minimal`, `engineering`, `research` and `full` all still ran after 14 s and showed Codex's own folder question |
+| Codex finishes a small task | Yes with `minimal`, `engineering` and `research`, using a local model. **Not tested with `full`, and not tested at all with OpenAI's models** |
+| Failed launches can't pass | True since e6b4e42, not in cae4f8a |
+| Heavy output | Longest pause 47 ms. Earlier runs here: 34 and 62 ms |
+| Resizing Genesis | 6 of 6 runs without a freeze, 59.9 to 60.1 fps, worst gap 26 ms |
+| Three visual fixes | Right: amber rings and "under 100 tokens" in Atlas, code from the top left in Laboratory, a "simulated" label in Swarm |
+| Observatory | Same as a separate count of the stored events: Claude 142,652 in, 8,641 out, 5 readings. Local 19,203 in, 872 out, 7 readings |
+
+### The Codex task
+
+Codex 0.180.0 ran headless with the options of each profile and `--oss`, with qwen3:8b on a temporary Ollama server with room for 16,384 tokens. No hosted turn was made, because the account's limit lasts until 26 December, 2:53 PM. The job: correct one wrong line in `calc.py` with a given command. `test_calc.py` failed before and passed after, run separately from Codex.
+
+| Profile | In | Out | Time |
+| --- | --- | --- | --- |
+| minimal | 4,238 | 526 | 35 s |
+| engineering | 8,413 | 1,054 | 103 s |
+| research | 13,028 | 1,257 | 128 s |
+
+These are single runs, and tokens add up over turns, so they don't compare the profiles. Earlier attempts failed because of the model: it used `sed -i` the Linux way, or asked for permission it didn't need. It succeeded once the prompt named the exact command. That shows the launch, the profile's options and Codex's tools work. It says nothing about how well qwen3:8b codes.
+
+`full` loads every plugin and server. An earlier local start used about 304,000 tokens, which doesn't fit here.
+
+### The resize freeze
+
+It happened once in eight runs of 40c6300 (no new picture for 6.9 s while the main thread kept running) and in none of six runs of cae4f8a. Nothing was changed to fix it, so **the cause isn't proven and it may come back**. What a small separate program on the M5 showed, drawing a different grey in every picture and reading the greys back from a recording:
+
+- Drawn the way Genesis draws, the picture really changes during a resize: 59.8 and 59.9 new greys a second, 21 ms at most between two. So Genesis isn't just being stretched.
+- Two other ways of drawing (only on the display's clock, or together with the window's own update) were worse, 44 to 59 a second. Nothing was changed.
+- Metal's own count of shown pictures is useless while the window changes size: it called nine in ten dropped. It said the same for Genesis, 4 to 6 a second. The frame test no longer reports it for that case.
+- The recording can go silent for 5 to 7 s in that program too, which contains none of Hive's code, while the program keeps drawing. That's what the freeze looked like. Whether the screen itself also stands still then isn't known: auto mode blocked the screenshots that would have told. Dragging the window's edge for ten seconds and watching the orb would.
+
+Switching between Shell and Genesis still drops to 35 to 36 fps, with a longest gap of 361 to 482 ms in these runs. That's the same as in older builds.
+
+## What changed after cae4f8a
+
+- **Reviewer approvals.** A local model's approval counts only after it has done well on known bugs, and no reviewer that did badly counts. If it doesn't count and there are no independent tests, the run ends as "needs attention". With passing independent tests it's ready for you, and Hive says the approval wasn't counted. An untested hosted reviewer still counts, and Hive says it's untested. Nothing is ever committed without a person's Accept.
+- **Failed launches.** One rule judges every agent launch: it has to be still running and have shown something of its own. Agents that end with an error, end quietly, crash, show nothing or don't exist are now started on purpose, and the check fails if any of them passes. An agent that isn't signed in is reported as skipped.
+- **Projects.** The driven checks and the frame test refuse to run without a sample project from their script.
+- **Heavy output.** The check itself read the whole scrollback on the main thread every 50 ms, inside the pause it measured. It now reads the visible rows, and floods the terminal three times. The limit is still 250 ms.
+- **Symbols.** Hive's own shapes replace the company logos. [NOTICES.md](NOTICES.md) says why.
+- **Laboratory.** `hive record RUN --hardware FILE` keeps a real collaboration run: tokens, tests before and after, the reviewer's results on known bugs, hardware readings. Simulated runs are refused. The view says that without a single-agent run of the same task it can't show efficiency.
+
 ## Visual system
 
 The owner approved a reference sheet for all workspaces, then changed the agent colours to Claude orange, Codex blue, Gemini purple and Ollama white (`AgentFamily.tint`, the only place they're set).
@@ -225,7 +275,7 @@ Memory was 125 to 130 MB, then 84 MB. Tokens as reported: Claude Code 24,843 in 
 - Atlas read this repository, and Laboratory showed the qwen3:8b test above.
 - The app itself makes no invented data. Only the driven checks and the frame test do. Simulated runs are left out of Observatory and Abundance, and are marked in Swarm's list, in the `hive` command and now on the picture itself.
 - Logos, agent colours and the winter look were checked in the M5 screenshots. Codex's blue and orange Claude are as chosen.
-- Logo permission isn't settled: [NOTICES.md](NOTICES.md).
+- Company logos were still used in this build. They have been replaced since: [NOTICES.md](NOTICES.md).
 
 Screenshots are on the owner's Mac only, because they show private project names: `~/Library/Application Support/Hive Terminal Backups/validation-40c6300`.
 
@@ -249,7 +299,10 @@ Next work, not started: [ACTIVITY-PLAN.md](ACTIVITY-PLAN.md).
 
 ## Not done or not known
 
-- The fixes made after 40c6300, on the M5. Codex in particular hasn't started there with a lean profile yet.
+- What changed after cae4f8a, on the M5.
+- Codex with OpenAI's models, and Codex with the `full` profile: possible from 26 December 2026, 2:53 PM Pacific.
+- The cause of the one Genesis resize freeze.
+- Whether collaborating is cheaper or better than one agent. No single-agent baseline exists.
 - Swarm with Codex as one of the agents.
 - Until this commit the command palette could keep showing old rows after typing, so Return could run something other than the highlighted row. Seen in a CI screenshot. The driven check read only the typed text, so it had passed.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
