@@ -74,7 +74,7 @@ public struct TrialRunner: Sendable {
         seen.finish(&out)
         out.seconds = outcome.seconds
         guard out.ended == "success" else { if out.ended.isEmpty { out.ended = "\(outcome.end)" }; return out }
-        if let s = await Subprocess.run(git, ["-C", copy, "status", "--porcelain"], environment: environment, timeout: 30) { out.filesChanged = s.stdout.split(separator: "\n").count }
+        if let s = await Subprocess.run(git, ["-C", copy, "status", "--porcelain"], environment: environment, timeout: 30) { out.filesChanged = s.stdout.split(separator: "\n").filter { !$0.contains("__pycache__") }.count }
         let r = await CheckRunner(environment: environment, timeout: 300).run(t.score, in: URL(fileURLWithPath: copy))
         out.passed = r.passed; out.score = r.summary + ". " + String(r.output.split(separator: "\n").suffix(3).joined(separator: " ").prefix(300))
         return out

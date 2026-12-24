@@ -70,10 +70,10 @@ public struct SwarmField: Equatable, Sendable {
         let both = nodes.contains { $0.seat == .verifier } && nodes.contains { $0.seat == .reviewer }
         switch s {
         case .implementer: return .init(0.15, 0.48)
-        case .reviewer: return .init(0.85, both ? 0.27 : 0.48)
-        case .verifier: return .init(0.85, both ? 0.76 : 0.48)
-        case .hive: return .init(0.5, 0.58)
-        case .you: return .init(0.5, 0.92)
+        case .reviewer: return .init(0.85, both ? 0.24 : 0.48)
+        case .verifier: return .init(0.85, both ? 0.72 : 0.48)
+        case .hive: return .init(0.5, 0.52)
+        case .you: return .init(0.5, 0.85)
         }
     }
     /// Four control points. An answer never covers its question: between agents the question goes high over the check and the answer close above it,
@@ -87,6 +87,42 @@ public struct SwarmField: Equatable, Sendable {
     }
     public static func point(_ c: [SIMD2<Float>], _ t: Float) -> SIMD2<Float> {
         let u = 1 - t; return c[0] * (u * u * u) + c[1] * (3 * u * u * t) + c[2] * (3 * u * t * t) + c[3] * (t * t * t)
+    }
+    /// How large a seat's body is drawn. Two agents above each other leave room for the two lines under each.
+    public func radius(_ s: Seat, _ size: SIMD2<Float>) -> Float {
+        var r = min(size.y * 0.19, size.x * 0.075)
+        if nodes.contains(where: { $0.seat == .verifier }), nodes.contains(where: { $0.seat == .reviewer }) { r = max(min(r, size.y * 0.24 - 18, size.y * 0.28 - 35), 14) }
+        return s == .you ? r * 0.28 : s == .hive ? r * 0.62 : r
+    }
+    struct Box { var x: ClosedRange<Float>, y: ClosedRange<Float>
+        init(_ at: SIMD2<Float>, _ w: Float, _ h: Float) { x = (at.x - w / 2)...(at.x + w / 2); y = (at.y - h / 2)...(at.y + h / 2) }
+        func shared(_ o: Box) -> Float { max(min(x.upperBound, o.x.upperBound) - max(x.lowerBound, o.x.lowerBound), 0) * max(min(y.upperBound, o.y.upperBound) - max(y.lowerBound, o.y.lowerBound), 0) }
+    }
+    static let noteHeight: Float = 32
+    /// What a seat covers: its body, and its name below.
+    func boxes(_ size: SIMD2<Float>) -> [Box] {
+        nodes.flatMap { n -> [Box] in
+            let p = place(n.seat) * size, r = radius(n.seat, size), small = n.seat == .hive || n.seat == .you
+            return [Box(p, r * 2, r * 2), Box(p + SIMD2(0, r + (small ? 9 : 17)), small ? 64 : 150, small ? 16 : 32)]
+        }
+    }
+    /// Where each path's note goes, as centres in points: near the middle of its path, clear of agents and of the notes before it when there's room.
+    public func notes(_ shown: [Path], widths: [Float], size: SIMD2<Float>) -> [SIMD2<Float>] {
+        var taken = boxes(size)
+        return zip(shown, widths).map { p, w in
+            let c = curve(p, aspect: size.x / max(size.y, 1)), up: Float = c[1].y + c[2].y <= c[0].y + c[3].y ? -1 : 1
+            var best = (cost: Float.infinity, at: SIMD2<Float>(0, 0))
+            for (i, t) in [Float(0.5), 0.4, 0.6, 0.3, 0.7].enumerated() {
+                for (j, off) in [24 * up, -24 * up, 44 * up, -44 * up].enumerated() {
+                    var at = Self.point(c, t) * size + SIMD2(0, off)
+                    at.x = min(max(at.x, w / 2), max(size.x - w / 2, w / 2)); at.y = min(max(at.y, Self.noteHeight / 2), max(size.y - Self.noteHeight / 2, Self.noteHeight / 2))
+                    let box = Box(at, w, Self.noteHeight), cost = taken.reduce(0) { $0 + $1.shared(box) } + Float(i + 2 * j)
+                    if cost < best.cost { best = (cost, at) }
+                }
+            }
+            taken.append(Box(best.at, w, Self.noteHeight))
+            return best.at
+        }
     }
     /// The events behind a part of the picture.
     public func includes(_ e: CollabEvent, _ s: Subject, _ run: ReviewRun) -> Bool {

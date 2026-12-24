@@ -24,10 +24,11 @@ Built: the collaboration core, the `hive` command and the Swarm conversation vie
 
 | Check | Result |
 | --- | --- |
-| Core tests on Linux, stand-in agents | 98 of 98. The rare Git timeout is explained: on Linux, Foundation's `Process` learns that a command ended through a socket that a neighbouring child could inherit, so a finished command looked hung until the neighbour ended. `Subprocess` now starts helpers itself, and `SpawnRaceTests` covers it. The timeout wasn't raised. |
+| Core tests on Linux, stand-in agents | 100 of 100. The rare Git timeout is explained: on Linux, Foundation's `Process` learns that a command ended through a socket that a neighbouring child could inherit, so a finished command looked hung until the neighbour ended. `Subprocess` now starts helpers itself, and `SpawnRaceTests` covers it. The timeout wasn't raised. |
 | M5, commit 7366364 | 74 of 74 core tests |
 | Real Claude Code with local reviewers on the M5 | Four runs on copies of a small project, all awaiting the owner's approval. In one, the independent check failed, Claude Code corrected its change, and round 2 passed. Results and a reviewer mistake: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md) |
 | macOS 15 on Apple Silicon CI, commit 78026d7 | 74 of 74 core tests including the sandbox ones, 66 of 66 driven checks. The Swarm checks use stand-in agents. Layout faults seen in those screenshots were fixed afterwards. |
+| macOS 15 on Apple Silicon CI, commit 5b12410 | 102 of 102 core tests, 76 of 76 driven checks, including Abundance, the Swarm picture and Engineering offered first |
 | Real Claude Code and Codex on one task | **Not done.** Codex on the M5 is at its usage limit until 26 December 2026, 2:53 PM local time. |
 
 Provider formats were recorded from one small real call to each program on the M5, so a wider real run may still show surprises.
@@ -131,16 +132,18 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 | Independent tests | `ReviewEngine.swift`, phase `verify` | Written from the task and original files, never from the change. A run can't be ready for approval without them, unless switched off. |
 | Comparisons | `Comparison.swift` | `hive compare`: fresh copies, swapped order, hidden score, exact options and versions saved |
 
+Engineering is offered first for coding: on the agent cards, in the palette and as ⌃⌥⌘1 and ⌃⌥⌘2. Full Intelligence stands beside it, and ⌃⌘1 and ⌃⌘2 still start it. What to reuse for the next parts is in [ABUNDANCE-RESEARCH.md](ABUNDANCE-RESEARCH.md).
+
 Benchmarks and the task queue are still not connected to a screen.
 
 ## Swarm picture
 
-`SwarmField.swift` places agents and paths from stored events only. `SwarmFieldView.swift` draws them with Metal: another body for each agent, light along a path when a message really passed, and a direct path between agents. It moves only while something works or has just arrived. Clicking an agent or path filters the exchange below. **Compiled and seen on a Mac: not yet.**
+`SwarmField.swift` places agents and paths from stored events only. `SwarmFieldView.swift` draws them with Metal: another body for each agent, light along a path when a message really passed, and a direct path between agents. It moves only while something works or has just arrived. Clicking an agent or path filters the exchange below. **Compiled, driven and seen on CI's Mac with stand-in agents. Not yet on the M5, and not measured there.** The first screenshots showed names cut off and notes over each other in a small window. Sizes and places are now computed in the core and tested at four window sizes.
 
 ## Not done or not known
 
 - The Swarm picture's frame pacing on the M5.
-- The new `Subprocess` on macOS, including the login-shell lookup.
+- The owner's installed app was built from cf978a4 and still has the faulty orb shader. The fix is in the source since 5ed72cf.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.
 - Hardware readings against macOS tools on the M5: not in the owner's message.
@@ -150,7 +153,7 @@ Benchmarks and the task queue are still not connected to a screen.
 ## Continue
 
 1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` and `abundance-*` screenshots.
-2. On the M5, on power: build, run the core tests, measure the Swarm picture, then `hive calibrate` and `hive compare`.
+2. On the M5, on power: build, run the core tests, replace the installed app, check with `strings` that its shader has the fix, and measure the Swarm picture: frames, memory, idle.
 3. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
 4. Council and Collaborative Engineering wait for the owner's illustrations.
 5. The four finished runs on the M5 wait for the owner's approval. Don't merge them.

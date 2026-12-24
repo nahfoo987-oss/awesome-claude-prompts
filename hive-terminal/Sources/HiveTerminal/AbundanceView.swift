@@ -6,16 +6,17 @@ struct AbundanceView: View {
     let model: AppModel
     private var a: AbundanceModel { model.abundance }
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        GeometryReader { g in HStack(alignment: .top, spacing: 12) {
             Rail(model: model)
             Profiles(model: model).frame(width: 248)
             VStack(alignment: .leading, spacing: 12) {
                 Microscope(a: a).frame(maxWidth: .infinity, maxHeight: .infinity)
                 Sources(a: a).frame(height: 236)
             }
-            Evidence(a: a).frame(width: 268)
+            // In a small window the names in the middle need the room more.
+            Evidence(a: a).frame(width: g.size.width < 1080 ? 208 : 268)
         }
-        .padding(16)
+        .padding(16) }
         .task { await a.load(reviewers: model.collab.reviewers) }
     }
 }
@@ -171,11 +172,13 @@ private struct Sources: View {
                                 HStack(spacing: 8) {
                                     Text(on ? "✓" : "·").font(Theme.mono(12)).foregroundStyle(on ? Theme.accent(.abundance) : Theme.faint).frame(width: 10)
                                     Text(s.name).font(Theme.mono(12)).foregroundStyle(on ? Theme.ink : Theme.dim).lineLimit(1).truncationMode(.middle)
+                                        .layoutPriority(1)
                                     Spacer(minLength: 4)
-                                    Text("\(s.items) tools").font(Theme.mono(11)).foregroundStyle(Theme.faint)
-                                    Text(s.tokens.formatted()).font(Theme.mono(12)).foregroundStyle(Theme.dim).frame(width: 62, alignment: .trailing)
+                                    // Left out whole when there's no room, never cut.
+                                    ViewThatFits(in: .horizontal) { Text("\(s.items) tools").font(Theme.mono(11)).foregroundStyle(Theme.faint).fixedSize(); Color.clear.frame(width: 0, height: 1) }
+                                    Text(s.tokens.formatted()).font(Theme.mono(12)).foregroundStyle(Theme.dim).fixedSize()
                                 }.padding(.horizontal, 12).frame(height: 21).contentShape(Rectangle())
-                            }.buttonStyle(.plain).help(on ? "Leave out of the lean profiles" : "Keep in Engineering and Research").accessibilityAddTraits(on ? .isSelected : [])
+                            }.buttonStyle(.plain).help("\(s.name), \(s.items) tools. " + (on ? "Leave out of the lean profiles" : "Keep in Engineering and Research")).accessibilityAddTraits(on ? .isSelected : [])
                         }
                         if a.readings[.full] == nil { Text("Nothing measured yet").font(.system(size: 12)).foregroundStyle(Theme.faint).padding(12) }
                     }.padding(.vertical, 5)

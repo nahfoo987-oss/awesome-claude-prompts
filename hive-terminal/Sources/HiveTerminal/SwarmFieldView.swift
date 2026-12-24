@@ -10,10 +10,10 @@ struct SwarmFieldView: View {
     var body: some View {
         let field = collab.field
         GeometryReader { geo in
-            let aspect = Float(geo.size.width / max(geo.size.height, 1))
+            let shown = notes(field), spots = field.notes(shown.map(\.path), widths: shown.map { width($0, field) }, size: SIMD2(Float(geo.size.width), Float(geo.size.height)))
             ZStack(alignment: .topLeading) {
                 FieldRepresentable(field: field, selected: collab.focus)
-                ForEach(notes(field), id: \.path.id) { n in note(n, field, geo.size, aspect) }
+                ForEach(shown, id: \.path.id) { n in note(n, field).position(x: CGFloat(spots[n.number - 1].x), y: CGFloat(spots[n.number - 1].y)) }
                 ForEach(field.nodes) { n in label(n, field, geo.size) }
             }
             .contentShape(Rectangle()).onTapGesture { collab.focus = nil }
@@ -24,7 +24,7 @@ struct SwarmFieldView: View {
     // MARK: Who
 
     private func label(_ n: SwarmField.Node, _ f: SwarmField, _ size: CGSize) -> some View {
-        let p = f.place(n.seat), small = n.seat == .you || n.seat == .hive, r = FieldSurface.radius(n.seat, size), on = collab.focus == .node(n.seat)
+        let p = f.place(n.seat), small = n.seat == .you || n.seat == .hive, r = FieldSurface.radius(n.seat, f, size), on = collab.focus == .node(n.seat)
         return Button { collab.focus = on ? nil : .node(n.seat) } label: {
             VStack(spacing: 1) {
                 Circle().strokeBorder(on ? Theme.ink.opacity(0.7) : .clear, lineWidth: 1).frame(width: r * 2.1, height: r * 2.1)
@@ -47,19 +47,23 @@ struct SwarmFieldView: View {
     /// The four newest exchanges, numbered in the order they happened.
     private func notes(_ f: SwarmField) -> [Note] { f.paths.suffix(4).enumerated().map { Note(number: $0.offset + 1, path: $0.element) } }
 
-    private func note(_ n: Note, _ f: SwarmField, _ size: CGSize, _ aspect: Float) -> some View {
-        let c = f.curve(n.path, aspect: aspect), at = SwarmField.point(c, 0.5), on = collab.focus == .path(n.path.id)
-        let from = f.nodes.first { $0.seat == n.path.from }?.who.title ?? "", to = f.nodes.first { $0.seat == n.path.to }?.who.title ?? ""
-        let above = (c[1].y + c[2].y) <= (c[0].y + c[3].y)
+    private func words(_ n: Note, _ f: SwarmField) -> (String, String) {
+        func who(_ s: SwarmField.Seat) -> String { f.nodes.first { $0.seat == s }?.who.title ?? "" }
+        return ("0\(n.number) \(n.path.name.uppercased())\(n.path.events.count > 1 ? " ×\(n.path.events.count)" : "")", "[\(who(n.path.from)) to \(who(n.path.to))]")
+    }
+    /// The font gives every character the same width, half its size.
+    private func width(_ n: Note, _ f: SwarmField) -> Float { let w = words(n, f); return Float(max(w.0.count, w.1.count)) * 5.6 + 10 }
+
+    private func note(_ n: Note, _ f: SwarmField) -> some View {
+        let on = collab.focus == .path(n.path.id), (title, way) = words(n, f)
         return Button { collab.focus = on ? nil : .path(n.path.id) } label: {
             VStack(spacing: 1) {
-                Text("0\(n.number) \(n.path.name.uppercased())\(n.path.events.count > 1 ? " ×\(n.path.events.count)" : "")").foregroundStyle(on ? Theme.ink : FieldSurface.tint(n.path.tone) ?? Theme.dim)
-                Text("[\(from) to \(to)]").foregroundStyle(Theme.faint)
+                Text(title).foregroundStyle(on ? Theme.ink : FieldSurface.tint(n.path.tone) ?? Theme.dim)
+                Text(way).foregroundStyle(Theme.faint)
             }.font(Theme.mono(11)).lineLimit(1).fixedSize().padding(.horizontal, 5).padding(.vertical, 2)
                 .background(Theme.ground.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("Show these messages").accessibilityLabel("\(n.path.name), \(from) to \(to)")
-        .position(x: CGFloat(at.x) * size.width, y: min(max(CGFloat(at.y) * size.height + (above ? -24 : 24), 18), size.height - 18))
+        .buttonStyle(.plain).help("Show these messages").accessibilityLabel("\(n.path.name), \(way)")
     }
 }
 
@@ -188,10 +192,7 @@ final class FieldSurface: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    static func radius(_ s: SwarmField.Seat, _ size: CGSize) -> CGFloat {
-        let r = min(size.height * 0.19, size.width * 0.075)
-        return s == .you ? r * 0.28 : s == .hive ? r * 0.62 : r
-    }
+    static func radius(_ s: SwarmField.Seat, _ f: SwarmField, _ size: CGSize) -> CGFloat { CGFloat(f.radius(s, SIMD2(Float(size.width), Float(size.height)))) }
     static func tint(_ t: SwarmField.Tone) -> Color? {
         switch t { case .plain: nil; case .objection: Theme.amber; case .agreement: Theme.mint; case .failure: Theme.red }
     }
@@ -266,7 +267,7 @@ final class FieldSurface: NSView {
         }
         for n in field.nodes {
             let p = field.place(n.seat), kind: Float = switch n.who.family { case .claude: 0; case .codex: 1; case .gemini: 2; case .local: 3; case nil: n.seat == .hive ? 4 : 5 }
-            bodies += [SIMD4(p.x, p.y, Float(Self.radius(n.seat, bounds.size)), kind), SIMD4(colors[n.seat]!, n.state == .working ? 1 : n.turns > 0 || kind > 3 ? 0.25 : 0)]
+            bodies += [SIMD4(p.x, p.y, Float(Self.radius(n.seat, field, bounds.size)), kind), SIMD4(colors[n.seat]!, n.state == .working ? 1 : n.turns > 0 || kind > 3 ? 0.25 : 0)]
         }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture; pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store

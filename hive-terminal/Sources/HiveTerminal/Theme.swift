@@ -105,7 +105,7 @@ struct Panel<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HStack(spacing: 8) {
-                    Caption(title)
+                    Caption(title).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 4)
                     if let detail { Text(detail).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1) }
                 }

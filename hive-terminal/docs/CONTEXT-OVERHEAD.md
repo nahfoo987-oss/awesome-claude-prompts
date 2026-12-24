@@ -6,7 +6,7 @@ Measured on the owner's M5 on 2026-12-24 with Claude Code 2.1.352 and codex-cli 
 
 1. **The 264,923-token figure doesn't apply to hosted Codex.** Codex sends every connected app's tool definitions in full when it doesn't recognise the model, as with a local one. When it is given its usual hosted model it loads them on demand. Its first request was then 16,257 tokens, and 8,539 with Hive's reviewer options.
 2. **Claude Code's own estimate is 98.4k tokens by default and 5.0k with Hive's implementer profile**, for an empty conversation in the same folder.
-3. **The small profile lost no correctness on seven small tasks.** List price was 94% lower on three tiny tasks on the M5 and 50% lower on four more varied ones in a leaner setup.
+3. **The small profile lost no correctness on ten tasks, three of them in a large repository.** List price was 94% lower on three tiny tasks on the M5, 50% lower on four more varied ones in a leaner setup and 36% lower in the large repository.
 4. **Limiting tools alone can backfire.** `--tools` with five file tools but MCP servers still connected raised Claude Code's estimate to 823.7k, more than its context holds, because on-demand loading was no longer available. Hive's profile avoids this with `--strict-mcp-config`.
 5. **Tests written from the task alone stopped every known bug, as did Claude Code as reviewer. Small local reviewers didn't.**
 
@@ -133,6 +133,49 @@ Four tasks on one small ledger project with house rules in `CLAUDE.md`, run with
 - The lean side isn't always faster. It took 5 s longer on the feature.
 - The first attempt at the hard task was thrown away: the hidden test added amounts at 28 digits and rejected exact answers. The table has the runs with the corrected test.
 
+## A large repository
+
+Three tasks in Django 5.2: 6,869 files and 488,009 lines of Python, with two bugs planted for this test and one feature to add. Claude Code 2.1.358 with Sonnet, in the same container, two attempts a side, the order swapped on the second. Hidden tests decide. Each was seen to fail on the starting copy and pass on a correct one before any run. Averages for an attempt:
+
+| Task | Setup | Passed | Input tokens | Of these, not cached | Output | Time | List price |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bug from its symptom: large deletions fail | default | 2 of 2 | 424,425 | 34,875 | 4,783 | 32 s | $0.226 |
+| | Engineering | 2 of 2 | 202,517 | 19,551 | 5,039 | 37 s | $0.147 |
+| Bug from its symptom: cache drops the wrong entries | default | 2 of 2 | 275,992 | 28,618 | 3,080 | 24 s | $0.170 |
+| | Engineering | 2 of 2 | 77,176 | 9,665 | 2,991 | 23 s | $0.075 |
+| Feature in six files, with documentation and tests | default | 2 of 2 | 461,114 | 48,579 | 10,474 | 58 s | $0.340 |
+| | Engineering | 2 of 2 | 249,785 | 29,263 | 10,723 | 67 s | $0.246 |
+
+- 6 of 6 on both sides. Input fell 54% over the three tasks and list price 36%. By task the price fell 35, 56 and 28%.
+- **The saving shrinks again as the work grows**, from 50% on the small project to 36% here. The profile removes a fixed amount from every turn. It does nothing about what the agent reads.
+- Engineering was no faster. On two tasks it took 5 and 9 s longer.
+- Django is public, so the model probably knows it. A private repository of this size could go differently.
+- This was the container's default of 27k, not the M5's 98.4k.
+- The saved records count 86 and 51 changed files for Engineering on the feature, against 6 by default. A repeated run showed the same 6 real changes, and the rest were Python's compiled files. They are no longer counted.
+
+## Local models on simple jobs
+
+Run on the M5 with Ollama 0.40.25: 27 small jobs, at most 4 minutes a model, 40 s an answer, fixed output format, thinking off, temperature 0. Code marks every answer against facts written down beforehand. **The Mac was on battery, so times may be better on power.**
+
+| Model | Extraction, fields right | Classification | One-line documentation | Shortening, facts kept | All 27 jobs |
+| --- | --- | --- | --- | --- | --- |
+| qwen3:8b | 25 of 28 | 11 of 14 | 4 of 4 | 25 of 26 | 53 s |
+| qwen3:4b | 26 of 28 | 11 of 14 | 3 of 4 | 25 of 26 | 29 s |
+| qwen2.5:7b | 25 of 28 | 11 of 14 | 4 of 4 | 23 of 26 | 43 s |
+| qwen2.5-coder:7b | 25 of 28 | 11 of 14 | 3 of 4 | 20 of 26 | 57 s |
+| gemma3:4b | 26 of 28 | 8 of 14 | 4 of 4 | 15 of 26, one without an answer | 50 s |
+| phi4-mini | 23 of 28 | 3 of 14 | 3 of 4 | 24 of 26 | 25 s |
+| No model: first 40% of the text | | | | 6 of 26 | |
+
+- **Shortening text is where they help.** qwen3:4b kept 25 of 26 facts at about 3 s a text, and was as good as the model twice its size. The texts had about 120 words, so long logs are untested.
+- **Extraction isn't safe unchecked.** qwen3:8b and phi4-mini gave an invoice's subtotal as its total. Every value has to be checked against the source, and plain code is better where the format is fixed.
+- **Classification is weak.** The usual mistake was calling everything a bug. Some of these labels can be argued about.
+- One extraction question didn't say whether a test's name includes its class. Five models included it and were marked wrong.
+- Four documentation jobs and three texts are too few to rank models by.
+- None of this makes them reviewers. That result stands: 1 to 6 of 6 known bugs, mostly for the wrong reason.
+- **deepseek-r1:8b is too slow here.** It took 21 to 40 s for each extraction, three of the first six gave no answer, and its four minutes ran out after eight jobs, with 11 of 28 fields right. As a reviewer it had already passed 170 s on both cases tried, so its remaining seven weren't run.
+
+
 ## Profiles
 
 All of them are options for one launch. No global setting is written, and the next normal launch is unchanged.
@@ -162,12 +205,12 @@ Codex 0.180.0 with two test servers, first request recorded on a local server wi
 
 - Gemini and Antigravity: neither program is installed on this Mac.
 - Conversation history and file retrieval on their own. The totals above include both.
-- Large repositories, long sessions, and tasks that need the tools a profile removes.
+- Large private repositories, long sessions, and tasks that need the tools a profile removes.
 - In the first three tasks the default always ran first, so cache effects aren't separated there. It could also run the tests itself, which explains some of its extra turns.
 - Local inference: a local model gets only the text Hive sends. Reviews took 1,322 to 4,321 input tokens a turn by Ollama's count.
 
 ## Next
 
-1. On the M5, on power: repeat the four tasks there, where the default is 98.4k and not 27k, and finish deepseek-r1:8b.
-2. Tasks in a large repository, where reading files outweighs the starting context.
+1. On the M5, on power: repeat tasks there, where the default is 98.4k and not 27k.
+2. A map of the repository, to cut what the agent reads. See [ABUNDANCE-RESEARCH.md](ABUNDANCE-RESEARCH.md).
 3. Codex, after its limit resets.

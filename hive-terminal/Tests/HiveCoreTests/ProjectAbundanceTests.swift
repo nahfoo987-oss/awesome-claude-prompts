@@ -299,6 +299,23 @@ private let report = """
         } } }
     }
 
+    @Test func namesAndNotesStayApart() {
+        var run = ReviewRun(project: "/p", objective: "x", check: "c", implementer: .claude, reviewer: .codex, verifier: .claude); run.phase = .verify
+        let log = [CollabEvent(.report, from: .claude, to: .codex, "a"), CollabEvent(.check, from: .hive, "b", facts: ["role": "verifier", "independent": "true", "passed": "true"]),
+                   CollabEvent(.reviewRequest, from: .hive, to: .codex, "c"), CollabEvent(.review, from: .codex, to: .claude, "d", facts: ["verdict": "approve"])]
+        let f = SwarmField(run, log); #expect(f.paths.count == 4)
+        for size: SIMD2<Float> in [.init(620, 232), .init(620, 275), .init(900, 400), .init(1300, 620)] {
+            let seats = f.boxes(size)
+            for (i, b) in seats.enumerated() {
+                #expect(b.y.lowerBound >= 0 && b.y.upperBound <= size.y + 1 && b.x.lowerBound >= 0 && b.x.upperBound <= size.x + 1, "\(size) \(i) \(b)")
+                for (j, o) in seats.enumerated() where j / 2 > i / 2 { #expect(b.shared(o) < 1, "\(size) \(i) \(j)") }
+            }
+            let widths: [Float] = [139, 122, 122, 139], spots = f.notes(f.paths, widths: widths, size: size)
+            let notes = zip(spots, widths).map { SwarmField.Box($0, $1, SwarmField.noteHeight) }
+            for i in notes.indices { for j in notes.indices where j > i { #expect(notes[i].shared(notes[j]) < 1, "\(size) notes \(i) \(j)") } }
+            #expect(notes.allSatisfy { n in seats.allSatisfy { n.shared($0) < 200 } }, "\(size)")
+        }
+    }
     @Test func suggestedProfileIsFoundFirstAndFullRightAfter() {
         #expect(ProfileID.suggested == .engineering)
         // A longer name ranks lower, so the note beside Engineering has to stay short.
