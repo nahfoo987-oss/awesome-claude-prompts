@@ -1,11 +1,12 @@
 # Hive Terminal
 
-A native macOS terminal for working with coding agents. Two workspaces exist today:
+A native macOS terminal for working with coding agents. Three workspaces exist today:
 
 - **Genesis**: pick a project, see which agents and local models are installed, launch one, or run a command.
 - **Shell**: real terminal sessions in tabs and split panes, with project files, Git state and live instruments.
+- **Swarm**: give one agent a task, have another review it, and read their conversation, the diff and the test result. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 
-Swarm, Observatory, Laboratory, Canvas, Atlas, Compute and Inspector appear in the rail but are switched off until they're built.
+Observatory, Laboratory, Canvas, Atlas, Compute and Inspector appear in the rail but are switched off until they're built.
 
 ## Build and run
 
@@ -34,7 +35,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌥⌘ arrows | Move between panes |
 | ⌘1 to ⌘9 | Go to a tab |
 | ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
-| ⌥⌘1, ⌥⌘2 | Genesis, Shell |
+| ⌥⌘1, ⌥⌘2, ⌥⌘3 | Genesis, Shell, Swarm |
 | ⌘B, ⌘I | Show files, show instruments |
 | ⌘F, ⇧⌘K | Find, clear scrollback |
 
@@ -45,7 +46,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 - Closing a pane sends a hang-up, then a terminate, then a kill signal. Programs you detached on purpose are left alone.
 - Every number on screen is measured. A value the system won't give is shown as `n/a`. GPU load comes from a driver figure Apple doesn't document.
 - Monitoring stops while the window is hidden.
-- Everything is stored in `~/Library/Application Support/Hive Terminal`, readable only by you. That includes the last 2,000 lines of each pane, so secrets printed in a terminal are saved there until the pane is closed. Hive sends nothing over the network except to Ollama on this Mac.
+- Everything is stored in `~/Library/Application Support/Hive Terminal`, readable only by you. That includes the last 2,000 lines of each pane, so secrets printed in a terminal are saved there until the pane is closed. Hive itself talks only to Ollama on this Mac. Agents you start, in a pane or in a review run, send what they read to their own providers.
 
 ## Instruments
 
@@ -58,7 +59,7 @@ Hive saves scrollback and session history on this Mac only, so they survive a re
 - Turn off saving scrollback, session history or both.
 - Keep saved data for 1, 7, 30 or 90 days, or until you erase it. The default is 30 days.
 - Hide secrets in saved scrollback, on by default. It recognises common key formats and names, so treat it as a safety net and use a private shell for sensitive work.
-- Erase everything saved.
+- Erase everything saved. Agent runs that are still open are kept.
 
 **New Private Shell** (⇧⌘N) opens a pane that leaves no scrollback, history or layout on disk. Your shell still keeps its own command history.
 
@@ -76,7 +77,7 @@ It takes about 25 minutes, installs nothing and uses a throwaway data folder. It
 swift test
 ```
 
-The workflow in `.github/workflows/hive-terminal.yml` also drives the real app on a Mac with key and scroll events, launches the real agent programs, restarts the app, and measures the release build. See [docs/CHECKPOINT.md](docs/CHECKPOINT.md) for results and next steps.
+The workflow in `.github/workflows/hive-terminal.yml` also drives the real app on a Mac with key and scroll events, launches the real agent programs, restarts the app, and measures the release build. The collaboration checks there use stand-in agents and say so. See [docs/CHECKPOINT.md](docs/CHECKPOINT.md) for results and next steps.
 
 ## Credits
 

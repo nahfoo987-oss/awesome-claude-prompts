@@ -1,4 +1,4 @@
-# Checkpoint: Phase I.2, Genesis Fluidity and Privacy
+# Checkpoint: Phase II.1, two agents on one task
 
 Last updated 2026-12-24. Start here to continue without repeating discovery.
 
@@ -18,6 +18,18 @@ Only checks that ran are listed.
 
 The M5 figures came in a message. Its `report.txt` and screenshots didn't reach the development session.
 
+## Phase II.1: what exists and what doesn't
+
+Built: the collaboration core, the `hive` command and the Swarm conversation view. Design, protocol and permissions are in [COLLABORATION.md](COLLABORATION.md), reuse decisions in [INTEGRATION.md](INTEGRATION.md).
+
+| Check | Result |
+| --- | --- |
+| Core tests on Linux, stand-in agents | 70 of 70, repeated 30 times. One earlier run, straight after a full build, failed because a Git command in the test setup took over 20 s. Cause not found. |
+| macOS build, sandbox tests, driven Swarm checks | See the latest workflow run. |
+| Real Claude Code and Codex on one task | **Not done.** Codex on the M5 is at its usage limit until 26 December 2026, 2:53 PM local time. |
+
+Provider formats were recorded from one small real call to each program on the M5, so a wider real run may still show surprises.
+
 ## Genesis fluidity (I.2): open until measured on the M5
 
 **Cause found in the code:** the dial had no animation. Each reading, every two seconds, redrew one drawing on the main thread: 3,300 particles and every ring letter. So it moved about once every two seconds, whatever the CPU load was.
@@ -33,6 +45,17 @@ The M5 figures came in a message. Its `report.txt` and screenshots didn't reach 
 The ring now shows a true 60 seconds and turns once a minute, so it takes a minute to fill after launch. Panel shadows follow a fixed shape and aren't blurred again when content changes. The rate is 60 frames a second in use, 30 after 15 quiet seconds, in the background or in Low Power Mode, 15 under memory pressure or serious heat, and none when hidden, with Reduce Motion, or at a critical level (`MotionLevel`).
 
 `scripts/genesis-perf.sh` compares the old dial (`-dial canvas`), the new one (`-dial layers`) and a Metal version (`-dial metal`) in four cases: still, typing, resizing and switching workspaces. `scripts/genesis-perf.sh trace` records Instruments traces. The old dial can go once the M5 comparison is done.
+
+**First M5 result, old dial only** (commit e3de632, on battery, 60 Hz display, 1208 x 860 points at 2x):
+
+| Case | Main thread | Longest gap | CPU, one core |
+| --- | --- | --- | --- |
+| Still | 60.0 fps | 28.5 ms | 31.1% |
+| Typing | 60.1 fps | not recorded here | 33.6% |
+| Resizing | **20.1 fps** | 133.6 ms | 100% |
+| Switching workspaces | 55.5 fps | 89.7 ms | 26.8% |
+
+The script then hung, so there is nothing yet for the new dial. The test asked the app to quit from a main-actor task that quitting itself waits for. Fixed in 2e5c92d. The screen-capture figure read about 60 fps in every case, even for a dial with no animation, so it can't yet be used to tell dials apart.
 
 Added in I.1: identity plate instead of the large Genesis heading, new label and reading typography, lighter panels, four collapsible and movable instrument modules with saved arrangement, project explorer with guides, folder change markers and hover, tabs with agent marks and split buttons, Antigravity CLI support, `--metrics`, `--doctor` and `scripts/validate.sh`.
 
@@ -50,7 +73,7 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 | Steady cursor | A blinking one keeps an idle terminal drawing. |
 | Unbuilt workspaces are visible but disabled | No mock screens. |
 | Core Graphics is the default terminal renderer | Decided by the owner after the M5 test: Metal costs more when idle. `-metal YES` turns it on. |
-| Genesis is gated | Phase II doesn't expand until the owner's M5 shows smooth frame pacing. Compiling, tests or low CPU don't count. |
+| Genesis is gated | It isn't called fixed until the owner's M5 shows smooth frame pacing. Compiling, tests or low CPU don't count. |
 | Private panes are filtered when saving | `withoutPrivatePanes` is the only path to disk, so a private pane can't be saved by a later feature by accident. |
 | Gemini means `agy` first, then `gemini` | The README in Google's `@google/gemini-cli` 0.74.1 package says free, Pro and Ultra accounts moved to Antigravity CLI on 18 June 2026. Gemini CLI still serves Code Assist licences and paid API keys. |
 | Missing agents link to the maker's setup page | Hive never installs one. |
@@ -59,7 +82,8 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 ## Map
 
 - `Sources/HiveCore`: layout tree, saved state, history, launchers, discovery, Ollama, palette ranking, termination, and the Abundance backends (`Abundance`, `StatusLine`, `TaskQueue`, `Routing`, `ContextBudget`).
-- `Sources/HiveTerminal`: `AppModel` (all behaviour), `TerminalSession`, `PaneGrid`, `ShellView`, `GenesisView`, `GenesisDial`, `FrameTest` (`-frameTest`), `Theme` and `Glyphs` (design system), `HardwareMonitor`, `Diagnostics` (`--metrics`, `--doctor`), `Verifier` (debug builds only).
+- `Sources/HiveCore/Collaboration`: agent review runs. `Sources/HiveCommand`: the `hive` command.
+- `Sources/HiveTerminal`: `CollabModel` and `SwarmView` (review runs), `AppModel` (all behaviour), `TerminalSession`, `PaneGrid`, `ShellView`, `GenesisView`, `GenesisDial`, `FrameTest` (`-frameTest`), `Theme` and `Glyphs` (design system), `HardwareMonitor`, `Diagnostics` (`--metrics`, `--doctor`), `Verifier` (debug builds only).
 - `scripts/bundle.sh` builds the app. `scripts/drive.sh <folder>` drives the debug app through two launches. `scripts/measure.sh <folder>` measures the release app. `scripts/compare-metrics.py <binary>` checks readings against macOS tools. `scripts/validate.sh` runs all of them into one report.
 
 ## Project Abundance
@@ -77,6 +101,7 @@ Benchmarking, checkpoints, compute discovery, provider availability, task queue,
 
 ## Continue
 
-1. Run `scripts/genesis-perf.sh` on the M5 and record its table here. Fix what it shows.
-2. Compare Genesis and Shell screenshots from the M5 with the concept illustrations.
-3. Then start [PHASE2.md](PHASE2.md) with agent lifecycle and session tracking.
+1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` screenshots.
+2. On the M5, run `scripts/genesis-perf.sh`, on power, and record the new dial's table here.
+3. On the M5, run a real review on a copy of a small project. Until Codex's limit resets, only a local model can be the reviewer, which doesn't meet the II.1 milestone.
+4. Then II.2 in [PHASE2.md](PHASE2.md).
