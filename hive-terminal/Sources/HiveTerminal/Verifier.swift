@@ -14,15 +14,18 @@ final class Verifier {
 
     func start() {
         Task {
-            if ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] == "2" { await restoredPhase() } else { await mainPhase() }
+            if SampleProject.path == nil { check("the checks have a sample project and data folder of their own", false, "scripts/drive.sh makes them, so nothing was run") }
+            else if ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] == "2" { await restoredPhase() } else { await mainPhase() }
             let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
             let phase = ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] ?? "1"
             try? e.encode(checks).write(to: URL(fileURLWithPath: output + "/report-\(phase).json"))
             // A real Command-Q. Calling terminate here would block the main queue that quitting needs.
             await key("q", code: 12, .command)
         }
-        Task { try? await Task.sleep(for: .seconds(200)); print("VERIFY TIMEOUT"); exit(3) }
+        Task { try? await Task.sleep(for: .seconds(280)); print("VERIFY TIMEOUT"); exit(3) }
     }
+
+    private var shellNoise = ""
 
     // MARK: Helpers
 
@@ -99,9 +102,7 @@ final class Verifier {
 
     /// The checks make and remove files, so they only ever work in the project scripts/drive.sh made for them.
     func mainPhase() async {
-        guard let sample = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"], FileManager.default.fileExists(atPath: sample + "/.git") else {
-            check("the checks have a sample project of their own", false, "HIVE_VERIFY_PROJECT isn’t set to one, so nothing was run"); return
-        }
+        guard let sample = SampleProject.path else { return }
         await until(3) { window.isKeyWindow }
         check("window opens and is key", window.isVisible && window.isKeyWindow)
         check("bundled font loads", Theme.terminalFont(14).fontName == "IosevkaCharonMono-Regular", Theme.terminalFont(14).fontName)
@@ -223,6 +224,7 @@ final class Verifier {
         check("Escape closes it and returns focus", await until(3) { model.palette == nil && window.firstResponder === session?.view })
 
         // Agents: whichever are installed, launched as a user would launch them.
+        await learnShellNoise(in: sample)
         for l in [LauncherID.claude, .codex, .gemini] {
             guard model.agentState(l.family!).isReady else { print("SKIP \(l.title) launches — not installed on this machine"); continue }
             await key("k", code: 40, .command); await until(2) { model.palette != nil }; await pause(0.3)
@@ -302,8 +304,20 @@ final class Verifier {
 
     func outcome(_ s: TerminalSession?) -> LaunchOutcome {
         guard let s else { return .failed("no session") }
-        if case .ended(let c) = s.status { return LaunchOutcome(running: false, exitCode: c, output: text(s)) }
-        return LaunchOutcome(running: s.status == .running, exitCode: nil, output: text(s))
+        let others = s.notes + [shellNoise]
+        if case .ended(let c) = s.status { return LaunchOutcome(running: false, exitCode: c, output: text(s), others: others) }
+        // Full-screen programs draw on a second screen, which the transcript leaves out.
+        let screen = s.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: "\n")
+        let a = LaunchOutcome(running: s.status == .running, exitCode: nil, output: text(s), others: others)
+        return a == .started ? a : LaunchOutcome(running: s.status == .running, exitCode: nil, output: screen, others: others)
+    }
+    /// What your shell's own startup files print before any program. An agent starts through that shell.
+    func learnShellNoise(in project: String) async {
+        let pane = PaneState(launcher: .codex, directory: project), s = TerminalSession(pane: pane, fontSize: 13)
+        s.start(LaunchBuilder.spec(for: .codex, pane: pane.id, directory: project, environment: ProcessInfo.processInfo.environment, version: "0", tool: "/usr/bin/true"))
+        _ = await until(10) { s.status != .running }
+        await pause(0.2); shellNoise = text(s)
+        _ = await s.terminate()
     }
     /// Starts agents that are broken in different ways, just as real ones are started. None of them may be judged a success.
     func failedLaunchChecks(in project: String) async {
@@ -319,6 +333,9 @@ final class Verifier {
             } catch { wrong.append("\(name): \(error.localizedDescription)"); continue }
             let pane = PaneState(launcher: .codex, directory: project), s = TerminalSession(pane: pane, fontSize: 13)
             s.start(LaunchBuilder.spec(for: .codex, pane: pane.id, directory: project, environment: ProcessInfo.processInfo.environment, version: "0", tool: f.path))
+            // The same lines Hive writes above a real one.
+            s.note("── Engineering profile, this session only ──")
+            ProfilePlan.make(LaunchProfile(.engineering), for: .codex, inventory: AgentInventory()).notes.forEach(s.note)
             _ = await until(name == "shows nothing" ? 3 : 10) { s.status != .running }
             let r = outcome(s); seen.append("\(name): \(r)")
             if case .failed = r {} else { wrong.append("\(name) was judged \(r)") }
@@ -495,11 +512,11 @@ final class Verifier {
         do {
             // Simulated runs are refused, so this invented one is only for looking at the layout, in this test's own folder.
             var r = ReviewRun(project: "/tmp/layout", objective: "Layout test, no agent ran", check: "true", implementer: .claude, reviewer: .local("stand-in"), verifier: .claude)
-            r.status = .readyForApproval; r.simulated = true
+            r.status = .readyForApproval; r.simulated = true; r.base = "a"; r.tree = "b"
             func e(_ k: CollabEvent.Kind, _ p: Participant, _ f: [String: String], _ after: Double) -> CollabEvent { var e = CollabEvent(k, from: p, "", facts: f); e.at = r.created.addingTimeInterval(after); return e }
-            let log = [e(.check, .hive, ["passed": "false"], 1), e(.usage, .claude, ["role": "implementer", "input": "21000", "cachedInput": "18000", "output": "600", "listPriceUSD": "0.04"], 9), e(.check, .hive, ["passed": "true"], 10),
-                       e(.usage, .claude, ["role": "verifier", "input": "3500", "cachedInput": "0", "output": "1100", "listPriceUSD": "0.05"], 20), e(.check, .hive, ["passed": "false", "independent": "true"], 21), e(.check, .hive, ["passed": "true", "independent": "true"], 22),
-                       e(.usage, .local("stand-in"), ["role": "reviewer", "input": "900", "output": "100"], 31), e(.review, .local("stand-in"), ["verdict": "approve", "counts": "false"], 32), e(.status, .hive, [:], 33)]
+            let log = [e(.check, .hive, ["tree": "a", "passed": "false"], 1), e(.usage, .claude, ["role": "implementer", "input": "21000", "cachedInput": "18000", "output": "600", "listPriceUSD": "0.04"], 9), e(.check, .hive, ["tree": "b", "passed": "true"], 10),
+                       e(.usage, .claude, ["role": "verifier", "input": "3500", "cachedInput": "0", "output": "1100", "listPriceUSD": "0.05"], 20), e(.check, .hive, ["tree": "a", "passed": "false", "independent": "true"], 21), e(.check, .hive, ["tree": "b", "passed": "true", "independent": "true"], 22),
+                       e(.usage, .local("stand-in"), ["role": "reviewer", "input": "900", "output": "100"], 31), e(.review, .local("stand-in"), ["tree": "b", "verdict": "approve", "counts": "false"], 32), e(.status, .hive, [:], 33)]
             let records = await evidence.records()
             check("laboratory refuses a simulated run", (try? CollabExperiment(r, log, records: records)) == nil)
             r.simulated = nil

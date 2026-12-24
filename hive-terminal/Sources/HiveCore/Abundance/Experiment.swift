@@ -29,12 +29,22 @@ public struct CollabExperiment: Codable, Equatable, Sendable, Identifiable {
         guard run.simulated != true else { throw HiveError.invalidInput("run: its agents were simulated") }
         guard run.status != .running else { throw CollabError.busy }
         id = run.id; created = run.created; task = run.objective; status = run.status.title; reviewer = run.reviewer
-        // Accepting or rejecting happens later and isn't part of the work.
-        let end = events.last { $0.kind == .agentEnded || $0.kind == .check || $0.kind == .status }?.at ?? run.created
-        seconds = max(0, end.timeIntervalSince(run.created))
-        func passed(_ independent: Bool) -> [Bool] { events.filter { $0.kind == .check && ($0.facts["independent"] == "true") == independent }.map { $0.facts["passed"] == "true" } }
-        let check = passed(false), tests = passed(true)
-        checkBefore = check.first; checkAfter = check.count > 1 ? check.last : nil; testsBefore = tests.first; testsAfter = tests.count > 1 ? tests.last : nil
+        // Only the time something ran: a run can wait for a person or a usage limit for days.
+        var spans: [ClosedRange<Date>] = [], start: Date? = run.created, last = run.created
+        func close(_ at: Date) { if let s = start, at >= s { spans.append(s...at) }; start = nil }
+        for e in events {
+            if e.facts["continued"] == "true" { close(last); start = e.at } else if e.kind == .status { close(e.at) } else if e.from != .you, start == nil { start = e.at }
+            // Accepting or rejecting comes after the work.
+            if e.from != .you { last = e.at }
+        }
+        close(last)
+        seconds = spans.reduce(0) { $0 + $1.upperBound.timeIntervalSince($1.lowerBound) }
+        // "After" is about the version the run ended with, whatever happened to earlier ones.
+        func passed(_ independent: Bool, _ tree: String?) -> Bool? {
+            events.last { $0.kind == .check && ($0.facts["independent"] == "true") == independent && $0.facts["tree"] == tree && tree != nil }.map { $0.facts["passed"] == "true" }
+        }
+        checkBefore = passed(false, run.base); testsBefore = passed(true, run.base)
+        checkAfter = passed(false, run.tree); testsAfter = passed(true, run.tree)
         var parts: [Part] = [], model: [String: String] = [:]
         for e in events {
             let key = (e.facts["role"] ?? "") + e.from.rawValue
@@ -46,13 +56,13 @@ public struct CollabExperiment: Codable, Equatable, Sendable, Identifiable {
             parts[i].turns += 1; parts[i].spend.add(s); parts[i].model = model[key]
         }
         self.parts = parts
-        reviewerApproved = events.last { $0.kind == .review && $0.from == run.reviewer }.map { $0.facts["verdict"] == "approve" }
+        reviewerApproved = events.last { $0.kind == .review && $0.from == run.reviewer && $0.facts["tree"] == run.tree }.map { $0.facts["verdict"] == "approve" }
         let used = model[AgentRole.reviewer.rawValue + run.reviewer.rawValue]
-        reviewerRecord = ReviewerStanding.record(run.reviewer, model: used, in: records).map {
+        reviewerRecord = reviewerApproved == nil ? nil : ReviewerStanding.record(run.reviewer, model: used, in: records).map {
             Record(faulty: $0.faulty, caught: $0.caught, falseApprovals: $0.falseApprovals, correct: $0.correct, falseAlarms: $0.falseAlarms, trusted: $0.isTrusted)
         }
         // Only what was measured while the run went on.
-        self.hardware = hardware.filter { s in s.date.map { $0 >= run.created && $0 <= end } ?? false }
+        self.hardware = hardware.filter { s in s.date.map { at in spans.contains { $0.contains(at) } } ?? false }
     }
     public static func samples(_ jsonl: String) -> [Sample] { jsonl.split(separator: "\n").compactMap { try? JSONDecoder().decode(Sample.self, from: Data($0.utf8)) } }
 }
@@ -75,7 +85,8 @@ public enum ReviewerStanding: Equatable, Sendable {
     }
     public init(_ r: Participant, model: String?, records: [ReviewerRecord]) {
         guard let x = Self.record(r, model: model, in: records), x.isEnough else { self = .untested; return }
-        self = x.isTrusted ? .proven : .unreliable(x.summary)
+        // Codex doesn't say which model it used, so good results may be another model's. Bad ones still count against it.
+        self = !x.isTrusted ? .unreliable(x.summary) : model == nil && r.localModel == nil ? .untested : .proven
     }
     /// A local model has to prove itself first, and nobody who failed the test counts. An untested hosted reviewer still does, and Hive says it's untested.
     public func counts(for r: Participant) -> Bool {

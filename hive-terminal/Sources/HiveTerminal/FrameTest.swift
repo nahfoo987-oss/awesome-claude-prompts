@@ -3,6 +3,16 @@ import HiveCore
 import Metal
 import ScreenCaptureKit
 
+/// The project the scripts make for tests that drive the app. They mark it, so none of your own projects can be used by mistake,
+/// and they have to give the app a data folder of its own too.
+enum SampleProject {
+    static var path: String? {
+        let env = ProcessInfo.processInfo.environment
+        guard env["HIVE_HOME"]?.isEmpty == false, let p = env["HIVE_VERIFY_PROJECT"], FileManager.default.fileExists(atPath: p + "/.git/hive-sample") else { return nil }
+        return p
+    }
+}
+
 /// `-frameTest <file.json>` measures how smooth Genesis is, then quits. Started by scripts/genesis-perf.sh.
 /// Two things are recorded: when the window's picture changed on screen, as ScreenCaptureKit reports it, and
 /// how regularly the main thread ran. The first counts Core Animation's frames too, which the app can't see itself.
@@ -26,7 +36,7 @@ final class FrameTest: NSObject {
     func start() {
         Task {
             // Shell opens in the project. It has to be the script's own, never one of yours.
-            guard let sample = ProcessInfo.processInfo.environment["HIVE_VERIFY_PROJECT"], FileManager.default.fileExists(atPath: sample + "/.git") else {
+            guard let sample = SampleProject.path else {
                 FileHandle.standardError.write(Data("The frame test needs a sample project. Start it with scripts/genesis-perf.sh.\n".utf8)); exit(2)
             }
             model.state.projectPath = sample

@@ -45,8 +45,12 @@ jobs:
           key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Unit tests
         run: |
-          set -o pipefail
-          swift test --skip-build 2>&1 | tail -40
+          # Whole agent runs start hundreds of programs, which slows down the tests that have time limits. So one group after the other.
+          HEAVY='VerificationTests|ReviewEngineTests|ReviewerAuthorityTests'; bad=0
+          swift test --skip-build --skip "$HEAVY" > light.log 2>&1 || bad=1
+          swift test --skip-build --filter "$HEAVY" > heavy.log 2>&1 || bad=1
+          grep -hE "✘|error:" light.log heavy.log || true; tail -n 12 light.log heavy.log
+          exit $bad
       - if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os != 'macos-15-intel' }}
         name: Install the real agent CLIs
         run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli 2>&1 | tail -5

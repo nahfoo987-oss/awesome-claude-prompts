@@ -92,11 +92,11 @@ private struct ExperimentDetail<Top: View>: View {
                     section("Tests Hive ran")
                     result("The project’s check", x.checkBefore, x.checkAfter); result("Tests written without seeing the change", x.testsBefore, x.testsAfter)
                     section("Reviewer")
-                    Text("\(x.reviewer.title) \(x.reviewerApproved == nil ? "gave no verdict" : x.reviewerApproved! ? "approved" : "asked for changes")").font(.system(size: 13)).foregroundStyle(Theme.ink)
+                    Text(x.reviewer == .nobody ? "Nobody reviewed it." : "\(x.reviewer.title) \(x.reviewerApproved == nil ? "gave no verdict on the final version" : x.reviewerApproved! ? "approved" : "asked for changes")").font(.system(size: 13)).foregroundStyle(Theme.ink)
                     if let r = x.reviewerRecord {
                         Text("On known bugs: caught \(r.caught) of \(r.faulty), approved \(r.falseApprovals) with a bug, stopped \(r.falseAlarms) of \(r.correct) correct ones.").font(.system(size: 13)).foregroundStyle(r.trusted ? Theme.mint : Theme.red).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                    } else { Text("Not tested on known bugs.").font(.system(size: 13)).foregroundStyle(Theme.amber).padding(.top, 4) }
-                    if x.reviewerRecord?.trusted != true { note("Its approval isn’t evidence. The tests are.") }
+                    } else if x.reviewerApproved != nil { Text("Not tested on known bugs, or it’s unknown which model it was.").font(.system(size: 13)).foregroundStyle(Theme.amber).padding(.top, 4) }
+                    if x.reviewerApproved == true, x.reviewerRecord?.trusted != true { note("Its approval isn’t evidence. The tests are.") }
                     section("This Mac meanwhile")
                     if x.hardware.isEmpty { note("Not measured.") } else {
                         Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 8) {

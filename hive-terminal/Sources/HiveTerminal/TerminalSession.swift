@@ -119,7 +119,9 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         }
     }
 
-    func note(_ text: String) { view.feed(text: "\u{1b}[0;90m\(text)\u{1b}[0m\r\n") }
+    /// What Hive itself wrote into the pane.
+    @ObservationIgnored private(set) var notes: [String] = []
+    func note(_ text: String) { notes.append(text); view.feed(text: "\u{1b}[0;90m\(text)\u{1b}[0m\r\n") }
 
     private func outputArrived() { pulse &+= 1; flushInput() }
     private func flushInput() {

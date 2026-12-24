@@ -46,9 +46,10 @@ public actor ReviewEngine {
         if let reviewer, reviewer != run.reviewer {
             guard reviewer != run.implementer else { throw CollabError.notAllowed("The reviewer has to be a different agent from the implementer.") }
             if reviewer != .nobody { try require(reviewer, .reviewer) }
-            try await store.append(CollabEvent(.approval, from: .you, "Handed the review from \(run.reviewer.title) to \(reviewer.title)."), to: id)
-            run.reviewer = reviewer
-        }
+            try await store.append(CollabEvent(.approval, from: .you, "Handed the review from \(run.reviewer.title) to \(reviewer.title).", facts: ["continued": "true"]), to: id)
+            // What the last reviewer said isn't the new one's word.
+            run.reviewer = reviewer; run.reviewedTree = nil; run.review = nil; run.findings = []
+        } else { try await store.append(CollabEvent(.approval, from: .you, "Continued the run.", facts: ["continued": "true"]), to: id) }
         if [.needsAttention, .readyForApproval].contains(run.status) {
             // Going on past a stop is a new round of work, with whatever the person has said since.
             run.maxRounds = max(run.maxRounds, run.round + 1); run.round += 1; run.phase = .implement
@@ -76,13 +77,24 @@ public actor ReviewEngine {
         \(title)
 
         Implemented by \(run.implementer.title), reviewed by \(run.reviewer == .nobody ? "nobody" : run.reviewer.title) in Hive Terminal.
-        Check: \(run.check.isEmpty ? "none" : run.checkPassed == true && run.checkedTree == tree ? "passed" : "not passed"). Independent tests: \(run.verifier == nil ? "none" : run.verifyPassed == true && run.verifiedTree == tree ? "passed" : "not passed"). Review: \(run.reviewer == .nobody ? "none" : run.reviewedTree != tree || run.approvalCounts == nil ? "not approved" : run.approvalCounts == true ? "approved" : "approved by a reviewer that isn’t proven on known bugs, so not counted").
+        Check: \(run.check.isEmpty ? "none" : run.checkPassed == true && run.checkedTree == tree ? "passed" : "not passed"). Independent tests: \(run.verifier == nil ? "none" : run.verifyPassed == true && run.verifiedTree == tree ? "passed" : "not passed"). Review: \(Self.reviewed(run, tree)).
         """)
         run.status = .accepted
         run.statusDetail = "Committed to \(run.branch). Nothing was merged."
         try await store.append(CollabEvent(.approval, from: .you, "Accepted. \(run.statusDetail)", facts: ["commit": run.commit!, "tree": tree]), to: id)
         try await store.save(run)
         return run
+    }
+    static func reviewed(_ run: ReviewRun, _ tree: String) -> String {
+        if run.reviewer == .nobody { return "none" }
+        guard run.reviewedTree == tree else { return "none of this version" }
+        return switch run.review {
+        case .proven: "approved"
+        case .untested: "approved by a reviewer that hasn’t been tested on known bugs"
+        case .notCounted: "approved by a reviewer that isn’t proven on known bugs, so not counted"
+        case .changesAsked: "changes were asked for"
+        case nil: "done before Hive judged reviewers, so not assessed"
+        }
     }
     /// Removes the run's worktree and unused branch. The record, including the diff, stays.
     public func reject(_ id: UUID) async throws -> ReviewRun {
@@ -246,7 +258,8 @@ public actor ReviewEngine {
                 if let text = await work.file(c.path, tree: tree, run) { evidence.append(try await store.attach(text, .file, c.path, to: id)) }
             }
             try await send(CollabEvent(.reviewRequest, from: .hive, to: run.reviewer, result.map { "Hive ran the check on exactly this version. \($0.text)" }
-                                       ?? "Round \(run.round). There’s no check for this task, so nothing here has been tested.",
+                                       ?? "Round \(run.round). There’s no project check for this task. " + (run.verifier != nil && run.verifiedTree == tree
+                                                            ? "Tests someone else wrote from the task alone \(run.verifyPassed == true ? "pass" : "fail") on this version." : "Nothing here has been tested."),
                                        evidence: evidence, facts: ["tree": tree, "round": "\(run.round)"]), run)
         }
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("hive-review-" + UUID().uuidString)
@@ -278,7 +291,7 @@ public actor ReviewEngine {
         let body = ([reply.summary] + findings.map(\.text)).joined(separator: "\n")
         let model = await store.events(id).last { $0.kind == .agentStarted && $0.from == run.reviewer && $0.facts["role"] == AgentRole.reviewer.rawValue }?.facts["model"]
         let standing = ReviewerStanding(run.reviewer, model: model, records: await EvidenceStore(home: home).records()), counts = standing.counts(for: run.reviewer)
-        run.approvalCounts = approved ? counts : nil
+        run.review = !approved ? .changesAsked : !counts ? .notCounted : standing == .proven ? .proven : .untested
         var facts = ["verdict": approved ? "approve" : "request_changes", "tree": tree, "findings": "\(findings.count)"]
         if approved { facts["counts"] = "\(counts)" }
         try await send(CollabEvent(.review, from: run.reviewer, to: run.implementer, body, facts: facts), run)

@@ -105,8 +105,13 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     public var phase = Phase.prepare, status = Status.running, statusDetail = "", round = 1
     public var base = "", branch = "", worktree = "", gitDirectory = ""
     public var tree: String?, checkedTree: String?, checkPassed: Bool?, reviewedTree: String?
-    /// Whether the reviewer’s approval counts, by its results on known bugs. Nil without an approval, and in older runs.
-    public var approvalCounts: Bool?
+    /// What the review of `reviewedTree` is worth, by the reviewer's results on known bugs. Nil in runs from before Hive judged that.
+    public enum Review: String, Codable, Sendable { case proven, untested, notCounted, changesAsked }
+    public var review: Review?
+    /// Nil without an approval.
+    public var approvalCounts: Bool? {
+        switch review { case .proven, .untested: true; case .notCounted: false; case .changesAsked, nil: nil }
+    }
     /// The independent tests, written once and used on every version.
     public struct Tests: Codable, Equatable, Sendable {
         public var path: String, command: String, evidence: EvidenceRef
@@ -170,6 +175,11 @@ public actor CollabStore {
         // Its process is gone, so nothing is driving it any more.
         if run.status == .running, let pid = run.owner, pid != getpid(), kill(pid, 0) != 0, errno == ESRCH {
             run.status = .interrupted; run.statusDetail = "Hive closed while this run was going. It can continue from the last finished step."
+        }
+        // From before Hive judged reviewers: ready on a reviewer's word alone. The file isn't changed.
+        if run.status == .readyForApproval, run.review == nil, run.verifier == nil, run.reviewer != .nobody {
+            run.status = .needsAttention
+            run.statusDetail = "\(run.reviewer.title) approved this before Hive judged how much a reviewer’s word is worth, and there are no independent tests. Read the change before you accept it."
         }
         return run
     }

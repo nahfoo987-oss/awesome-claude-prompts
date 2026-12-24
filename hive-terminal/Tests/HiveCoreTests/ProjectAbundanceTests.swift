@@ -399,6 +399,32 @@ private let report = """
         let (run, _, _, _) = try await run(cases(.local("qwen"), "qwen", good: true), verifier: false)
         #expect(run.status == .readyForApproval && run.approvalCounts == true, "\(run.statusDetail)")
     }
+    @Test func anOlderApprovalIsntReadyByItself() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("old-\(UUID().uuidString)"), store = CollabStore(home: home)
+        defer { try? FileManager.default.removeItem(at: home) }
+        var r = ReviewRun(project: "/p", objective: "o", check: "c", implementer: .claude, reviewer: .local("qwen"))
+        r.status = .readyForApproval; r.tree = "t"; r.reviewedTree = "t"; try await store.save(r)
+        #expect(try await store.run(r.id).status == .needsAttention && ReviewEngine.reviewed(r, "t").contains("not assessed"))
+        r.verifier = .claude; try await store.save(r)
+        #expect(try await store.run(r.id).status == .readyForApproval)
+    }
+    @Test func goodResultsOfAnUnknownModelProveNothing() {
+        func record(_ good: Bool) -> [ReviewerRecord] { [ReviewerRecord(cases(.codex, "x", good: good).map { var c = $0; c.model = nil; return c })].compactMap { $0 } }
+        #expect(ReviewerStanding(.codex, model: nil, records: record(true)) == .untested)
+        guard case .unreliable = ReviewerStanding(.codex, model: nil, records: record(false)) else { Issue.record("bad results were ignored"); return }
+    }
+    @Test func anExperimentLeavesOutWaitingAndOldVersions() throws {
+        var r = ReviewRun(project: "/p", objective: "o", check: "c", implementer: .claude, reviewer: .codex, verifier: .claude)
+        r.status = .needsAttention; r.base = "a"; r.tree = "c"
+        func e(_ k: CollabEvent.Kind, _ p: Participant, _ after: Double, _ f: [String: String] = [:]) -> CollabEvent { var e = CollabEvent(k, from: p, "", facts: f); e.at = r.created.addingTimeInterval(after); return e }
+        let log = [e(.check, .hive, 5, ["tree": "a", "passed": "false"]), e(.check, .hive, 20, ["tree": "b", "passed": "true"]), e(.check, .hive, 25, ["tree": "b", "passed": "true", "independent": "true"]),
+                   e(.review, .codex, 29, ["tree": "b", "verdict": "approve"]), e(.status, .hive, 30), e(.note, .you, 5000), e(.approval, .you, 9000, ["continued": "true"]),
+                   e(.check, .hive, 9010, ["tree": "c", "passed": "false"]), e(.status, .hive, 9011), e(.approval, .you, 9900)]
+        let f = ISO8601DateFormatter(), at = { (s: Double) in CollabExperiment.Sample(at: f.string(from: r.created.addingTimeInterval(s)), fps: 60, p95Ms: nil, worstMs: nil, hitches: nil, cpu: nil, memoryMB: nil, macGPU: nil) }
+        let x = try CollabExperiment(r, log, records: [], hardware: [at(10), at(6000), at(9005)])
+        #expect(abs(x.seconds - 41) < 0.01 && x.hardware.count == 2)
+        #expect(x.checkBefore == false && x.checkAfter == false && x.testsAfter == nil && x.reviewerApproved == nil)
+    }
     @Test func anExperimentKeepsWhatHappenedAndNothingElse() async throws {
         var (run, log, _, l) = try await run(cases(.local("qwen"), "qwen", good: false), verifier: true)
         let records = await EvidenceStore(home: l.home).records()
@@ -420,13 +446,19 @@ private let report = """
     let header = "Asking Codex what it has installed…\n── Engineering profile, this session only\n"
     @Test func onlyARunningProgramThatShowsSomethingCounts() {
         let banner = String(repeating: "Welcome to Codex ", count: 5)
-        #expect(LaunchOutcome(running: true, exitCode: nil, output: header + banner) == .started)
+        #expect(LaunchOutcome(running: true, exitCode: nil, output: header + banner, others: [header]) == .started)
         // Seen on 24 December 2026: this counted as a launch.
         let real = header + "Warning: -c/--config is deprecated for web_search\nError: invalid transport\n in `mcp_servers.codex_app`\n"
         for (running, code, text) in [(false, Int32(1), real), (false, 0, header + banner), (false, 127, "command not found"), (false, 1, banner + "error: login state is damaged, sign in")] as [(Bool, Int32, String)] {
             guard case .failed = LaunchOutcome(running: running, exitCode: code, output: text) else { Issue.record("\(code) \(text)"); continue }
         }
-        guard case .failed = LaunchOutcome(running: true, exitCode: nil, output: header) else { Issue.record("Hive's own lines counted"); return }
+        let notes = ["Asking Codex what it has installed…", "── Engineering profile, this session only"] + ProfilePlan.make(LaunchProfile(.engineering), for: .codex, inventory: AgentInventory()).notes
+        // As a narrow pane shows it: broken anywhere.
+        let pane = String(notes.joined(separator: "\n").enumerated().flatMap { $0.offset % 30 == 29 ? [$0.element, "\n"] : [$0.element] })
+        guard case .failed = LaunchOutcome(running: true, exitCode: nil, output: pane, others: notes) else { Issue.record("Hive's own notes counted"); return }
+        #expect(LaunchOutcome(running: true, exitCode: nil, output: pane + banner, others: notes) == .started)
+        guard case .failed = LaunchOutcome(running: false, exitCode: nil, output: "Sign in to continue") else { Issue.record("a crash counted as signed out"); return }
+        guard case .failed = LaunchOutcome(running: true, exitCode: nil, output: header, others: ["Asking Codex what it has installed…", "── Engineering profile, this session only"]) else { Issue.record("Hive's own lines counted"); return }
         guard case .failed = LaunchOutcome(running: false, exitCode: nil, output: banner) else { Issue.record("a signal counted"); return }
         #expect(LaunchOutcome(running: false, exitCode: 41, output: "Please set an Auth method in your settings") == .needsSignIn)
     }
