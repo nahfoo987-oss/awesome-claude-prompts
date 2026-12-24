@@ -31,17 +31,22 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
 - About 4,200 parts plus 195 sculpted pieces (roughly 380,000 triangles). Measure frame rate on a phone before adding more.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
-This run was on the old block-out, before Saltmere Harbour and the new interface. The rules are the same, but
-repeat steps 0 to 5 on the new build, above all the phone layout.
 
-Checked and working: Play starts with no errors from Ebb Run (only "saving is off", expected unpublished);
-one full round (bell, drain, ramp, loot by prompt, egg, dock banks the haul, egg hatches a helper that follows you);
-crafting by clicking a forge button; staying out through the returning tide (teleported to spawn, carried items
-lost, banked items and crafted items kept).
-Fixed: on the smallest phone preset (iPhone 7, 667x375) the bag panel covered the movement thumbstick; the panel
-is now shorter with smaller text on viewports under 500px high. The forge panel clears the jump button.
-Not checked: step 4 (two players), step 6 (saving and rejoin; needs a published place), a real phone, frame rate,
-sound. Pathing note for automated tests: walking in a straight line gets stuck on seabed rocks; use PathfindingService.
+### Saltmere Harbour build, commit 5f4fac4 (creatures, houses, sound, new interface)
+Checked and working: Play starts with no errors from Ebb Run (only "saving is off", expected unpublished); one full
+round (ebb, ramp, loot by prompt, egg, dock banks the haul, egg hatches a helper that follows you); crafting by
+clicking a forge button (the panel scrolls: on a 428px-high viewport the fourth recipe is below the fold until you
+scroll); staying out through the returning tide (teleported to spawn, carried items lost, banked and crafted items
+kept); phone layout on the iPhone 7 preset (667x375): nothing overlaps the thumbstick or jump button, forge panel
+clears jump by 7px; Heartbeat held 60 fps in Studio on desktop with about 7,000 instances.
+Not checked on this build: step 4 (two players), step 6 (saving and rejoin; needs a published place), doors and
+house interiors, hearing any of the sound, a real phone or phone frame rate (Studio's 60 fps says nothing about a
+phone), anything added after 5f4fac4 (boats, plants, the wreck and finds).
+Testing note: walking in a straight line gets stuck on seabed rocks; use PathfindingService in automated runs.
+
+### Old block-out (commit 6099e9c)
+Same loop passed. Found and fixed one bug, since removed with the old interface: the bag panel covered the
+movement thumbstick on the smallest phone preset.
 
 Known gap: a quick rejoin on a different server can lose that session's progress
 (a session lock such as ProfileStore fixes it; do this before a public release).
