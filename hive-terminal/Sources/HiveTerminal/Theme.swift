@@ -104,11 +104,11 @@ struct Panel<Content: View>: View {
 
 extension View {
     func panelStyle(_ radius: CGFloat = 6) -> some View {
-        background(Theme.panel.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: radius))
+        clipShape(RoundedRectangle(cornerRadius: radius))
+            // The shadow follows this fixed shape, so new content in a panel never makes it blur again.
+            .background(RoundedRectangle(cornerRadius: radius).fill(Theme.panel.opacity(0.94)).shadow(color: .black.opacity(0.28), radius: 12, y: 5))
             .overlay(RoundedRectangle(cornerRadius: radius)
                 .strokeBorder(LinearGradient(colors: [Theme.line.opacity(0.75), Theme.border.opacity(0.7)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
     }
 }
 

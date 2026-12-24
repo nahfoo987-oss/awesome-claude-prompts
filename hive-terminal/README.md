@@ -27,6 +27,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | --- | --- |
 | ⌘K | Command palette |
 | ⌘P, ⌘O | Switch project, open a folder |
+| ⇧⌘N | New private shell |
 | ⌘Y | Session history |
 | ⌘T, ⌘W, ⇧⌘W | New shell, close pane, close tab |
 | ⌘D, ⇧⌘D | Split right, split down |
@@ -49,6 +50,17 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 ## Instruments
 
 The panel beside the terminal has four modules: agent matrix, system, output and core load. Click a title to collapse it, right-click it to move or hide it, or use the slider button. The arrangement is saved.
+
+## Privacy
+
+Hive saves scrollback and session history on this Mac only, so they survive a restart. The Privacy menu controls it:
+
+- Turn off saving scrollback, session history or both.
+- Keep saved data for 1, 7, 30 or 90 days, or until you erase it. The default is 30 days.
+- Hide secrets in saved scrollback, on by default. It recognises common key formats and names, so treat it as a safety net and use a private shell for sensitive work.
+- Erase everything saved.
+
+**New Private Shell** (⇧⌘N) opens a pane that leaves no scrollback, history or layout on disk. Your shell still keeps its own command history.
 
 ## Check it on your Mac
 

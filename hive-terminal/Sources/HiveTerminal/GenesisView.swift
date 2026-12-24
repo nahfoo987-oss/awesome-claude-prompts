@@ -14,7 +14,7 @@ struct GenesisView: View {
                 DialGround(centreY: dial.midY, limit: min(dial.width, dial.height) / 2).equatable()
                 VStack(spacing: 0) {
                     IdentityPlate(model: model).frame(width: middle)
-                    Dial(model: model).frame(width: middle).frame(maxHeight: .infinity)
+                    dialView.frame(width: middle).frame(maxHeight: .infinity)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("genesis")) } action: { dial = $0 }
                         .padding(.vertical, 6)
                     TelemetryStrip(hardware: model.hardware).padding(.bottom, 10)
@@ -34,6 +34,9 @@ struct GenesisView: View {
             }
             .coordinateSpace(.named("genesis"))
         }
+    }
+    @ViewBuilder private var dialView: some View {
+        if DialRenderer.current == .canvas { CanvasDial(model: model) } else { LiveDial(model: model) }
     }
 }
 
@@ -114,9 +117,10 @@ struct DialGround: View, Equatable {
     }
 }
 
+/// The first version, drawn whole for every reading. Kept only as the baseline for scripts/genesis-perf.sh.
 /// A polar chart of up to four minutes. Time runs clockwise from twelve o'clock, where a small gap
 /// separates the oldest reading from the newest. Bright is CPU, faint is memory, both on the grid's scale.
-struct Dial: View {
+struct CanvasDial: View {
     let model: AppModel
     var body: some View {
         let latest = model.hardware.latest
@@ -184,22 +188,9 @@ struct Dial: View {
     }
 }
 
-struct SplitMix {
-    var state: UInt64
-    init(seed: UInt64) { state = seed }
-    mutating func unit() -> Double {
-        state &+= 0x9E3779B97F4A7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        return Double((z ^ (z >> 31)) >> 11) / 9007199254740992
-    }
-    mutating func gaussian() -> Double { (unit() + unit() + unit() + unit() - 2) * 1.2 }
-}
-
 struct DialGrid: View, Equatable {
     static let scale = 0.80
-    /// Square-root scale: a quiet Mac still shows detail. The grid circles use it too.
-    static func radius(_ share: Double) -> Double { 0.36 + 0.56 * min(max(share, 0), 1).squareRoot() }
+    static func radius(_ share: Double) -> Double { DialMotion.radius(share) }
     var body: some View {
         Canvas { g, size in
             let c = CGPoint(x: size.width / 2, y: size.height / 2), limit = min(size.width, size.height) / 2, r = limit * Self.scale

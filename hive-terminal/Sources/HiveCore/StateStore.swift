@@ -60,8 +60,9 @@ public struct TranscriptStore: Sendable {
 
     func url(_ pane: PaneID) -> URL { directory.appendingPathComponent(pane.uuidString + ".txt") }
 
-    public func save(_ text: String, for pane: PaneID) throws {
-        let clean = Self.trim(text)
+    public func save(_ text: String, for pane: PaneID, masking: Bool = true) throws {
+        // Masked before trimming, so a key whose first line would be cut off is still recognised.
+        let clean = Self.trim(masking ? SecretMask.apply(text) : text)
         guard !clean.isEmpty else { remove(pane); return }
         try PrivateFile.write(Data(clean.utf8), to: url(pane))
     }
@@ -71,11 +72,24 @@ public struct TranscriptStore: Sendable {
     }
     public func remove(_ pane: PaneID) { try? FileManager.default.removeItem(at: url(pane)) }
 
-    /// Recent files stay even without a pane, so a damaged layout that's repaired gets its scrollback back.
-    public func prune(keeping panes: Set<PaneID>, olderThan age: TimeInterval = 30 * 86_400) {
+    public func eraseAll() { try? FileManager.default.removeItem(at: directory) }
+
+    /// Masks files written before masking was on. Unchanged files keep their date.
+    public func maskExisting() {
+        for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
+            guard UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
+                  let data = try? Data(contentsOf: file) else { continue }
+            let text = String(decoding: data, as: UTF8.self), masked = SecretMask.apply(text)
+            if masked != text { try? PrivateFile.write(Data(masked.utf8), to: file) }
+        }
+    }
+
+    /// Files older than the limit go, whether or not their pane is still open. Files without a pane stay until then,
+    /// so a damaged layout that's repaired gets its scrollback back.
+    public func prune(olderThan age: TimeInterval) {
         let cutoff = Date().addingTimeInterval(-age)
         for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
-            if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent), !panes.contains(id),
+            if UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
                let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, date <= cutoff {
                 try? FileManager.default.removeItem(at: file)
             }

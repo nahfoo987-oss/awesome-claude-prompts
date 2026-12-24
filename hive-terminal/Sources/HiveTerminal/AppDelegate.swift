@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return nil
         }
         Task { await model.discover() }
+        if let path = UserDefaults.standard.string(forKey: "frameTest") { FrameTest(model: model, window: window, path: path).start() }
         #if HIVE_VERIFY
         if let out = ProcessInfo.processInfo.environment["HIVE_VERIFY_OUT"] { Verifier(model: model, window: window, output: out).start() }
         #endif
@@ -141,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ])
         menu("Session", [
             item("New Shell", #selector(newShell), "t"),
+            item("New Private Shell", #selector(newPrivate), "N"),
             item("New Claude Code Session", #selector(newClaude), "1", [.command, .control]),
             item("New Codex Session", #selector(newCodex), "2", [.command, .control]),
             item("New Gemini Session", #selector(newGemini), "3", [.command, .control]), sep(),
@@ -166,6 +168,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item("Bigger", #selector(bigger), "+"), item("Smaller", #selector(smaller), "-"), item("Actual Size", #selector(actualSize), "0"), sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], system: true),
         ])
+        let retention: [NSMenuItem] = PrivacySettings.choices.map { d in
+            let title = d.map { $0 == 1 ? "Keep for 1 Day" : "Keep for \($0) Days" } ?? "Keep Until Erased"
+            return item(title, #selector(keepDays(_:)), tag: d ?? 0)
+        }
+        menu("Privacy", [
+            item("Save Scrollback", #selector(toggleScrollback)), item("Save Session History", #selector(toggleHistory)),
+            item("Hide Secrets in Saved Scrollback", #selector(toggleMask)), sep(),
+        ] + retention + [sep(), item("Erase Saved Data…", #selector(eraseSaved))])
         let tabs = (1...9).map { item("Tab \($0)", #selector(selectTab(_:)), "\($0)", tag: $0) }
         menu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", system: true), sep(),
@@ -185,6 +195,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case #selector(newCodex): return model.agentState(.codex).isReady
         case #selector(newGemini): return model.agentState(.gemini).isReady
         case #selector(selectTab(_:)): return model.state.tabs.indices.contains(i.tag - 1)
+        case #selector(toggleScrollback): i.state = model.privacy.saveScrollback ? .on : .off
+        case #selector(toggleHistory): i.state = model.privacy.saveHistory ? .on : .off
+        case #selector(toggleMask): i.state = model.privacy.maskSecrets ? .on : .off; return model.privacy.saveScrollback
+        case #selector(keepDays(_:)): i.state = (model.privacy.keepDays ?? 0) == i.tag ? .on : .off
         case #selector(toggleFiles): i.state = model.state.filesVisible ? .on : .off
         case #selector(toggleInstruments): i.state = model.instrumentsShown ? .on : .off
         case #selector(splitRight), #selector(splitDown), #selector(closePane), #selector(closeTab), #selector(clear),
@@ -195,6 +209,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func newShell() { model.open(.shell) }
+    @objc private func newPrivate() { model.open(.shell, isPrivate: true) }
+    @objc private func toggleScrollback() { model.changePrivacy { $0.saveScrollback.toggle() } }
+    @objc private func toggleHistory() { model.changePrivacy { $0.saveHistory.toggle() } }
+    @objc private func toggleMask() { model.changePrivacy { $0.maskSecrets.toggle() } }
+    @objc private func keepDays(_ i: NSMenuItem) { model.changePrivacy { $0.keepDays = i.tag == 0 ? nil : i.tag } }
+    @objc private func eraseSaved() { model.eraseSavedData() }
     @objc private func newClaude() { model.open(.claude) }
     @objc private func newCodex() { model.open(.codex) }
     @objc private func newGemini() { model.open(.gemini) }

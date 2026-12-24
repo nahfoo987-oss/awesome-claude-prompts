@@ -57,6 +57,8 @@ J
 # zselect waits without starting a process.
 OUTPUT='if [[ -n ${HIVE_PANE_ID-} ]]; then zmodload zsh/zselect; while :; do printf "%s line of steady output\n" $RANDOM; zselect -t 2; done; fi'
 run genesis genesis ""
+run genesis-old-dial genesis "" -dial canvas
+run genesis-metal-dial genesis "" -dial metal
 run shell-idle shell ""
 run shell-idle-metal shell "" -metal YES
 run shell-output shell "$OUTPUT"

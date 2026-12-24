@@ -90,9 +90,9 @@ func temporaryDirectory() -> URL {
         try store.save((0..<5000).map(String.init).joined(separator: "\n"), for: id)
         #expect(store.load(id)?.split(separator: "\n").count == TranscriptStore.maximumLines)
         #expect(store.load(id)?.hasSuffix("4999") == true)
-        store.prune(keeping: [], olderThan: 3600)
+        store.prune(olderThan: 3600)
         #expect(store.load(id) != nil)
-        store.prune(keeping: [], olderThan: 0)
+        store.prune(olderThan: 0)
         #expect(store.load(id) == nil)
     }
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Everything to check on a physical Mac, in one report. Installs nothing and uses a throwaway Hive data folder.
-# Usage: scripts/validate.sh            (about 15 minutes, keep hands off the keyboard while it types)
+# Usage: scripts/validate.sh            (about 25 minutes, keep hands off the keyboard while it types)
 #        scripts/validate.sh quick      (about 2 minutes: agents and hardware readings only)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +27,8 @@ if [ "${1:-}" != quick ]; then
   scripts/drive.sh "$OUT/cpu" 2>&1 | log
   section "Driven checks, Metal"
   scripts/drive.sh "$OUT/metal" -metal YES 2>&1 | log
+  section "Genesis frame pacing, old dial against new"
+  SKIP_BUILD=1 scripts/genesis-perf.sh "$OUT/genesis" 2>&1 | log
   section "CPU, memory and rendering"
   scripts/measure.sh "$OUT/measure" 2>&1 | log
 fi

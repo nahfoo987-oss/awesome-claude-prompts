@@ -93,6 +93,9 @@ struct TabButton: View {
         HStack(spacing: 7) {
             mark(pane?.launcher.family, running: session?.status == .running)
             Text(label).font(Theme.mono(12.5, selected ? .medium : .regular)).lineLimit(1).foregroundStyle(selected ? Theme.ink : Theme.dim)
+            if pane?.isPrivate == true {
+                Image(systemName: "eye.slash").font(.system(size: 9)).foregroundStyle(Theme.amber).help("Private: nothing in this pane is saved").accessibilityLabel("Private")
+            }
             if tab.panes.count > 1 { Text("\(tab.panes.count)").font(Theme.mono(11)).foregroundStyle(Theme.faint) }
             Spacer(minLength: 0)
             Button { model.closeTab(tab.id) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.dim).frame(width: 14, height: 14) }

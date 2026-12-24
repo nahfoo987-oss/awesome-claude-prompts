@@ -71,7 +71,8 @@ final class AppModel {
         boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
         for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
         boot.append(BootLine(ok: true, text: loaded == nil ? "New workspace" : "Restored \(state.tabs.count) tabs, \(restored.count) panes"))
-        transcripts.prune(keeping: restored)
+        applyRetention()
+        if privacy.maskSecrets { maskSaved() }
         monitor = HardwareMonitor { [weak self] in self?.tick($0) }
     }
 
@@ -206,8 +207,8 @@ final class AppModel {
     }
 
     @discardableResult
-    func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil) -> TerminalSession {
-        let pane = PaneState(launcher: launcher, directory: directory ?? newDirectory)
+    func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil, isPrivate: Bool = false) -> TerminalSession {
+        let pane = PaneState(launcher: launcher, directory: directory ?? newDirectory, isPrivate: isPrivate ? true : nil)
         let tab = TabState(pane: pane)
         let at = state.tabs.firstIndex { $0.id == state.selectedTab }.map { $0 + 1 } ?? state.tabs.count
         var s = state
@@ -221,8 +222,9 @@ final class AppModel {
     }
 
     func split(_ axis: SplitAxis, launcher: LauncherID = .shell) {
-        guard currentTab != nil else { open(launcher); return }
-        let pane = PaneState(launcher: launcher, directory: newDirectory)
+        guard let tab = currentTab else { open(launcher); return }
+        // A pane split from a private one is private too.
+        let pane = PaneState(launcher: launcher, directory: newDirectory, isPrivate: tab.pane(tab.focused)?.isPrivate)
         modifyTab { $0.split(axis: axis, adding: pane) }
         start(session(for: pane))
         focusTerminal()
@@ -262,6 +264,7 @@ final class AppModel {
         if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
         s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version,
                                    tool: s.launcher.family.flatMap { tool($0)?.path }))
+        guard privacy.saveHistory, !isPrivate(s.id) else { return }
         let record = SessionRecord(launcher: s.launcher, directory: s.directory,
                                    project: ProjectScanner.enclosing(s.directory)?.name, started: Date())
         s.recordID = record.id
@@ -416,7 +419,7 @@ final class AppModel {
                 self.changeInstrument(k) { $0.visible.toggle() }
             })
         }
-        return items + projectItems + historyItems.prefix(20)
+        return items + privacyItems + projectItems + historyItems.prefix(20)
     }
 
     // MARK: Saving and quitting
@@ -437,7 +440,7 @@ final class AppModel {
     }
     func save(transcripts includeTranscripts: Bool = false) {
         if includeTranscripts { refreshFacts(); syncDirectories() }
-        do { try store.save(state); saveError = nil } catch { saveError = error.localizedDescription }
+        do { try store.save(state.withoutPrivatePanes()); saveError = nil } catch { saveError = error.localizedDescription }
         if includeTranscripts { saveTranscripts() }
     }
     func refreshFacts() { for s in sessions.values { s.refreshFacts() } }
@@ -448,20 +451,22 @@ final class AppModel {
 
     /// Copies the text here, then cleans and writes it off the main thread, one save after another.
     private func saveTranscripts() {
+        if Date().timeIntervalSince(lastRetention) > 6 * 3600 { applyRetention() }
+        guard privacy.saveScrollback else { return }
         var changed: [(PaneID, String)] = []
-        for s in sessions.values {
+        for s in sessions.values where !isPrivate(s.id) {
             let total = s.activity.total
             guard savedOutput[s.id] ?? 0 != total else { continue }
             savedOutput[s.id] = total
             changed.append((s.id, s.transcript()))
         }
         guard !changed.isEmpty else { return }
-        let store = transcripts, items = changed, previous = transcriptTask
+        let store = transcripts, items = changed, previous = transcriptTask, masking = privacy.maskSecrets
         transcriptTask = Task { [weak self] in
             await previous?.value
             let failed = await Task.detached(priority: .utility) { () -> [(PaneID, String)] in
                 items.compactMap { (id, text) -> (PaneID, String)? in
-                    do { try store.save(text, for: id); return nil } catch { return (id, error.localizedDescription) }
+                    do { try store.save(text, for: id, masking: masking); return nil } catch { return (id, error.localizedDescription) }
                 }
             }.value
             guard let self else { return }
@@ -473,6 +478,56 @@ final class AppModel {
     func clearScrollback() {
         guard let s = focusedSession else { return }
         s.view.clearScrollback(); savedOutput[s.id] = -1
+    }
+
+    // MARK: Privacy
+
+    var privacy: PrivacySettings { state.privacy ?? PrivacySettings() }
+    func isPrivate(_ id: PaneID) -> Bool { state.tabs.contains { $0.pane(id)?.isPrivate == true } }
+    @ObservationIgnored private var lastRetention = Date.distantPast
+
+    func changePrivacy(_ change: (inout PrivacySettings) -> Void) {
+        let old = privacy
+        var p = old; change(&p); state.privacy = p
+        if p.keepDays != old.keepDays { applyRetention() }
+        if p.maskSecrets, !old.maskSecrets { maskSaved() }
+    }
+    private func applyRetention() {
+        lastRetention = Date()
+        guard let days = privacy.keepDays else { return }
+        let age = Double(days) * 86_400
+        transcripts.prune(olderThan: age); history.prune(olderThan: age); historyRecords = history.records
+    }
+    private func maskSaved() {
+        let store = transcripts, previous = transcriptTask
+        transcriptTask = Task { await previous?.value; await Task.detached(priority: .utility) { store.maskExisting() }.value }
+    }
+    /// Removes saved scrollback and history. Open panes keep what they show, and nothing in them is saved until they print again.
+    func eraseSavedData() {
+        guard confirm("Erase saved scrollback and session history?", "This can’t be undone. Open panes stay open, and output they print later is saved again unless you turn saving off.", "Erase") else { return }
+        history.eraseAll(); historyRecords = []
+        for s in sessions.values { savedOutput[s.id] = s.activity.total; s.recordID = nil }
+        restored = []
+        let store = transcripts, previous = transcriptTask
+        transcriptTask = Task { await previous?.value; store.eraseAll() }
+    }
+    private var privacyItems: [PaletteItem] {
+        let p = privacy
+        func item(_ id: String, _ title: String, _ change: @escaping (inout PrivacySettings) -> Void) -> PaletteItem {
+            PaletteItem(id: "privacy-" + id, title: title, detail: "Privacy") { self.changePrivacy(change) }
+        }
+        var items = [
+            PaletteItem(id: "private", title: "New Private Shell", detail: "⇧⌘N") { self.open(.shell, isPrivate: true) },
+            item("scrollback", p.saveScrollback ? "Stop Saving Scrollback" : "Save Scrollback") { $0.saveScrollback.toggle() },
+            item("history", p.saveHistory ? "Stop Saving Session History" : "Save Session History") { $0.saveHistory.toggle() },
+            item("mask", p.maskSecrets ? "Stop Hiding Secrets in Saved Scrollback" : "Hide Secrets in Saved Scrollback") { $0.maskSecrets.toggle() },
+        ]
+        for d in PrivacySettings.choices where d != p.keepDays {
+            let title = d.map { $0 == 1 ? "Keep Saved Data for 1 Day" : "Keep Saved Data for \($0) Days" } ?? "Keep Saved Data Until I Erase It"
+            items.append(item("keep\(d ?? 0)", title) { $0.keepDays = d })
+        }
+        items.append(PaletteItem(id: "erase", title: "Erase Saved Scrollback and History…", detail: "Privacy") { self.eraseSavedData() })
+        return items
     }
 
     var busySessions: [TerminalSession] { sessions.values.filter(\.isBusy) }

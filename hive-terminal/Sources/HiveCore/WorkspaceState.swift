@@ -13,9 +13,11 @@ public struct PaneState: Codable, Equatable, Sendable, Identifiable {
     public var launcher: LauncherID
     public var directory: String
     public var title: String?
+    /// Nothing about a private pane is written to disk. Optional so older files still load.
+    public var isPrivate: Bool?
 
-    public init(id: PaneID = UUID(), launcher: LauncherID, directory: String, title: String? = nil) {
-        self.id = id; self.launcher = launcher; self.directory = directory; self.title = title
+    public init(id: PaneID = UUID(), launcher: LauncherID, directory: String, title: String? = nil, isPrivate: Bool? = nil) {
+        self.id = id; self.launcher = launcher; self.directory = directory; self.title = title; self.isPrivate = isPrivate
     }
 }
 
@@ -99,9 +101,24 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     /// Order, visibility and collapse of the instrument modules. Optional so older files still load.
     public var instruments: [InstrumentSetting]?
     public var window: WindowFrame?
+    public var privacy: PrivacySettings?
     public var fontSize: Double = 14
 
     public init() {}
+
+    /// What may be written to disk.
+    public func withoutPrivatePanes() -> WorkspaceState {
+        guard tabs.contains(where: { $0.panes.contains { $0.isPrivate == true } }) else { return self }
+        var s = self
+        s.tabs = tabs.compactMap { tab in
+            var t = tab
+            for p in tab.panes where p.isPrivate == true { if !t.remove(p.id) { return nil } }
+            return t
+        }
+        if !s.tabs.contains(where: { $0.id == s.selectedTab }) { s.selectedTab = s.tabs.first?.id }
+        if s.tabs.isEmpty { s.workspace = .genesis }
+        return s
+    }
 
     /// Drops anything unusable instead of failing the whole restore.
     public func sanitized() -> WorkspaceState {

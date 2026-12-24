@@ -208,7 +208,7 @@ final class Verifier {
 
         // Agents: whichever are installed, launched as a user would launch them.
         for l in [LauncherID.claude, .codex, .gemini] {
-            guard model.agentState(l.family!).isReady else { check("\(l.title) launches", false, "not installed on this machine"); continue }
+            guard model.agentState(l.family!).isReady else { print("SKIP \(l.title) launches — not installed on this machine"); continue }
             await key("k", code: 40, .command); await until(2) { model.palette != nil }; await pause(0.3)
             await type("new \(l.title.lowercased())")
             let opened = await until(5) { session?.launcher == l && session?.status == .running }
@@ -246,6 +246,23 @@ final class Verifier {
         let pid = session?.pid ?? 0, t = Date()
         await key("w", code: 13, .command)
         check("a shell that ignores HUP and TERM is still stopped", await until(8) { pid > 1 && kill(pid, 0) != 0 }, String(format: "%.2f s", Date().timeIntervalSince(t)))
+
+        // Privacy: saved scrollback hides secrets, and a private pane leaves nothing behind.
+        await until(3) { window.firstResponder === session?.view }
+        await type("echo API_KEY=verify$((100000+11))abcdefghijkl; echo masked-$((6+6))"); _ = await shows("masked-12")
+        let open = session?.id
+        await key("N", code: 45, [.command, .shift])
+        await until(4) { session?.status == .running && session?.id != open && window.firstResponder === session?.view }
+        let hidden = session?.id
+        await type("echo private-$((7*7))"); _ = await shows("private-49")
+        check("a private pane is marked and not in history", hidden.map(model.isPrivate) == true && session?.recordID == nil)
+        model.save(transcripts: true); await pause(1.5)
+        let home = HivePaths.home()
+        func saved(_ id: PaneID?) -> String? { id.flatMap { try? String(contentsOf: home.appendingPathComponent("transcripts/\($0.uuidString).txt"), encoding: .utf8) } }
+        let kept = saved(open) ?? "", layout = (try? String(contentsOf: home.appendingPathComponent("workspace.json"), encoding: .utf8)) ?? ""
+        check("saved scrollback hides secrets", kept.contains("masked-12") && kept.contains(SecretMask.mark) && !kept.contains("verify100011"))
+        check("nothing about a private pane is written", saved(hidden) == nil && !layout.isEmpty && !layout.contains(hidden?.uuidString ?? "?"))
+        await key("w", code: 13, .command); await pause(0.5)
 
         // A shell that exits closes its pane
         await key("t", code: 17, .command)

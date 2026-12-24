@@ -89,6 +89,10 @@ jobs:
           key: release-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Measure
         run: scripts/measure.sh "$PWD/out"
+      - name: Genesis frame pacing
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        continue-on-error: true
+        run: SKIP_BUILD=1 SHOTS="$PWD/out" scripts/genesis-perf.sh "$PWD/out/genesis"
       - name: Compare hardware readings with macOS tools
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         continue-on-error: true

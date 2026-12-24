@@ -55,6 +55,22 @@ public final class SessionHistory {
         append(records[i])
     }
 
+    public func prune(olderThan age: TimeInterval) {
+        let cutoff = Date().addingTimeInterval(-age)
+        let kept = records.filter { ($0.ended ?? $0.started) > cutoff || $0.outcome == .running }
+        // The file can hold old lines that aren't in memory, so it is rewritten whenever its first line is too old.
+        let oldest = (try? Data(contentsOf: url))?.split(separator: UInt8(ascii: "\n")).first
+            .flatMap { try? JSONDecoder().decode(SessionRecord.self, from: Data($0)) }
+        guard kept.count != records.count || (oldest.map { $0.started <= cutoff } ?? false) else { return }
+        records = kept
+        compact()
+    }
+    /// Sessions still running keep going but leave no record.
+    public func eraseAll() {
+        records = []
+        try? FileManager.default.removeItem(at: url)
+    }
+
     private func append(_ record: SessionRecord) {
         guard var line = try? JSONEncoder().encode(record) else { return }
         line.append(UInt8(ascii: "\n"))
