@@ -1,0 +1,21 @@
+name: Hive Terminal
+on:
+  push:
+    branches: ["claude/elegant-gauss-xovy80"]
+    paths: ["hive-terminal/**", ".github/workflows/hive-terminal.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hive-terminal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers; uname -m; sysctl -n hw.memsize hw.ncpu; xcodebuild -version; swift --version
+          screencapture -x probe.png && ls -l probe.png || true
