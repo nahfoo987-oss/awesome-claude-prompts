@@ -103,9 +103,11 @@ public struct FrameStats: Codable, Equatable, Sendable {
     /// Gaps more than half a frame longer than the target.
     public let hitches: Int
     public let onTimeShare: Double
+    /// Time without a new picture before the first frame and after the last. Gaps between frames can't show a stop at either end.
+    public let silentStartMs: Double?, silentEndMs: Double?
 
     /// `duration` is the whole observation, so a screen that rarely changes gets a low rate, not a missing one.
-    public init?(times: [TimeInterval], duration: TimeInterval, target: Double = 60) {
+    public init?(times: [TimeInterval], duration: TimeInterval, from start: TimeInterval? = nil, target: Double = 60) {
         guard duration > 0, times.count > 1 else { return nil }
         let sorted = times.sorted()
         let gaps = zip(sorted.dropFirst(), sorted).map { ($0 - $1) * 1000 }.sorted()
@@ -114,6 +116,7 @@ public struct FrameStats: Codable, Equatable, Sendable {
         frames = times.count; framesPerSecond = Double(times.count) / duration
         medianMs = at(0.5); p95Ms = at(0.95); p99Ms = at(0.99); longestMs = gaps.last!
         hitches = gaps.filter { $0 > limit }.count
+        silentStartMs = start.map { (sorted[0] - $0) * 1000 }; silentEndMs = start.map { ($0 + duration - sorted.last!) * 1000 }
         onTimeShare = Double(gaps.count - hitches) / Double(gaps.count)
     }
 }

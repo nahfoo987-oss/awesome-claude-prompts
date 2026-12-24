@@ -40,6 +40,10 @@ import Testing
         let rough = try #require(FrameStats(times: times, duration: 1))
         #expect(rough.hitches == 1 && abs(rough.longestMs - 66.67) < 0.01)
         #expect(FrameStats(times: [1], duration: 1) == nil)
+        // Ten regular frames, then nothing for a second: no gap shows it, the silence does.
+        let stopped = try #require(FrameStats(times: (0..<10).map { 5 + Double($0) / 60 }, duration: 1.15, from: 5))
+        let silence = try #require(stopped.silentEndMs)
+        #expect(stopped.hitches == 0 && abs(silence - 1000) < 1)
     }
 }
 

@@ -42,5 +42,7 @@ for r in reports:
         s, m = c.get("shown"), c.get("mainThread")
         f = lambda d, k, n=1: f"{d[k]:.{n}f}" if d else "n/a"
         print(f"{r['renderer']:8}{c['name']:11}{f(s,'framesPerSecond'):>11}{f(s,'medianMs'):>11}{f(s,'p95Ms'):>9}{f(s,'p99Ms'):>9}{f(s,'longestMs'):>10}{f(s,'hitches',0):>9}{f(m,'longestMs'):>9}{c['appCPUPercent']:>8.1f}%{f(c,'gpuPercent') if c.get('gpuPercent') is not None else 'n/a':>8}%{f(c,'memoryMB',0) if c.get('memoryMB') is not None else 'n/a':>8}")
+        if s and s.get('silentEndMs') is not None and max(s['silentStartMs'], s['silentEndMs']) > 100: print(f"{'':8}  no new picture for {s['silentStartMs']:.0f} ms at the start and {s['silentEndMs']:.0f} ms at the end")
+        for k, v in sorted((c.get('switchMs') or {}).items()): print(f"{'':8}  to {k}: " + ' '.join(f'{x:.0f}' for x in v) + ' ms of work until the new screen was committed')
 P
 [ $? -eq 0 ] && [ $bad -eq 0 ]

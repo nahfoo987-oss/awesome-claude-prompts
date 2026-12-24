@@ -173,7 +173,8 @@ final class OrbEngine {
     using namespace metal;
     struct Uniforms { float4 right, up, front, fit, clock; float4 parts[8]; };
     struct Particle { float4 closed, open, look; };
-    struct Dot { float4 position [[position]]; float size [[point_size]]; float3 color; float alpha; };
+    // A fragment that reads [[point_size]] gets 0 on Apple GPUs, so width carries the same number across.
+    struct Dot { float4 position [[position]]; float size [[point_size]]; float width; float3 color; float alpha; };
     static float3 turn(float3 p, float3 axis, float a) {
         float c = cos(a), s = sin(a);
         return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c);
@@ -182,6 +183,8 @@ final class OrbEngine {
         float z = dot(u.front.xyz, p); k = u.right.w / max(1 - z * 0.24, 0.2);
         return float3(dot(u.right.xyz, p) * k * u.fit.x, dot(u.up.xyz, p) * k * u.fit.y, z);
     }
+    // Fades towards the edges and corners, where the readings are, instead of being cut off when zoomed in.
+    static float edge(float2 p) { p *= p; return 1 - smoothstep(0.5, 1.0, dot(p, p)); }
     vertex Dot orbVertex(uint i [[vertex_id]], const device Particle *all [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
         Particle q = all[i]; float s = q.look.y;
         float e = saturate(u.up.w * 1.5 - (s < 0 ? 0.25 : s * 0.5)); e = e * e * (3 - 2 * e);
@@ -190,8 +193,8 @@ final class OrbEngine {
         float f = fract(s * 2 - u.front.w * 0.05) - 0.5;
         Dot o;
         o.position = float4(v.xy, 0, 1);
-        o.size = q.closed.w * 2 * u.fit.z * sqrt(k) + 1;
-        o.alpha = mix(q.open.w, q.look.z, e) * clamp(0.62 + 0.45 * v.z, 0.22, 1.0) * (s < 0 ? 1 : 0.7 + 0.9 * exp(-40 * f * f));
+        o.size = q.closed.w * 2 * u.fit.z * sqrt(k) + 1; o.width = o.size;
+        o.alpha = mix(q.open.w, q.look.z, e) * clamp(0.62 + 0.45 * v.z, 0.22, 1.0) * (s < 0 ? 1 : 0.7 + 0.9 * exp(-40 * f * f)) * edge(v.xy);
         if (q.look.x < 0.5) o.alpha *= 0.55 + 1.1 * u.fit.w;
         o.color = mix(float3(0.95, 0.64, 0.34), float3(1.0, 0.93, 0.80), q.look.w);
         return o;
@@ -202,22 +205,22 @@ final class OrbEngine {
         float3 p = turn(float3(sin(a) * q.radius, 0, -cos(a) * q.radius), float3(0, 0, 1), u.clock.z);
         float k; float3 v = view(p, u, k); Dot o;
         o.position = float4(v.xy, 0, 1);
-        o.size = q.size * 2 * u.fit.z * sqrt(k) + 1;
-        o.alpha = q.alpha * saturate((u.clock.x - q.start) * 2) * saturate(1 - (u.clock.x - q.end) * 2) * clamp(0.7 + 0.4 * v.z, 0.35, 1.0) * (1 - 0.75 * u.up.w);
+        o.size = q.size * 2 * u.fit.z * sqrt(k) + 1; o.width = o.size;
+        o.alpha = q.alpha * saturate((u.clock.x - q.start) * 2) * saturate(1 - (u.clock.x - q.end) * 2) * clamp(0.7 + 0.4 * v.z, 0.35, 1.0) * (1 - 0.75 * u.up.w) * edge(v.xy);
         o.color = float3(1.0, 0.97, 0.90);
         return o;
     }
     fragment float4 dotFragment(Dot in [[stage_in]], float2 at [[point_coord]]) {
-        float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.size);
+        float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.width);
         return float4(in.color * a, a);
     }
     struct Mark { float4 place, look; };  // x, y, size in pixels, kind; red, green, blue, alpha
-    struct MarkOut { float4 position [[position]]; float size [[point_size]]; float4 color; float kind [[flat]]; };
+    struct MarkOut { float4 position [[position]]; float size [[point_size]]; float width [[flat]]; float4 color; float kind [[flat]]; };
     vertex MarkOut markVertex(uint i [[vertex_id]], constant Mark *all [[buffer(0)]]) {
-        MarkOut o; o.position = float4(all[i].place.xy, 0, 1); o.size = all[i].place.z; o.kind = all[i].place.w; o.color = all[i].look; return o;
+        MarkOut o; o.position = float4(all[i].place.xy, 0, 1); o.size = all[i].place.z; o.width = o.size; o.kind = all[i].place.w; o.color = all[i].look; return o;
     }
     fragment float4 markFragment(MarkOut in [[stage_in]], float2 at [[point_coord]]) {
-        float r = length(at - 0.5) * 2, px = 2 / in.size, a;
+        float r = length(at - 0.5) * 2, px = 2 / in.width, a;
         if (in.kind < 0.5) a = saturate((0.30 - r) / px + 0.5) + 0.42 * exp(-r * r * 7) * saturate((1 - r) * 4);  // lit: a dot with a halo
         else if (in.kind < 1.5) a = saturate(1.1 - abs(r - 0.34) / px);                                           // hollow
         else a = saturate(1.1 - abs(r - 0.86) / px);                                                              // reticle

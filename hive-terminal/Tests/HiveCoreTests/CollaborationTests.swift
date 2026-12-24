@@ -27,8 +27,9 @@ struct Lab {
     }
     func install(_ name: String, _ python: String) throws {
         let p = bin.appendingPathComponent(name)
-        try ("#!/usr/bin/env python3\nimport json,os,sys,time\nlab=os.environ['LAB']\nprompt=sys.stdin.read()\nn=len([f for f in os.listdir(lab) if f.startswith('\(name).prompt')])+1\nopen(f'{lab}/\(name).prompt{n}','w').write(prompt)\nopen(f'{lab}/\(name).args{n}','w').write('\\n'.join(sys.argv[1:]))\ndef out(o): print(json.dumps(o),flush=True)\n" + python).write(to: p, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p.path)
+        try ("#!/usr/bin/env python3\nimport json,os,sys,time\nlab=os.environ['LAB']\nprompt=sys.stdin.read()\nn=len([f for f in os.listdir(lab) if f.startswith('\(name).prompt')])+1\nopen(f'{lab}/\(name).prompt{n}','w').write(prompt)\nopen(f'{lab}/\(name).args{n}','w').write('\\n'.join(sys.argv[1:]))\ndef out(o): print(json.dumps(o),flush=True)\n" + python).write(to: p.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+        // Copied by another program: while this one holds a script open for writing, any test starting a process passes that on, and Linux refuses to run the script ("Text file busy").
+        try sh("cp '\(p.path).txt' '\(p.path)' && chmod 755 '\(p.path)'")
     }
     func claude(_ body: String) throws {
         try install("claude", """
@@ -61,7 +62,12 @@ struct Lab {
         ReviewRun(project: project.path, objective: "Add mean(xs) to calc.py", check: check, protectedPaths: protect, implementer: .claude, reviewer: .codex, maxRounds: rounds)
     }
     func file(_ name: String) -> String { (try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? "" }
-    func finish(_ r: ReviewRun, _ e: ReviewEngine) async throws -> (ReviewRun, [CollabEvent]) { await e.wait(r.id); return (try await store.run(r.id), await store.events(r.id)) }
+    func finish(_ r: ReviewRun, _ e: ReviewEngine) async throws -> (ReviewRun, [CollabEvent]) {
+        await e.wait(r.id)
+        let run = try await store.run(r.id), log = await store.events(r.id)
+        if run.status == .failed { print("lab run failed: \(run.statusDetail)") }  // says why when a test expected something else
+        return (run, log)
+    }
 }
 private let good = #""def add(a, b):\n    return a + b\n\ndef mean(xs):\n    if not xs:\n        raise ValueError('empty')\n    return sum(xs) / len(xs)\n""#
 private let naive = #""def add(a, b):\n    return a + b\n\ndef mean(xs):\n    return sum(xs) / len(xs)\n""#

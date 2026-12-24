@@ -312,16 +312,16 @@ final class MetalRing: NSObject {
     using namespace metal;
     struct Point { float angle, radius, size, alpha, start, end; };
     struct Uniforms { float turn, now, scale; };
-    struct Out { float4 position [[position]]; float size [[point_size]]; float alpha; };
+    struct Out { float4 position [[position]]; float size [[point_size]]; float width; float alpha; };  // reading [[point_size]] in a fragment gives 0
     vertex Out ringVertex(uint i [[vertex_id]], const device Point *p [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
         Point q = p[i]; float a = q.angle - u.turn; Out o;
         o.position = float4(sin(a) * q.radius, cos(a) * q.radius, 0, 1);
-        o.size = q.size * 2 * u.scale + 1;
+        o.size = q.size * 2 * u.scale + 1; o.width = o.size;
         o.alpha = q.alpha * saturate((u.now - q.start) * 2) * saturate(1 - (u.now - q.end) * 2);
         return o;
     }
     fragment float4 ringFragment(Out in [[stage_in]], float2 at [[point_coord]]) {
-        float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.size);
+        float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.width);
         return float4(float3(0.949, 0.949, 0.965) * a, a);
     }
     """

@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// how regularly the main thread ran. The first counts Core Animation's frames too, which the app can't see itself.
 @MainActor
 final class FrameTest: NSObject {
-    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double; let gpuPercent: Double?; let memoryMB: Double? }
+    struct Case: Codable { let name: String; let seconds: Double; let shown: FrameStats?; let mainThread: FrameStats?; let appCPUPercent: Double; let gpuPercent: Double?; let memoryMB: Double?; let switchMs: [String: [Double]]? }
     struct Report: Codable {
         let renderer: String, motion: String, displayHz: Int, window: String, thermal: String, lowPower: Bool
         let capture: String, cases: [Case]
@@ -18,6 +18,7 @@ final class FrameTest: NSObject {
     private let counter = FrameCounter()
     private var stream: SCStream?
     private var cases: [Case] = []
+    private var switches: [String: [Double]] = [:]
 
     init(model: AppModel, window: NSWindow, path: String) { self.model = model; self.window = window; self.path = path }
 
@@ -46,7 +47,7 @@ final class FrameTest: NSObject {
             }
             model.show(.shell); await pause(2); model.show(.genesis); await pause(1)
             await run("switching") {
-                for i in 0..<12 { self.model.show(i % 2 == 0 ? .shell : .genesis); await self.pause(0.7) }
+                for i in 0..<12 { await self.timed(i % 2 == 0 ? .shell : .genesis); await self.pause(0.7) }
             }
             link?.invalidate()
             try? await stream?.stopCapture()
@@ -73,9 +74,19 @@ final class FrameTest: NSObject {
         }
     }
 
+    /// From asking for a workspace until its views are built, laid out, drawn and handed to the window server.
+    private func timed(_ w: WorkspaceKind) async {
+        let t = CACurrentMediaTime()
+        model.show(w)
+        await withCheckedContinuation { c in
+            DispatchQueue.main.async { self.window.contentView?.layoutSubtreeIfNeeded(); self.window.displayIfNeeded(); CATransaction.flush(); c.resume() }
+        }
+        switches[w.rawValue, default: []].append((CACurrentMediaTime() - t) * 1000)
+    }
+
     private func run(_ name: String, _ work: () async -> Void) async {
         await pause(0.5)
-        ticks = []; _ = counter.take()
+        ticks = []; switches = [:]; _ = counter.take()
         let t = CACurrentMediaTime(), cpu = Self.cpu()
         let began = Date()
         await work()
@@ -83,9 +94,9 @@ final class FrameTest: NSObject {
         // GPU is the whole Mac's, from the same readings the app shows.
         let readings = model.hardware.history.filter { $0.date >= began }
         func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
-        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds),
-                          mainThread: FrameStats(times: ticks, duration: seconds), appCPUPercent: used / seconds * 100,
-                          gpuPercent: mean(readings.compactMap(\.gpu)).map { $0 * 100 }, memoryMB: mean(readings.compactMap { $0.appFootprint.map { Double($0) / 1_048_576 } })))
+        cases.append(Case(name: name, seconds: seconds, shown: FrameStats(times: counter.take(), duration: seconds, from: t),
+                          mainThread: FrameStats(times: ticks, duration: seconds, from: t), appCPUPercent: used / seconds * 100,
+                          gpuPercent: mean(readings.compactMap(\.gpu)).map { $0 * 100 }, memoryMB: mean(readings.compactMap { $0.appFootprint.map { Double($0) / 1_048_576 } }), switchMs: switches.isEmpty ? nil : switches))
     }
 
     private static func cpu() -> Double {
