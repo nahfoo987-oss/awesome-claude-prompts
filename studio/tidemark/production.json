@@ -1,0 +1,444 @@
+{
+ "name": "Tidemark Studios",
+ "brief": "Tidemark is a Roblox game where the sea leaves and players explore the open seabed before it returns. Ebb Run is its first slice.",
+ "departments": [
+  {
+   "id": "production",
+   "name": "Executive production",
+   "active": false,
+   "responsibilities": "Order of work, scope, the asset registry.",
+   "instructions": "Keep the slice small. Turn finished work into the next assignments. Say what blocks what.",
+   "skills": [],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md"
+   ],
+   "owns": [
+    "studio/tidemark/ASSET_REGISTRY.md",
+    "studio/tidemark/reports/**"
+   ],
+   "acceptance": [
+    "Every claim points at a commit, check or message."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "research",
+   "name": "Research",
+   "active": false,
+   "responsibilities": "References with sources; answers other departments ask for.",
+   "instructions": "Give the source and date for each fact. Separate fact, inference and guess.",
+   "skills": [],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md"
+   ],
+   "owns": [
+    "ebb-run/docs/research/**"
+   ],
+   "acceptance": [
+    "Every fact has a link and date."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "art-direction",
+   "name": "Art direction",
+   "active": false,
+   "responsibilities": "One look across departments.",
+   "instructions": "Compare work with the concept picture and the art bible. Name the first thing that looks cheap. Propose, do not repaint others' work.",
+   "skills": [
+    "saltmere-architecture"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/docs/art/**"
+   ],
+   "acceptance": [
+    "Notes name a file and a place in it."
+   ],
+   "harness": "claude-code",
+   "model": "opus"
+  },
+  {
+   "id": "environment",
+   "name": "Environment design",
+   "active": false,
+   "responsibilities": "Town layout, seabeds, sky, dressing.",
+   "instructions": "Guide the eye from the town to the sea. Keep the flat readable at a run.",
+   "skills": [
+    "saltmere-architecture"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/server/World.luau",
+    "ebb-run/src/server/Town.luau",
+    "ebb-run/src/shared/Layout.luau",
+    "ebb-run/tests/layout.spec.luau"
+   ],
+   "acceptance": [
+    "World.build() and World.layout() keep their contracts."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "architecture",
+   "name": "Architecture",
+   "active": true,
+   "responsibilities": "Buildings as reusable modules.",
+   "instructions": "Design buildings from how they are used and how the sea treats them. Each is one module under Buildings.",
+   "skills": [
+    "saltmere-architecture"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md",
+    "ebb-run/src/shared/Kit.luau",
+    "ebb-run/src/server/Town.luau"
+   ],
+   "owns": [
+    "ebb-run/src/server/Buildings/**",
+    "ebb-run/docs/buildings/**"
+   ],
+   "acceptance": [
+    "The building check passes and all three previews were looked at.",
+    "No hidden or co-planar surfaces that would flicker."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "interior",
+   "name": "Interior design",
+   "active": false,
+   "responsibilities": "Rooms and furniture.",
+   "instructions": "Rooms tell who lives there. Leave space to walk.",
+   "skills": [
+    "saltmere-architecture"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/shared/Interiors/**"
+   ],
+   "acceptance": [
+    "Paths through every room are at least 4 studs wide."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "assets",
+   "name": "Asset production",
+   "active": false,
+   "responsibilities": "Props, finds, boats and plants.",
+   "instructions": "Same sculpting pipeline as the creatures. Record outside assets.",
+   "skills": [
+    "creature-sculpting"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/art/props/**",
+    "ebb-run/assets/props/**"
+   ],
+   "acceptance": [
+    "Triangle count is stated and inside the limit."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "creatures",
+   "name": "Creature design",
+   "active": true,
+   "responsibilities": "Original creatures: concept, sculpt, behaviour.",
+   "instructions": "Invent animals shaped by the tide. No borrowed designs.",
+   "skills": [
+    "creature-sculpting"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md",
+    "ebb-run/art/sculpt.py"
+   ],
+   "owns": [
+    "ebb-run/art/creatures/**",
+    "ebb-run/assets/creatures/**",
+    "ebb-run/docs/creatures/**"
+   ],
+   "acceptance": [
+    "The creature check passes and all three previews were looked at.",
+    "The concept is labelled as not in Ebb Run."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "animation",
+   "name": "Animation",
+   "active": false,
+   "responsibilities": "How creatures and doors move.",
+   "instructions": "Weight before flourish. Movement drawn on the client.",
+   "skills": [
+    "creature-sculpting"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ARCHITECTURE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/client/Beasts.client.luau"
+   ],
+   "acceptance": [
+    "Nothing moves on the server for looks alone."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "gameplay",
+   "name": "Gameplay engineering",
+   "active": true,
+   "responsibilities": "Rules of the Ebb: runs, inventory, crafting, hatching.",
+   "instructions": "Small, pure, tested rule modules. The server decides.",
+   "skills": [
+    "luau-rules"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ARCHITECTURE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/shared/Inventory.luau",
+    "ebb-run/src/shared/Run.luau",
+    "ebb-run/src/shared/Forge.luau",
+    "ebb-run/src/shared/Items.luau",
+    "ebb-run/src/shared/Creatures.luau",
+    "ebb-run/src/shared/Tide.luau",
+    "ebb-run/tests/inventory.spec.luau",
+    "ebb-run/tests/run.spec.luau",
+    "ebb-run/tests/forge.spec.luau",
+    "ebb-run/docs/gameplay/**"
+   ],
+   "acceptance": [
+    "Every rule has a spec that would fail without it.",
+    "All existing specs still pass."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "technical-art",
+   "name": "Technical art",
+   "active": false,
+   "responsibilities": "Mesh, material and speed limits.",
+   "instructions": "Measure before you optimise.",
+   "skills": [
+    "creature-sculpting"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ART_BIBLE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/shared/Meshes.luau",
+    "ebb-run/src/shared/Sculpt.luau",
+    "ebb-run/tests/sculpt.spec.luau"
+   ],
+   "acceptance": [
+    "Before and after numbers."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "ui",
+   "name": "UI/UX",
+   "active": false,
+   "responsibilities": "The screen and controls, phone first.",
+   "instructions": "Brass tide dial and a small item strip. Leave touch corners free.",
+   "skills": [],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ARCHITECTURE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/client/Hud.client.luau"
+   ],
+   "acceptance": [
+    "Works at 390 px wide with thumbs on both corners."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "artificial-life",
+   "name": "Artificial life and NPC simulation",
+   "active": false,
+   "responsibilities": "Research on people who remember. Not in Ebb Run.",
+   "instructions": "Concept and offline simulation only.",
+   "skills": [
+    "luau-rules"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md"
+   ],
+   "owns": [
+    "ebb-run/docs/npc/**"
+   ],
+   "acceptance": [
+    "Labelled as not in Ebb Run."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "audio",
+   "name": "Audio",
+   "active": false,
+   "responsibilities": "Bell, sea, birds, forge.",
+   "instructions": "The player should hear the tide turn before they see it.",
+   "skills": [],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md"
+   ],
+   "owns": [
+    "ebb-run/src/shared/Sounds.luau",
+    "ebb-run/src/client/Sound.client.luau"
+   ],
+   "acceptance": [
+    "Every sound has a source and licence."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "infrastructure",
+   "name": "Infrastructure and networking",
+   "active": true,
+   "responsibilities": "Sessions, saving, remotes.",
+   "instructions": "Assume servers die mid-write and players rejoin elsewhere at once.",
+   "skills": [
+    "luau-rules"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ARCHITECTURE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/src/server/Main.server.luau",
+    "ebb-run/src/shared/Profile.luau",
+    "ebb-run/src/shared/SessionLock.luau",
+    "ebb-run/tests/profile.spec.luau",
+    "ebb-run/tests/sessionlock.spec.luau"
+   ],
+   "acceptance": [
+    "Old saves still load.",
+    "A failed load never overwrites a save."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  },
+  {
+   "id": "qa",
+   "name": "QA",
+   "active": false,
+   "responsibilities": "Try to break finished work; keep the test list honest.",
+   "instructions": "Reproduce first. Smallest failing case. No fix without a failing spec.",
+   "skills": [
+    "luau-rules",
+    "independent-review"
+   ],
+   "references": [
+    "studio/tidemark/AGENTS.md",
+    "studio/tidemark/DESIGN_BIBLE.md",
+    "studio/tidemark/DECISIONS.md",
+    "studio/tidemark/QUALITY_STANDARDS.md",
+    "studio/tidemark/ARCHITECTURE.md",
+    "studio/tidemark/INTERFACE_CONTRACTS.md"
+   ],
+   "owns": [
+    "ebb-run/tests/qa/**",
+    "ebb-run/docs/qa/**"
+   ],
+   "acceptance": [
+    "Each bug has steps that fail before the fix."
+   ],
+   "harness": "claude-code",
+   "model": "sonnet"
+  }
+ ],
+ "limits": {
+  "max_concurrency": 3,
+  "budget_usd": 30,
+  "allow_paid_api": false
+ }
+}
