@@ -4,7 +4,24 @@ import HiveCore
 import SwiftTerm
 import SwiftUI
 
-/// The shared design system. Every workspace draws from these values.
+/// Today's season and the logo setting, for everything that draws. Changed on the main thread only.
+@Observable
+final class Atmosphere: @unchecked Sendable {
+    static let shared = Atmosphere()
+    private(set) var look = SeasonLook()
+    private(set) var marks = true
+    /// Returns whether anything changed.
+    @discardableResult func apply(_ s: SeasonSettings) -> Bool {
+        let next = s.look()
+        guard next != look || s.providerMarks != marks else { return false }
+        look = next; marks = s.providerMarks; return true
+    }
+    var crystals: Bool { look.season != nil && look.particles }
+    var lit: Bool { look.season != nil && look.light }
+}
+
+/// The shared design system. Every workspace draws from these values. A season may change the ground, the ambient light,
+/// what particles are made of and the terminal's cursor and selection. Text, status and agent colours are the same all year.
 enum Theme {
     static func ns(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
@@ -12,7 +29,10 @@ enum Theme {
     }
     private static func c(_ hex: UInt32) -> SwiftUI.Color { SwiftUI.Color(nsColor: ns(hex)) }
 
-    static let ground = c(0x0E0F13), groundCentre = c(0x151419)
+    private static let grounds = (plain: c(0x0E0F13), winter: c(0x0C1012)), centres = (plain: c(0x151419), winter: c(0x121A19))
+    static var ground: SwiftUI.Color { Atmosphere.shared.lit ? grounds.winter : grounds.plain }
+    static var groundCentre: SwiftUI.Color { Atmosphere.shared.lit ? centres.winter : centres.plain }
+    static let emerald = c(0x1F6B4C), frost = c(0x8FD9B4)
     static let panel = c(0x1B1D23), panelHead = c(0x272930), selected = c(0x2D2E33)
     static let border = c(0x33363E), hairline = c(0x2C2E34), line = c(0x55585F)
     static let ink = c(0xF2F2F6), dim = c(0xA3A5AA), faint = c(0x8A8D95)
@@ -31,11 +51,15 @@ enum Theme {
         case .abundance: c(0x9FD8C4)
         case .observatory: c(0x7CC7E8)
         case .laboratory: c(0x86C9A4)
+        case .atlas: c(0xAEB8E6)
         default: ink
         }
     }
 
-    static let titlebar = ns(0x2E2F34), groundNS = ns(0x0E0F13)
+    static let titlebar = ns(0x2E2F34)
+    static var groundNS: NSColor { Atmosphere.shared.lit ? ns(0x0C1012) : ns(0x0E0F13) }
+    static var caret: NSColor { Atmosphere.shared.look.terminal ? ns(0x8FD9B4) : ns(0xFABD84) }
+    static var selection: NSColor { Atmosphere.shared.look.terminal ? ns(0x24463A) : ns(0x423D5C) }
 
     static func accent(_ family: AgentFamily?) -> SwiftUI.Color {
         switch family {
@@ -125,6 +149,24 @@ extension View {
             .background(RoundedRectangle(cornerRadius: radius).fill(Theme.panel.opacity(0.94)).shadow(color: .black.opacity(0.28), radius: 12, y: 5))
             .overlay(RoundedRectangle(cornerRadius: radius)
                 .strokeBorder(LinearGradient(colors: [Theme.line.opacity(0.75), Theme.border.opacity(0.7)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+/// Four corners round whatever is selected. The one selection sign in every workspace.
+struct Corners: Shape {
+    var length: CGFloat = 6
+    func path(in r: CGRect) -> Path {
+        let q = r.insetBy(dx: 0.5, dy: 0.5), n = min(length, q.width / 3, q.height / 3)
+        var p = Path()
+        for (x, sx) in [(q.minX, 1.0), (q.maxX, -1.0)] { for (y, sy) in [(q.minY, 1.0), (q.maxY, -1.0)] {
+            p.move(to: CGPoint(x: x + n * sx, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + n * sy))
+        } }
+        return p
+    }
+}
+extension View {
+    func corners(_ on: Bool, _ color: SwiftUI.Color, length: CGFloat = 6) -> some View {
+        overlay { if on { Corners(length: length).stroke(color, lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true) } }
     }
 }
 

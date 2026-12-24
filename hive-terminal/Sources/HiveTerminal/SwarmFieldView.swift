@@ -12,7 +12,7 @@ struct SwarmFieldView: View {
         GeometryReader { geo in
             let shown = notes(field), spots = field.notes(shown.map(\.path), widths: shown.map { width($0, field) }, size: SIMD2(Float(geo.size.width), Float(geo.size.height)))
             ZStack(alignment: .topLeading) {
-                FieldRepresentable(field: field, selected: collab.focus)
+                FieldRepresentable(field: field, selected: collab.focus, marks: Atmosphere.shared.marks, winter: Atmosphere.shared.crystals)
                 ForEach(shown, id: \.path.id) { n in note(n, field).position(x: CGFloat(spots[n.number - 1].x), y: CGFloat(spots[n.number - 1].y)) }
                 ForEach(field.nodes) { n in label(n, field, geo.size) }
             }
@@ -27,7 +27,8 @@ struct SwarmFieldView: View {
         let p = f.place(n.seat), small = n.seat == .you || n.seat == .hive, r = FieldSurface.radius(n.seat, f, size), on = collab.focus == .node(n.seat)
         return Button { collab.focus = on ? nil : .node(n.seat) } label: {
             VStack(spacing: 1) {
-                Circle().strokeBorder(on ? Theme.ink.opacity(0.7) : .clear, lineWidth: 1).frame(width: r * 2.1, height: r * 2.1)
+                Color.clear.frame(width: r * 2.1, height: r * 2.1).corners(on, small ? Theme.ink : Theme.accent(n.who.family), length: small ? 6 : 12)
+                    .overlay { if Atmosphere.shared.marks, let f = n.who.family { ProviderLogo(family: f, size: max(r * 0.66, 11)) } }
                 Text(n.seat == .hive ? "Hive check" : n.who.title).font(.system(size: small ? 11.5 : 14, weight: .medium)).foregroundStyle(small ? Theme.dim : Theme.accent(n.who.family))
                 if !small { Text("[\(String(describing: n.seat))] \(state(n))").font(Theme.mono(11)).foregroundStyle(n.state == .idle ? Theme.faint : n.state == .failed ? Theme.red : Theme.amber) }
             }.lineLimit(1).fixedSize().contentShape(Rectangle())
@@ -61,16 +62,16 @@ struct SwarmFieldView: View {
                 Text(title).foregroundStyle(on ? Theme.ink : FieldSurface.tint(n.path.tone) ?? Theme.dim)
                 Text(way).foregroundStyle(Theme.faint)
             }.font(Theme.mono(11)).lineLimit(1).fixedSize().padding(.horizontal, 5).padding(.vertical, 2)
-                .background(Theme.ground.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle())
+                .background(Theme.ground.opacity(0.86), in: RoundedRectangle(cornerRadius: 3)).corners(on, Theme.accent(.swarm), length: 5).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Show these messages").accessibilityLabel("\(n.path.name), \(way)")
     }
 }
 
 private struct FieldRepresentable: NSViewRepresentable {
-    let field: SwarmField, selected: SwarmField.Subject?
+    let field: SwarmField, selected: SwarmField.Subject?, marks: Bool, winter: Bool
     func makeNSView(context: Context) -> FieldSurface { FieldSurface() }
-    func updateNSView(_ v: FieldSurface, context: Context) { v.update(field, selected) }
+    func updateNSView(_ v: FieldSurface, context: Context) { v.update(field, selected, marks: marks, winter: winter) }
 }
 
 /// Positions are computed on the graphics chip from a particle's number, so nothing is uploaded for each frame but a few hundred bytes.
@@ -107,10 +108,10 @@ private final class FieldEngine {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct View { float2 size; float time, scale; };                        // points, seconds, pixels for each point
+    struct View { float2 size; float time, scale, marks, winter; float2 unused; };  // points, seconds, pixels for each point, room for a mark, crystals
     struct Stream { float4 ab, cd, from, to, look; };                       // control points 0...1; colours, from.a brightness, to.a width in points; look: flow, seed, arrival, 0
     struct Body { float4 place, color; };                                   // x, y 0...1, radius in points, kind; rgb, activity
-    struct Dot { float4 position [[position]]; float size [[point_size]]; float width; float3 color; float alpha; };
+    struct Dot { float4 position [[position]]; float size [[point_size]]; float width; float3 color; float alpha; float star [[flat]]; };
     struct Line { float4 position [[position]]; float3 color; float alpha; };
     static float hash(uint n) { n = (n << 13) ^ n; n = n * (n * n * 15731u + 789221u) + 1376312589u; return float(n & 0x7fffffffu) / 2147483648.0; }
     static float4 clip(float2 p, constant View &v) { return float4(p.x / v.size.x * 2 - 1, 1 - p.y / v.size.y * 2, 0, 1); }
@@ -140,7 +141,8 @@ private final class FieldEngine {
         float off = (b + c + hash(q + 31337) - 1.5) * 1.5;
         Dot o; o.position = clip(p + normal * off * s.to.w * (0.25 + spread(t)), v);
         float pulse = s.look.z < 0 ? 0 : exp(-pow((t - s.look.z) * 9, 2.0));
-        o.size = (0.9 + 1.5 * c * c + 1.6 * pulse) * v.scale + 1; o.width = o.size;
+        o.star = v.winter > 0 && c > 0.985 ? 1 : 0;
+        o.size = o.star > 0 ? 7 * v.scale : (0.9 + 1.5 * c * c + 1.6 * pulse) * v.scale + 1; o.width = o.size;
         o.color = mix(mix(s.from.rgb, s.to.rgb, smoothstep(0.15, 0.85, t)), float3(1), 0.15 + 0.35 * c * c);
         o.alpha = s.from.a * (0.25 + 0.55 * c) * exp(-off * off * 1.4) * (1 + 1.5 * pulse) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.94, t);
         return o;
@@ -159,18 +161,26 @@ private final class FieldEngine {
         }
         else if (kind == 2) { uint k = i % 64; float r = 0.3 + 0.7 * a * (k % 8 == 0 ? 1.0 : k % 2 ? 0.62 : 0.8); p = sphere((float(k) + 0.5) / 64, float(k) * 0.618) * r; bright *= 1.2 - r; } // rays
         else if (kind == 3) { uint k = (i % 30) * 2; p = mix(edges[k].xyz, edges[k + 1].xyz, a); if (i % 4 == 0) { p = normalize(p) * 0.99; bright *= 0.5; } } // icosahedron and the sphere round it
-        else if (kind == 4) { float r = i % 3 == 0 ? 0.55 : i % 3 == 1 ? 1.0 : 0.94; p = float3(cos(6.2832 * a), 0.02 * (b - 0.5), sin(6.2832 * a)) * r; } // rings: the check
+        else if (kind == 4) { float r = i % 3 == 0 ? 0.55 : i % 3 == 1 ? 1.0 : 0.94; p = float3(cos(6.2832 * a), 0.02 * (b - 0.5), sin(6.2832 * a)) * r;
+            if (v.winter > 0) p *= 0.8660254 / cos(fmod(6.2832 * a, 1.0471976) - 0.5235988); } // rings: the check, six-sided in winter
         else { p = circle(float3(0, 0.3, 1), 6.2832 * a) * 0.85; }
         float turn = v.time * (0.12 + 0.5 * q.color.a) + float(n), s = sin(turn), k = cos(turn); p = float3(p.x * k + p.z * s, p.y, p.z * k - p.x * s);
         float tilt = kind == 4 ? 1.0 : 0.38; p = float3(p.x, p.y * cos(tilt) - p.z * sin(tilt), p.y * sin(tilt) + p.z * cos(tilt));
         float near = 1 / (1 - p.z * 0.2);
         Dot o; o.position = clip(q.place.xy * v.size + float2(p.x, -p.y) * q.place.z * near, v);
-        o.size = (0.8 + 1.1 * d) * near * v.scale + 1; o.width = o.size;
+        o.star = v.winter > 0 && i % 97 == 5 ? 1 : 0;
+        o.size = o.star > 0 ? 6 * near * v.scale : (0.8 + 1.1 * d) * near * v.scale + 1; o.width = o.size;
         o.color = mix(q.color.rgb, float3(1), 0.12 + 0.4 * d * d);
         o.alpha = bright * clamp(0.6 + 0.5 * p.z, 0.15, 1.0) * (0.55 + 0.6 * q.color.a) * (kind > 3 && i % 3 ? 0.35 : 0.8);
+        if (o.star > 0) o.alpha = min(o.alpha * 1.8, 0.9);
+        if (v.marks > 0 && kind < 4) o.alpha *= smoothstep(0.42, 0.52, length(p.xy));                              // the maker's mark needs a clear ground
         return o;
     }
     fragment float4 dotFragment(Dot in [[stage_in]], float2 at [[point_coord]]) {
+        if (in.star > 0) {
+            float2 p = at - 0.5; float d = min(abs(p.x), min(abs(dot(p, float2(0.5, 0.8660254))), abs(dot(p, float2(0.5, -0.8660254)))));
+            float s = in.alpha * saturate(1.0 - d * in.width) * saturate((0.5 - length(p)) * 3); return float4(in.color * s, s);
+        }
         float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.width); return float4(in.color * a, a);
     }
     """
@@ -178,7 +188,7 @@ private final class FieldEngine {
 
 final class FieldSurface: NSView {
     private let metal = CAMetalLayer(), engine = FieldEngine.shared
-    private var field = SwarmField.empty, selected: SwarmField.Subject?
+    private var field = SwarmField.empty, selected: SwarmField.Subject?, marks = true, winter = false
     private var link: CADisplayLink?, clock = 0.0, lastFrame = 0.0
     /// When each path last got something new, on this view's clock. A path that was there when the view opened doesn't pulse.
     private var arrivals: [Int: Double] = [:]
@@ -197,8 +207,9 @@ final class FieldSurface: NSView {
         switch t { case .plain: nil; case .objection: Theme.amber; case .agreement: Theme.mint; case .failure: Theme.red }
     }
 
-    func update(_ f: SwarmField, _ s: SwarmField.Subject?) {
-        guard f != field || s != selected else { return }
+    func update(_ f: SwarmField, _ s: SwarmField.Subject?, marks: Bool, winter: Bool) {
+        guard f != field || s != selected || marks != self.marks || winter != self.winter else { return }
+        self.marks = marks; self.winter = winter
         if !field.nodes.isEmpty { for p in f.paths where field.paths.first(where: { $0.id == p.id })?.last != p.last { arrivals[p.id] = clock } }
         field = f; selected = s
         adapt(); if link == nil { render() }
@@ -241,10 +252,10 @@ final class FieldSurface: NSView {
 
     private static func rgb(_ s: SwarmField.Seat, _ who: Participant) -> SIMD3<Float> {
         switch who.family {
-        case .claude: .init(0.42, 0.86, 0.60)
-        case .codex: .init(0.98, 0.70, 0.32)
-        case .gemini: .init(0.68, 0.52, 0.98)
-        case .local: .init(0.36, 0.76, 0.98)
+        case .claude: .init(0.537, 0.741, 0.592)  // the same four colours as in Theme
+        case .codex: .init(0.980, 0.741, 0.518)
+        case .gemini: .init(0.639, 0.608, 0.804)
+        case .local: .init(0.667, 0.749, 0.827)
         case nil: s == .you ? .init(0.91, 0.81, 0.65) : .init(0.78, 0.82, 0.90)
         }
     }
@@ -273,8 +284,8 @@ final class FieldSurface: NSView {
         pass.colorAttachments[0].texture = drawable.texture; pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-        var view = SIMD4(size.x, size.y, Float(clock.truncatingRemainder(dividingBy: 3600)), Float(metal.contentsScale))
-        e.setVertexBytes(&view, length: 16, index: 0)
+        let view = [size.x, size.y, Float(clock.truncatingRemainder(dividingBy: 3600)), Float(metal.contentsScale), marks ? 1 : 0, winter ? 1 : 0, 0, 0]
+        e.setVertexBytes(view, length: 32, index: 0)
         if !streams.isEmpty {
             let count = streams.count / 5
             e.setVertexBytes(streams, length: streams.count * 16, index: 1)

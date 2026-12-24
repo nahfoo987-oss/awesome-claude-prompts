@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var keyMonitor: Any?
     private var responder: NSKeyValueObservation?
     private var quitting = false
+    private var dayChange: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Theme.registerFonts()
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return nil
         }
         Task { await model.discover() }
+        dayChange = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.model.refreshSeason() } }
         if let path = UserDefaults.standard.string(forKey: "frameTest") { FrameTest(model: model, window: window, path: path).start() }
         #if HIVE_VERIFY
         if let out = ProcessInfo.processInfo.environment["HIVE_VERIFY_OUT"] { Verifier(model: model, window: window, output: out).start() }
@@ -104,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model?.state.window = WindowFrame(x: f.minX, y: f.minY, width: f.width, height: f.height)
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.terminate(nil); return false }
-    func applicationDidBecomeActive(_ n: Notification) { if model != nil { model.refreshProjectView() } }
+    func applicationDidBecomeActive(_ n: Notification) { if model != nil { model.refreshProjectView(); model.refreshSeason() } }
     func applicationDidResignActive(_ n: Notification) { if !quitting { model.save(transcripts: true) } }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
@@ -136,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let sep = NSMenuItem.separator
         func arrow(_ c: Int) -> String { String(UnicodeScalar(c)!) }
         menu("Hive", [
-            item("About Hive Terminal", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), system: true), sep(),
+            item("About Hive Terminal", #selector(about)), sep(),
             item("Hide Hive Terminal", #selector(NSApplication.hide(_:)), "h", system: true),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option], system: true), sep(),
             item("Quit Hive Terminal", #selector(NSApplication.terminate(_:)), "q", system: true),
@@ -179,6 +181,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item("Save Scrollback", #selector(toggleScrollback)), item("Save Session History", #selector(toggleHistory)),
             item("Hide Secrets in Saved Scrollback", #selector(toggleMask)), sep(),
         ] + retention + [sep(), item("Erase Saved Data…", #selector(eraseSaved))])
+        func season(_ title: String, _ id: String) -> NSMenuItem { let i = item(title, #selector(pickSeason(_:))); i.representedObject = id; return i }
+        menu("Season", [season("Follow the Calendar", SeasonSettings.automatic)] + Season.allCases.map { season($0.title, $0.rawValue) } + [
+            season("Off", SeasonSettings.off), sep(),
+            item("Ambient Light", #selector(toggleSeasonLight)), item("Seasonal Particles", #selector(toggleSeasonParticles)),
+            item("Terminal Cursor and Selection", #selector(toggleSeasonTerminal)), item("Startup Artwork", #selector(toggleSeasonArtwork)), sep(),
+            item("Show Provider Logos", #selector(toggleMarks)),
+        ])
         let tabs = (1...9).map { item("Tab \($0)", #selector(selectTab(_:)), "\($0)", tag: $0) }
         menu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", system: true), sep(),
@@ -202,6 +211,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case #selector(toggleHistory): i.state = model.privacy.saveHistory ? .on : .off
         case #selector(toggleMask): i.state = model.privacy.maskSecrets ? .on : .off; return model.privacy.saveScrollback
         case #selector(keepDays(_:)): i.state = (model.privacy.keepDays ?? 0) == i.tag ? .on : .off
+        case #selector(pickSeason(_:)): i.state = model.season.choice == i.representedObject as? String ? .on : .off
+        case #selector(toggleSeasonLight): i.state = model.season.light ? .on : .off; return model.season.choice != SeasonSettings.off
+        case #selector(toggleSeasonParticles): i.state = model.season.particles ? .on : .off; return model.season.choice != SeasonSettings.off
+        case #selector(toggleSeasonTerminal): i.state = model.season.terminal ? .on : .off; return model.season.choice != SeasonSettings.off
+        case #selector(toggleSeasonArtwork): i.state = model.season.artwork ? .on : .off; return model.season.choice != SeasonSettings.off
+        case #selector(toggleMarks): i.state = model.season.providerMarks ? .on : .off
         case #selector(toggleFiles): i.state = model.state.filesVisible ? .on : .off
         case #selector(toggleInstruments): i.state = model.instrumentsShown ? .on : .off
         case #selector(splitRight), #selector(splitDown), #selector(closePane), #selector(closeTab), #selector(clear),
@@ -211,6 +226,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
+    @objc private func about() {
+        let text = "Claude, Codex, Gemini and Ollama logos belong to Anthropic, OpenAI, Google and Ollama. They show which program an agent is. Hive Terminal isn’t made or endorsed by these companies.\n\nLogo outlines: LobeHub Icons, MIT licence. Typeface: Iosevka Charon, SIL Open Font Licence. Terminal: SwiftTerm, MIT licence."
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])])
+    }
+    @objc private func pickSeason(_ i: NSMenuItem) { if let id = i.representedObject as? String { model.changeSeason { $0.choice = id } } }
+    @objc private func toggleSeasonLight() { model.changeSeason { $0.light.toggle() } }
+    @objc private func toggleSeasonParticles() { model.changeSeason { $0.particles.toggle() } }
+    @objc private func toggleSeasonTerminal() { model.changeSeason { $0.terminal.toggle() } }
+    @objc private func toggleSeasonArtwork() { model.changeSeason { $0.artwork.toggle() } }
+    @objc private func toggleMarks() { model.changeSeason { $0.providerMarks.toggle() } }
     @objc private func newShell() { model.open(.shell) }
     @objc private func newPrivate() { model.open(.shell, isPrivate: true) }
     @objc private func toggleScrollback() { model.changePrivacy { $0.saveScrollback.toggle() } }

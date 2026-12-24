@@ -36,9 +36,9 @@ struct Rail: View {
         VStack(spacing: 4) {
             ForEach(WorkspaceKind.allCases, id: \.self) { k in
                 Button { model.show(k) } label: {
-                    WorkspaceGlyph(kind: k, color: model.state.workspace == k ? Theme.ink : k.isBuilt ? Theme.dim : Theme.line)
+                    WorkspaceGlyph(kind: k, color: model.state.workspace == k ? Theme.accent(k) : k.isBuilt ? Theme.dim : Theme.line)
                         .frame(width: 26, height: 26)
-                        .background(model.state.workspace == k ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        .corners(model.state.workspace == k, Theme.accent(k), length: 5)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(!k.isBuilt)
@@ -111,11 +111,12 @@ struct TabButton: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
-    /// A prompt for shells, a square for agents. Hollow means the program isn't running.
+    /// A prompt for shells, a square in its colour and its maker's mark for agents. A hollow square means the program isn't running.
     @ViewBuilder private func mark(_ family: AgentFamily?, running: Bool) -> some View {
         if let family {
             RoundedRectangle(cornerRadius: 1.5).fill(running ? Theme.accent(family) : .clear)
                 .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Theme.accent(family), lineWidth: 1)).frame(width: 7, height: 7)
+            if Atmosphere.shared.marks { ProviderLogo(family: family) }
         } else { WorkspaceGlyph(kind: .shell, color: running ? Theme.dim : Theme.line).scaleEffect(0.75).frame(width: 11, height: 11) }
     }
 }

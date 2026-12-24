@@ -8,6 +8,7 @@ struct RootView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Theme.ground
+            if Atmosphere.shared.lit, ![.shell, .genesis].contains(model.state.workspace) { AmbientLight() }
             switch model.state.workspace {
             case .shell: ShellView(model: model)
             case .swarm: SwarmView(model: model)
@@ -25,6 +26,15 @@ struct RootView: View {
         }
         .environment(\.colorScheme, .dark)
         .onChange(of: model.windowTitle, initial: true) { _, t in setTitle(t) }
+    }
+}
+
+/// The season's light: one soft pool behind the picture, drawn once.
+struct AmbientLight: View {
+    var body: some View {
+        GeometryReader { g in
+            RadialGradient(colors: [Theme.emerald.opacity(0.085), .clear], center: .center, startRadius: 0, endRadius: max(g.size.width, g.size.height) * 0.5)
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -87,10 +97,10 @@ struct WorkspaceSwitch: View {
                 Button { model.show(k) } label: {
                     HStack(spacing: 5) {
                         WorkspaceGlyph(kind: k, color: on ? Theme.accent(k) : Theme.dim).scaleEffect(0.75)
-                        Text(k.title).font(.system(size: 11)).foregroundStyle(on ? Theme.ink : Theme.dim)
-                    }.padding(.horizontal, 6).frame(height: 20).background(on ? Theme.line.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                        if on { Text(k.title).font(.system(size: 11)).foregroundStyle(Theme.ink).fixedSize() }
+                    }.padding(.horizontal, 6).frame(height: 20).corners(on, Theme.accent(k), length: 4).contentShape(Rectangle())
+                }.buttonStyle(.plain).help(k.title).accessibilityLabel(k.title).accessibilityAddTraits(on ? .isSelected : [])
             }
-        }.padding(.trailing, 8).environment(\.colorScheme, .dark)
+        }.padding(.trailing, 8).frame(width: 330, alignment: .trailing).environment(\.colorScheme, .dark)
     }
 }

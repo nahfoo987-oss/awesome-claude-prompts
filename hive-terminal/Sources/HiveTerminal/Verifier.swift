@@ -132,12 +132,13 @@ final class Verifier {
 
         // Resizing
         await type("echo size1=$(stty size | tr ' ' x)"); _ = await shows("size1=")
-        let cols = session?.view.terminalDimensions.cols ?? 0
+        // On a small screen the instruments make room, and then only the number of rows changes.
+        let cols = session?.view.terminalDimensions.cols ?? 0, rows = session?.view.terminalDimensions.rows ?? 0
         let old = window.frame
         window.setFrame(NSRect(x: old.minX, y: old.minY, width: old.width - 220, height: old.height - 120), display: true); await pause(0.6)
         let now = session?.view.terminalDimensions
         await type("echo size2=$(stty size | tr ' ' x)")
-        check("window resize reaches the program", await shows("size2=\(now?.rows ?? 0)x\(now?.cols ?? 0)") && (now?.cols ?? 0) < cols, "\(cols) to \(now?.cols ?? 0) columns")
+        check("window resize reaches the program", await shows("size2=\(now?.rows ?? 0)x\(now?.cols ?? 0)") && (now?.cols != cols || now?.rows != rows), "\(cols)x\(rows) to \(now?.cols ?? 0)x\(now?.rows ?? 0)")
         window.setFrame(old, display: true); await pause(0.5)
 
         // Scrolling
@@ -188,7 +189,9 @@ final class Verifier {
         await shot("shell-instruments")
         check("instruments can be shown in a narrow window", model.instrumentsShown)
         model.state.filesVisible = files
-        check("the project's Git state is read", await until(5) { model.git?.branch == "main" }, model.git.map { "\($0.changes.count) changes" } ?? "none")
+        let asked = await Subprocess.run("/usr/bin/git", ["branch", "--show-current"], directory: model.state.projectPath)
+        let branch = asked?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        check("the project's Git state is read", await until(5) { model.git != nil && (branch.isEmpty || model.git?.branch == branch) }, model.git.map { "\($0.changes.count) changes" } ?? "none")
         await type("touch made-by-hive.txt")
         check("a quick command updates the files", await until(8) { model.git?.changes["made-by-hive.txt"] == .untracked })
         await shot("shell-files")
@@ -352,6 +355,29 @@ final class Verifier {
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
 
+    /// Every season setting changes only what it names, and nothing an agent or a program shows.
+    func seasonChecks() async {
+        let kept = model.season, sky = Atmosphere.shared
+        model.changeSeason { $0 = SeasonSettings(); $0.choice = SeasonSettings.off }
+        let plain = (caret: Theme.caret, ground: Theme.groundNS)
+        check("season off: nothing seasonal is drawn", !sky.crystals && !sky.lit && sky.look.season == nil && session?.view.caretColor == plain.caret)
+        await key("1", code: 18, [.command, .option]); await until(3) { model.state.workspace == .genesis }
+        await shot("genesis-plain")
+        model.changeSeason { $0.choice = Season.winter.rawValue }
+        check("winter: particles, light, artwork and cursor change", sky.crystals && sky.lit && sky.look.artwork && session?.view.caretColor == Theme.caret && Theme.caret != plain.caret)
+        await shot("genesis-winter")
+        await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
+        await shot("shell-winter")
+        model.changeSeason { $0.terminal = false; $0.light = false }
+        check("winter: the terminal can keep its own cursor and ground", session?.view.caretColor == plain.caret && session?.view.nativeBackgroundColor == plain.ground && sky.crystals)
+        model.changeSeason { $0.terminal = true; $0.light = true; $0.providerMarks = false }
+        check("provider logos can be turned off", !sky.marks)
+        await key("1", code: 18, [.command, .option]); await until(3) { model.state.workspace == .genesis }
+        await shot("genesis-no-logos")
+        model.changeSeason { $0 = kept }
+        await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
+    }
+
     /// The microscope against a stand-in that prints the real program's report format. Names and numbers in it are invented.
     func abundanceChecks() async {
         let bin = URL(fileURLWithPath: output).appendingPathComponent("abundance-bin"), claude = bin.appendingPathComponent("claude"), codex = bin.appendingPathComponent("codex")
@@ -430,6 +456,7 @@ final class Verifier {
         await type("echo still-$((4*4))")
         check("sessions survive a workspace switch", await shows("still-16") && kept > 0 && session?.pid == kept)
 
+        await seasonChecks()
         await swarmChecks()
         await abundanceChecks()
 

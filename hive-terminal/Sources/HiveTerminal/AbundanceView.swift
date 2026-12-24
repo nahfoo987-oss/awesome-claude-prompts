@@ -43,7 +43,7 @@ private struct Profiles: View {
                             }.frame(height: 2)
                             if on { Text(p.summary).font(.system(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 8).background(on ? Theme.selected.opacity(0.7) : .clear).contentShape(Rectangle())
+                        .padding(.horizontal, 7).padding(.vertical, 8).corners(on, Theme.accent(.abundance)).padding(.horizontal, 5).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("\(p.title), \(r.map { "\($0.total) tokens" } ?? "not measured")").accessibilityAddTraits(on ? .isSelected : [])
                 }
                 Hairline().padding(.vertical, 6)

@@ -73,7 +73,7 @@ private struct RunContext: View {
                                     Text("\(r.status.title), \(r.created, format: .dateTime.day().month().hour().minute())").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
                                 }
                                 .padding(.horizontal, 6).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 4)).contentShape(Rectangle())
+                                .corners(on, Theme.accent(.swarm)).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }.padding(10)

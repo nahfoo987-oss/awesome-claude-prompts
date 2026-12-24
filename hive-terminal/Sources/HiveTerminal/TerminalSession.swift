@@ -77,10 +77,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
                                 options: TerminalOptions(cursorStyle: .steadyBlock, scrollback: 5000))
         view.paneID = pane.id
         view.nativeForegroundColor = Theme.ns(0xF7F7FB)
-        view.nativeBackgroundColor = Theme.groundNS
-        view.caretColor = Theme.ns(0xFABD84)
-        view.caretTextColor = Theme.groundNS
-        view.selectedTextBackgroundColor = Theme.ns(0x423D5C)
+        applySeason()
         view.installColors(Theme.ansi)
         view.processDelegate = self
         view.setAccessibilityLabel(launcher.title + " terminal")
@@ -91,6 +88,12 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
                 MainActor.assumeIsolated { self?.outputArrived() }
             }
         }
+    }
+
+    /// Text and the sixteen colours never change, so programs look the same all year.
+    func applySeason() {
+        view.nativeBackgroundColor = Theme.groundNS; view.caretTextColor = Theme.groundNS
+        view.caretColor = Theme.caret; view.selectedTextBackgroundColor = Theme.selection
     }
 
     var pid: pid_t { status == .running ? view.process.shellPid : 0 }

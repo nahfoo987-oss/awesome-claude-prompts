@@ -27,7 +27,7 @@ struct LiveOrb: View {
         let h = model.hardware.latest
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                OrbRepresentable(hardware: model.hardware, latest: h, nodes: nodes, notes: notes(h), opened: focus.opened)
+                OrbRepresentable(hardware: model.hardware, latest: h, nodes: nodes, notes: notes(h), opened: focus.opened, winter: Atmosphere.shared.crystals)
                     .help(focus.shown == nil ? "Drag to turn, scroll or pinch to zoom, double-click to open the core. The bright trace is CPU and the faint one memory, over the last 60 seconds. The shells and filaments are decoration." : "")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("CPU \(Format.percent(h.cpu)), memory \(Format.gigabytes(h.memoryUsed)) used")
@@ -126,9 +126,9 @@ private struct OrbInspector: View {
 private struct OrbRepresentable: NSViewRepresentable {
     let hardware: Hardware
     let latest: HardwareSample  // makes SwiftUI call updateNSView for each reading
-    let nodes: [Orb.Node], notes: [OrbNote], opened: Bool
+    let nodes: [Orb.Node], notes: [OrbNote], opened: Bool, winter: Bool
     func makeNSView(context: Context) -> OrbSurface { OrbSurface() }
-    func updateNSView(_ v: OrbSurface, context: Context) { v.update(history: hardware.history, latest: latest, nodes: nodes, notes: notes, opened: opened) }
+    func updateNSView(_ v: OrbSurface, context: Context) { v.update(history: hardware.history, latest: latest, nodes: nodes, notes: notes, opened: opened, winter: winter) }
 }
 
 /// Device, shaders and particles, made once and shared by every visit to Genesis.
@@ -136,14 +136,17 @@ private struct OrbRepresentable: NSViewRepresentable {
 final class OrbEngine {
     static let shared = OrbEngine()
     let device: MTLDevice, queue: MTLCommandQueue
-    let particles: MTLBuffer, count: Int
+    let particles: MTLBuffer, count: Int, flake: MTLBuffer, flakeCount: Int
     let orb: MTLRenderPipelineState, trace: MTLRenderPipelineState, marks: MTLRenderPipelineState, lines: MTLRenderPipelineState, glow: MTLRenderPipelineState
 
     /// One layout for all shaders: 16 floats of view, then an axis and speed for each part.
-    static func uniforms(_ c: Orb.Camera, phase: Float, time: Float, turn: Float, fit: SIMD2<Float>, scale: Float, energy: Float) -> [SIMD4<Float>] {
+    static func uniforms(_ c: Orb.Camera, phase: Float, time: Float, turn: Float, fit: SIMD2<Float>, scale: Float, energy: Float, winter: Bool) -> [SIMD4<Float>] {
         let r = c.rows
         var out: [SIMD4<Float>] = [SIMD4(r.0, c.zoom), SIMD4(r.1, c.open), SIMD4(r.2, phase), SIMD4(fit.x, fit.y, scale, energy), SIMD4(time, turn, Orb.discTilt, 0)]
         for p in Orb.Part.allCases { out.append(SIMD4(p.axis, p.speed)) }
+        // What the particles are made of: their two colours, then the light of the core and of the space round it. The shapes never change.
+        out += winter ? [SIMD4(0.36, 0.74, 0.56, 1), SIMD4(1.0, 0.94, 0.77, 0), SIMD4(1.0, 0.86, 0.60, 0), SIMD4(0.42, 0.85, 0.64, 0)]
+            : [SIMD4(0.95, 0.64, 0.34, 0), SIMD4(1.0, 0.93, 0.80, 0), SIMD4(1.0, 0.80, 0.54, 0), SIMD4(1.0, 0.80, 0.54, 0)]
         return out
     }
 
@@ -161,20 +164,23 @@ final class OrbEngine {
             return try? device.makeRenderPipelineState(descriptor: d)
         }
         let list = Orb.particles()
+        // In winter a snow crystal grows in the core, beside the core's own particles.
+        let crystal = Snowflake.points().map { p in Orb.Particle(closed: SIMD4(p.x * 0.23, p.y * 0.23, 0, 0.5), open: SIMD4(p.x * 0.23, p.y * 0.23, 0, p.main ? 0.5 : 0.28), look: SIMD4(0, -1, 0.1, 1)) }
         guard let orb = pipeline("orbVertex", "dotFragment"), let trace = pipeline("traceVertex", "dotFragment"), let marks = pipeline("markVertex", "markFragment"),
               let lines = pipeline("lineVertex", "lineFragment"), let glow = pipeline("glowVertex", "glowFragment"),
-              let buffer = list.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return nil }
-        self.device = device; self.queue = queue; particles = buffer; count = list.count
+              let buffer = list.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
+              let flake = crystal.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return nil }
+        self.device = device; self.queue = queue; particles = buffer; count = list.count; self.flake = flake; flakeCount = crystal.count
         self.orb = orb; self.trace = trace; self.marks = marks; self.lines = lines; self.glow = glow
     }
 
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Uniforms { float4 right, up, front, fit, clock; float4 parts[8]; };
+    struct Uniforms { float4 right, up, front, fit, clock; float4 parts[8]; float4 low, high, core, halo; };
     struct Particle { float4 closed, open, look; };
     // A fragment that reads [[point_size]] gets 0 on Apple GPUs, so width carries the same number across.
-    struct Dot { float4 position [[position]]; float size [[point_size]]; float width; float3 color; float alpha; };
+    struct Dot { float4 position [[position]]; float size [[point_size]]; float width; float3 color; float alpha; float star [[flat]]; };
     static float3 turn(float3 p, float3 axis, float a) {
         float c = cos(a), s = sin(a);
         return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c);
@@ -196,8 +202,16 @@ final class OrbEngine {
         o.size = q.closed.w * 2 * u.fit.z * sqrt(k) + 1; o.width = o.size;
         o.alpha = mix(q.open.w, q.look.z, e) * clamp(0.62 + 0.45 * v.z, 0.22, 1.0) * (s < 0 ? 1 : 0.7 + 0.9 * exp(-40 * f * f)) * edge(v.xy);
         if (q.look.x < 0.5) o.alpha *= 0.55 + 1.1 * u.fit.w;
-        o.color = mix(float3(0.95, 0.64, 0.34), float3(1.0, 0.93, 0.80), q.look.w);
+        o.color = mix(u.low.xyz, u.high.xyz, q.look.w);
+        // One bright particle in a hundred and thirty becomes a six-armed crystal.
+        o.star = u.low.w > 0 && i % 131 == 0 ? 1 : 0;
+        if (o.star > 0) { o.size = 6.5 * u.fit.z * sqrt(k); o.width = o.size; o.color = u.high.xyz; o.alpha = min(o.alpha * 2.2, 0.9); }
         return o;
+    }
+    // Three thin lines through one point, fading towards their ends.
+    static float crystal(float2 p, float width) {
+        float d = min(abs(p.x), min(abs(dot(p, float2(0.5, 0.8660254))), abs(dot(p, float2(0.5, -0.8660254)))));
+        return saturate(1.0 - d * width) * saturate((0.5 - length(p)) * 3);
     }
     struct Reading { float angle, radius, size, alpha, start, end; };
     vertex Dot traceVertex(uint i [[vertex_id]], const device Reading *all [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
@@ -207,10 +221,11 @@ final class OrbEngine {
         o.position = float4(v.xy, 0, 1);
         o.size = q.size * 2 * u.fit.z * sqrt(k) + 1; o.width = o.size;
         o.alpha = q.alpha * saturate((u.clock.x - q.start) * 2) * saturate(1 - (u.clock.x - q.end) * 2) * clamp(0.7 + 0.4 * v.z, 0.35, 1.0) * (1 - 0.75 * u.up.w) * edge(v.xy);
-        o.color = float3(1.0, 0.97, 0.90);
+        o.color = float3(1.0, 0.97, 0.90); o.star = 0;
         return o;
     }
     fragment float4 dotFragment(Dot in [[stage_in]], float2 at [[point_coord]]) {
+        if (in.star > 0) { float a = in.alpha * crystal(at - 0.5, in.width); return float4(in.color * a, a); }
         float a = in.alpha * saturate((0.5 - length(at - 0.5)) * in.width);
         return float4(in.color * a, a);
     }
@@ -232,16 +247,16 @@ final class OrbEngine {
         LineOut o; o.position = float4(all[i].xy, 0, 1); o.alpha = all[i].z; return o;
     }
     fragment float4 lineFragment(LineOut in [[stage_in]]) { return float4(float3(0.86, 0.80, 0.72) * in.alpha, in.alpha); }
-    struct GlowOut { float4 position [[position]]; float2 at; float energy [[flat]]; float open [[flat]]; };
+    struct GlowOut { float4 position [[position]]; float2 at; float energy [[flat]]; float open [[flat]]; float3 core [[flat]]; float3 halo [[flat]]; };
     vertex GlowOut glowVertex(uint i [[vertex_id]], constant Uniforms &u [[buffer(1)]]) {
         float2 c = float2(i & 1 ? 1.3 : -1.3, i & 2 ? 1.3 : -1.3);
-        GlowOut o; o.at = c; o.position = float4(c * u.right.w * u.fit.xy, 0, 1); o.energy = u.fit.w; o.open = u.up.w; return o;
+        GlowOut o; o.at = c; o.position = float4(c * u.right.w * u.fit.xy, 0, 1); o.energy = u.fit.w; o.open = u.up.w; o.core = u.core.xyz; o.halo = u.halo.xyz; return o;
     }
     fragment float4 glowFragment(GlowOut in [[stage_in]]) {
         float r = length(in.at);
         float a = (1 - 0.55 * in.open) * ((0.45 + 0.5 * in.energy) * exp(-r * r / 0.0025) + (0.18 + 0.4 * in.energy) * exp(-r * r / 0.026));
-        a += 0.055 * exp(-r * r / 0.38) * saturate((1.3 - r) * 4);
-        return float4(float3(1.0, 0.80, 0.54) * a, a);
+        float wide = 0.055 * exp(-r * r / 0.38) * saturate((1.3 - r) * 4);
+        return float4(in.core * a + in.halo * wide, a + wide);
     }
     """
 }
@@ -263,6 +278,7 @@ final class OrbSurface: NSView {
     private var trace: MTLBuffer?, traceCount = 0, base: TimeInterval = 0
     private var pointer: CGPoint?, dragged = false
     private var observers: [NSObjectProtocol] = []
+    private var winter = false
 
     init() {
         super.init(frame: .zero)
@@ -283,7 +299,8 @@ final class OrbSurface: NSView {
 
     // MARK: Input from the app
 
-    func update(history: RingBuffer<HardwareSample>, latest: HardwareSample, nodes: [Orb.Node], notes: [OrbNote], opened: Bool) {
+    func update(history: RingBuffer<HardwareSample>, latest: HardwareSample, nodes: [Orb.Node], notes: [OrbNote], opened: Bool, winter: Bool) {
+        self.winter = winter
         let interval = Self.signposter.beginInterval("reading")
         defer { Self.signposter.endInterval("reading", interval) }
         self.latest = latest
@@ -395,11 +412,12 @@ final class OrbSurface: NSView {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         let u = OrbEngine.uniforms(camera, phase: phase, time: Float(now - base), turn: Float(DialMotion.turn(now).truncatingRemainder(dividingBy: 2 * .pi)),
-                                   fit: fit, scale: s, energy: energy)
+                                   fit: fit, scale: s, energy: energy, winter: winter)
         e.setVertexBytes(u, length: u.count * 16, index: 1)
         e.setRenderPipelineState(engine.glow); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         e.setRenderPipelineState(engine.orb); e.setVertexBuffer(engine.particles, offset: 0, index: 0)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: level == .minimal ? engine.count * 6 / 10 : engine.count)
+        if winter { e.setVertexBuffer(engine.flake, offset: 0, index: 0); e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: engine.flakeCount) }
         if let trace, traceCount > 0 {
             e.setRenderPipelineState(engine.trace); e.setVertexBuffer(trace, offset: 0, index: 0)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: traceCount)

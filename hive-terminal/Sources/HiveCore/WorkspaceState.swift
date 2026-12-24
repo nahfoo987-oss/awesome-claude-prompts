@@ -104,6 +104,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public var instruments: [InstrumentSetting]?
     public var window: WindowFrame?
     public var privacy: PrivacySettings?
+    public var season: SeasonSettings?
     public var fontSize: Double = 14
 
     public init() {}

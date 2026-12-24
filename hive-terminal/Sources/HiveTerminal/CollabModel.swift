@@ -57,6 +57,13 @@ final class CollabModel {
 
     // MARK: Showing runs
 
+    /// Puts an invented run on screen for the frame test. Nothing is stored, and the run says it's simulated.
+    func present(_ r: ReviewRun, _ e: [CollabEvent]) {
+        following?.cancel(); following = nil
+        var r = r; r.simulated = true
+        runs = [r]; run = r; events = e; field = SwarmField(r, e); composing = false
+    }
+
     func setVisible(_ on: Bool) {
         guard on != visible else { return }
         visible = on

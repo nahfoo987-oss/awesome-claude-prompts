@@ -49,6 +49,7 @@ final class FrameTest: NSObject {
             await run("switching") {
                 for i in 0..<12 { await self.timed(i % 2 == 0 ? .shell : .genesis); await self.pause(0.7) }
             }
+            await swarm()
             link?.invalidate()
             try? await stream?.stopCapture()
             let screen = window.screen ?? NSScreen.main
@@ -62,6 +63,28 @@ final class FrameTest: NSObject {
         }
         // Off the main actor, so it still works when the main thread is the thing that's stuck.
         DispatchQueue.global().asyncAfter(deadline: .now() + 180) { FileHandle.standardError.write(Data("FRAME TEST TIMEOUT\n".utf8)); _exit(3) }
+    }
+
+    /// Swarm with two agents at work, which is when its picture moves. The run is invented: only the drawing is measured.
+    private func swarm() async {
+        model.show(.swarm); await pause(1.5)
+        var run = ReviewRun(project: "/tmp/frame-test", objective: "Frame test, no agent is running", check: "true", implementer: .claude, reviewer: .codex, verifier: .local("frame-test"))
+        run.phase = .review; run.owner = getpid()
+        let verifying = ["role": AgentRole.verifier.rawValue]
+        var events = [CollabEvent(.task, from: .hive, to: .claude, "Task"), CollabEvent(.change, from: .claude, "Change"), CollabEvent(.reviewRequest, from: .claude, to: .codex, "Review"),
+                      CollabEvent(.review, from: .codex, to: .claude, "Changes", facts: ["verdict": "changes"]), CollabEvent(.agentStarted, from: .claude, ""), CollabEvent(.agentStarted, from: .codex, ""),
+                      CollabEvent(.agentStarted, from: .local("frame-test"), "", facts: verifying)]
+        model.collab.present(run, events); await pause(1)
+        await run("swarm") { await self.pause(12) }
+        await run("swarm-msgs") {
+            for i in 0..<16 {
+                events.append(i % 2 == 0 ? CollabEvent(.report, from: .claude, to: .codex, "Report \(i)") : CollabEvent(.review, from: .codex, to: .claude, "Review \(i)", facts: ["verdict": "changes"]))
+                self.model.collab.present(run, events); await self.pause(0.4)
+            }
+        }
+        await run("to swarm") {
+            for i in 0..<8 { await self.timed(i % 2 == 0 ? .genesis : .swarm); await self.pause(0.7) }
+        }
     }
 
     private func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }

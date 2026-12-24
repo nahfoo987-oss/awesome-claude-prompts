@@ -11,7 +11,7 @@ struct GenesisView: View {
             let w = geo.size.width, h = geo.size.height
             let side = min(300, w * 0.23), middle = w - side * 2 - 88
             ZStack {
-                DialGround(centreY: dial.midY, limit: min(dial.width, dial.height) / 2).equatable()
+                DialGround(centreY: dial.midY, limit: min(dial.width, dial.height) / 2, look: Atmosphere.shared.look).equatable()
                 VStack(spacing: 0) {
                     IdentityPlate(model: model).frame(width: middle)
                     dialView.frame(width: middle).frame(maxHeight: .infinity)
@@ -86,7 +86,8 @@ struct Ruler: View {
 
 /// Static construction lines. Drawn once, then again only when the window changes size.
 struct DialGround: View, Equatable {
-    let centreY: CGFloat, limit: CGFloat
+    let centreY: CGFloat, limit: CGFloat, look: SeasonLook
+    private static let flake = Snowflake.points()
     var body: some View {
         Canvas { g, size in
             let c = CGPoint(x: size.width / 2, y: centreY)
@@ -111,6 +112,18 @@ struct DialGround: View, Equatable {
                     axes.move(to: CGPoint(x: c.x, y: c.y + s * rim * 1.07)); axes.addLine(to: CGPoint(x: c.x, y: c.y + s * rim * 1.17))
                 }
                 g.stroke(axes, with: .color(Theme.line), lineWidth: 1)
+                if look.light { g.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(Gradient(colors: [Theme.emerald.opacity(0.10), .clear]), center: c, startRadius: 0, endRadius: size.width * 0.42)) }
+                // The seasonal picture: one snow crystal behind the orb, only where the orb isn't.
+                if look.artwork {
+                    var arms = Path(), fine = Path(); let reach = min(size.height * 0.62, d * 1.02)
+                    for p in Self.flake {
+                        let x = CGFloat(p.y) * reach, y = CGFloat(p.x) * reach, far = (x * x + y * y).squareRoot()
+                        guard far > rim * 1.08 else { continue }
+                        let dot = CGRect(x: c.x + x - 0.5, y: c.y + y - 0.5, width: 1, height: 1)
+                        if p.main { arms.addRect(dot) } else { fine.addRect(dot) }
+                    }
+                    g.fill(arms, with: .color(Theme.champagne.opacity(0.30))); g.fill(fine, with: .color(Theme.frost.opacity(0.22)))
+                }
                 return
             }
             g.stroke(Path(ellipseIn: CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)), with: .color(Theme.border), lineWidth: 1)
@@ -254,7 +267,7 @@ struct ProjectsPanel: View {
                         Spacer(minLength: 4)
                         if let b = p.branch { Badge(text: b, good: on).lineLimit(1).frame(maxWidth: 110, alignment: .trailing) }
                     }
-                    .frame(height: 27).contentShape(Rectangle())
+                    .frame(height: 27).padding(.horizontal, 7).corners(on, Theme.champagne, length: 5).padding(.horizontal, -7).contentShape(Rectangle())
                     .onTapGesture(count: 2) { model.openProject(p.path) }
                     .onTapGesture { model.state.projectPath = p.path }
                     .help("\(Format.home(p.path))\nClick to select, double-click to open")

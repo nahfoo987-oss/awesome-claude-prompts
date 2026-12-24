@@ -2,7 +2,7 @@ import Foundation
 
 /// Nine versions of three small functions: six with a planted bug that ordinary tests miss, three correct.
 /// The bugs are plain once you compare the code with the task, so doing well here is needed but isn't proof of good judgement.
-public struct KnownCase: Sendable {
+public struct KnownCase: Equatable, Sendable {
     public let task: String, name: String, faulty: Bool, added: String
     /// Words that a finding about the real bug would contain.
     let tells: [String]

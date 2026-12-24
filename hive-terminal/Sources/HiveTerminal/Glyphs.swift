@@ -1,66 +1,68 @@
 import HiveCore
 import SwiftUI
 
-/// Procedural identities. Each agent has one geometric construction, used at every size.
+/// Hive's body for an agent, with the maker's mark in its clear centre. The same body at every size and in every season.
 struct AgentGlyph: View, Equatable {
     let family: AgentFamily
     var active = true
 
     var body: some View {
+        let marks = Atmosphere.shared.marks, crystals = Atmosphere.shared.crystals
+        let color = active ? Theme.accent(family) : Theme.line
         Canvas { g, size in
-            let r = min(size.width, size.height) / 2 - 2
-            let c = CGPoint(x: size.width / 2, y: size.height / 2)
-            var path = Path(), back = Path(), dots = Path()
-            func at(_ a: Double, _ k: Double = 1) -> CGPoint { CGPoint(x: c.x + cos(a) * r * k, y: c.y + sin(a) * r * k) }
-            func dot(_ p: CGPoint, _ s: CGFloat = 1.6) { dots.addEllipse(in: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2)) }
-            switch family {
-            case .claude:  // chords of a twelve-point circle
-                let n = 12
-                for i in 0..<n {
-                    let a = Double(i) / Double(n) * 2 * .pi - .pi / 2
-                    dot(at(a))
-                    for step in [1, 3, 4] {
-                        path.move(to: at(a)); path.addLine(to: at(a + Double(step) / Double(n) * 2 * .pi))
-                    }
-                }
-            case .codex:  // isometric lattice
-                let n = 5, h = sqrt(3.0) / 2
-                func iso(_ u: Double, _ v: Double, _ w: Double) -> CGPoint { CGPoint(x: c.x + (u - v) * h * r, y: c.y + ((u + v) / 2 - w) * r) }
-                for i in 0...n {
-                    let t = Double(i) / Double(n)
-                    for (a, b) in [(iso(t, 0, 0), iso(t, 1, 0)), (iso(0, t, 0), iso(1, t, 0))] {  // top, shifted up by w=0 origin
-                        path.move(to: CGPoint(x: a.x, y: a.y - r)); path.addLine(to: CGPoint(x: b.x, y: b.y - r))
-                    }
-                    for (a, b) in [(iso(t, 1, 0), iso(t, 1, -1)), (iso(0, 1, -t), iso(1, 1, -t)),
-                                   (iso(1, t, 0), iso(1, t, -1)), (iso(1, 0, -t), iso(1, 1, -t))] {
-                        path.move(to: CGPoint(x: a.x, y: a.y - r)); path.addLine(to: CGPoint(x: b.x, y: b.y - r))
-                    }
-                }
-            case .gemini:  // ray burst
-                for i in 0..<72 {
-                    let a = Double(i) / 72 * 2 * .pi
-                    path.move(to: at(a, 0.55)); path.addLine(to: at(a, i % 9 == 0 ? 1 : i % 3 == 0 ? 0.84 : 0.72))
-                }
-            case .local:  // icosahedron in projection
-                let outer = (0..<6).map { at(Double($0) / 6 * 2 * .pi - .pi / 2) }
-                let up = (0..<3).map { at(Double($0) / 3 * 2 * .pi - .pi / 2, 0.618) }
-                let down = (0..<3).map { at(Double($0) / 3 * 2 * .pi + .pi / 2, 0.618) }
-                for i in 0..<6 {
-                    dot(outer[i])
-                    path.move(to: outer[i]); path.addLine(to: outer[(i + 1) % 6])
-                }
-                path.addLines(up); path.closeSubpath(); back.addLines(down); back.closeSubpath()
-                for i in 0..<3 {
-                    for k in [-1, 0, 1] { path.move(to: up[i]); path.addLine(to: outer[(i * 2 + k + 6) % 6]) }
-                    for k in [2, 3, 4] { back.move(to: down[i]); back.addLine(to: outer[(i * 2 + k) % 6]) }
+            let r = min(size.width, size.height) / 2 - 1, c = CGPoint(x: size.width / 2, y: size.height / 2)
+            // A small body needs fewer points, or it closes up.
+            let points = AgentBody.points(family, count: r > 26 ? 1500 : r > 15 ? 700 : 420)
+            var layers = [Path(), Path(), Path(), Path()], stars = Path()
+            let tilt: Float = -0.35, ct = cos(tilt), st = sin(tilt), dot = r > 26 ? 1.0 : 0.8
+            for p in points {
+                let y = p.at.y * ct - p.at.z * st, z = p.at.y * st + p.at.z * ct
+                if marks, p.at.x * p.at.x + y * y < AgentBody.clear * AgentBody.clear { continue }
+                let k = CGFloat(1.35 / (1.35 - z * 0.35)) * r * 0.86, q = CGPoint(x: c.x + CGFloat(p.at.x) * k, y: c.y - CGFloat(y) * k)
+                let b = p.light * (0.62 + 0.38 * z)
+                if crystals, p.light == 1, r > 15 { Crystal.add(to: &stars, q, 1.4 + CGFloat(b) * 1.8) }
+                else { layers[min(3, max(0, Int(b * 4)))].addRect(CGRect(x: q.x - dot / 2, y: q.y - dot / 2, width: dot, height: dot)) }
+            }
+            g.blendMode = .plusLighter
+            for (l, a) in zip(layers, [0.3, 0.5, 0.75, 0.95]) { g.fill(l, with: .color(color.opacity(a))) }
+            g.stroke(stars, with: .color(Theme.ink.opacity(active ? 0.8 : 0.3)), lineWidth: 0.7)
+        }
+        .overlay { GeometryReader { g in
+            if marks { let s = min(g.size.width, g.size.height); ProviderLogo(family: family, size: max(s * 0.33, 9)).position(x: g.size.width / 2, y: g.size.height / 2) }
+        } }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Six short arms. What a bright point becomes in winter.
+enum Crystal {
+    static func add(to p: inout Path, _ c: CGPoint, _ r: CGFloat) {
+        for i in 0..<3 { let a = CGFloat(i) * .pi / 3 + .pi / 6; p.move(to: CGPoint(x: c.x - cos(a) * r, y: c.y - sin(a) * r)); p.addLine(to: CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)) }
+    }
+}
+
+/// A maker's mark, exactly as drawn by its maker, in plain white. No tint, glow or animation, whatever the agent is doing.
+struct ProviderLogo: View, Equatable {
+    let family: AgentFamily
+    var size: CGFloat = 13
+    private static let paths = Dictionary(uniqueKeysWithValues: AgentFamily.allCases.map { f in
+        (f, Path { p in
+            func at(_ v: SIMD2<Double>) -> CGPoint { CGPoint(x: v.x, y: v.y) }
+            for s in ProviderMark.outline(f) {
+                switch s {
+                case .move(let a): p.move(to: at(a))
+                case .line(let a): p.addLine(to: at(a))
+                case .curve(let a, let b, let c): p.addCurve(to: at(c), control1: at(a), control2: at(b))
+                case .close: p.closeSubpath()
                 }
             }
-            let ink = active ? Theme.ink : Theme.line
-            g.stroke(back, with: .color(ink.opacity(0.3)), lineWidth: 0.7)
-            g.stroke(path, with: .color(ink.opacity(family == .codex ? 0.6 : 0.7)), lineWidth: 0.7)
-            g.fill(dots, with: .color(ink))
-        }
-        .accessibilityHidden(true)
+        })
+    })
+    var body: some View {
+        Canvas { g, s in
+            let k = s.width / ProviderMark.box
+            g.fill(Self.paths[family]!.applying(CGAffineTransform(scaleX: k, y: k)), with: .color(.white), style: FillStyle(eoFill: true))
+        }.frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 

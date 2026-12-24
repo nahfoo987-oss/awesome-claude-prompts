@@ -80,6 +80,27 @@ final class AppModel {
         applyRetention()
         if privacy.maskSecrets { maskSaved() }
         monitor = HardwareMonitor { [weak self] in self?.tick($0) }
+        Atmosphere.shared.apply(season)
+    }
+
+    // MARK: Season
+
+    var season: SeasonSettings { state.season ?? SeasonSettings() }
+    func changeSeason(_ change: (inout SeasonSettings) -> Void) { var s = season; change(&s); state.season = s; refreshSeason() }
+    /// Also called at midnight and when Hive comes to the front, so an automatic season starts and ends by itself.
+    func refreshSeason() {
+        guard Atmosphere.shared.apply(season) else { return }
+        for s in sessions.values { s.applySeason() }
+    }
+    private var seasonItems: [PaletteItem] {
+        let s = season
+        func item(_ id: String, _ title: String, _ change: @escaping (inout SeasonSettings) -> Void) -> PaletteItem { PaletteItem(id: "season-" + id, title: title, detail: "Season") { self.changeSeason(change) } }
+        var items: [PaletteItem] = []
+        if s.choice != SeasonSettings.automatic { items.append(item("auto", "Season: Follow the Calendar") { $0.choice = SeasonSettings.automatic }) }
+        for k in Season.allCases where s.choice != k.rawValue { items.append(item(k.rawValue, "Season: \(k.title)") { $0.choice = k.rawValue }) }
+        if s.choice != SeasonSettings.off { items.append(item("off", "Season: Off") { $0.choice = SeasonSettings.off }) }
+        items.append(item("marks", s.providerMarks ? "Hide Provider Logos" : "Show Provider Logos") { $0.providerMarks.toggle() })
+        return items
     }
 
     // MARK: Startup
@@ -457,7 +478,7 @@ final class AppModel {
                 self.changeInstrument(k) { $0.visible.toggle() }
             })
         }
-        return items + privacyItems + projectItems + historyItems.prefix(20)
+        return items + seasonItems + privacyItems + projectItems + historyItems.prefix(20)
     }
 
     // MARK: Saving and quitting
