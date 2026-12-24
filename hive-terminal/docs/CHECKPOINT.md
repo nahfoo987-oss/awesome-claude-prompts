@@ -159,6 +159,12 @@ The owner approved a reference sheet for all workspaces, then changed the agent 
 
 103 of 103 core tests, 71 of 73 driven checks. Both failures were faults in the checks, fixed since. Installed on the owner's Mac. The orb was still at 60.0 fps with no gap over 25 ms while still, typing and resizing. Switching workspaces had gaps up to 385 ms. Idle: Swarm 1.17% of one core and 79 MB, Abundance 0.04% and 61 MB, Genesis 4.60% and 146 MB, Shell 0.69% and 69 MB.
 
+## CI on commit 40c6300
+
+macOS 26 on Apple Silicon: 121 of 121 core tests, 86 of 86 driven checks. Intel: core tests passed. Screenshots of every workspace were looked at. Small faults seen there and not fixed yet: Laboratory's code sample sits in the middle of its panel, Atlas says "0k tokens" for tiny folders, and its amber for changed files is too close to the normal point colour.
+
+Next work: [ACTIVITY-PLAN.md](ACTIVITY-PLAN.md).
+
 ## Not done or not known
 
 - The Swarm picture's frame pacing on the M5 while agents work. `-frameTest` now has cases for it, with an invented run on screen.
