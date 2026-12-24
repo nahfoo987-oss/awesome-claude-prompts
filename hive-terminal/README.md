@@ -1,10 +1,11 @@
 # Hive Terminal
 
-A native macOS terminal for working with coding agents. Three workspaces exist today:
+A native macOS terminal for working with coding agents. Four workspaces exist today:
 
 - **Genesis**: pick a project, see which agents and local models are installed, launch one, or run a command.
 - **Shell**: real terminal sessions in tabs and split panes, with project files, Git state and live instruments.
-- **Swarm**: give one agent a task, have another review it, and read their conversation, the diff and the test result. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
+- **Abundance**: see what fills an agent's context before it starts, open a session with only what the task needs, and see which reviewers have earned trust. See [docs/CONTEXT-OVERHEAD.md](docs/CONTEXT-OVERHEAD.md).
+- **Swarm**: give one agent a task, have it checked by tests another agent wrote and by an optional reviewer, and read their conversation, the diff and the test result. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 
 Observatory, Laboratory, Canvas, Atlas, Compute and Inspector appear in the rail but are switched off until they're built.
 
@@ -35,13 +36,13 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌥⌘ arrows | Move between panes |
 | ⌘1 to ⌘9 | Go to a tab |
 | ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
-| ⌥⌘1, ⌥⌘2, ⌥⌘3 | Genesis, Shell, Swarm |
+| ⌥⌘1 to ⌥⌘4 | Genesis, Shell, Swarm, Abundance |
 | ⌘B, ⌘I | Show files, show instruments |
 | ⌘F, ⇧⌘K | Find, clear scrollback |
 
 ## How it behaves
 
-- Agents run as plain commands (`claude`, `codex`, `agy` or `gemini`, `ollama run <model>`) through your login shell. Gemini uses Antigravity CLI (`agy`) when it's present: Google moved free, Pro and Ultra accounts there on 18 June 2026. Hive adds no approval, sandbox or model flags.
+- Agents run as plain commands (`claude`, `codex`, `agy` or `gemini`, `ollama run <model>`) through your login shell. Gemini uses Antigravity CLI (`agy`) when it's present: Google moved free, Pro and Ultra accounts there on 18 June 2026. Hive adds no approval, sandbox or model flags. A lean profile, if you pick one, adds options that leave out tools, servers and skills for that session only.
 - After a restart, shells resume in their old folders with their old text. Agents wait for you to press Return, because starting one can use your quota.
 - Closing a pane sends a hang-up, then a terminate, then a kill signal. Programs you detached on purpose are left alone.
 - Every number on screen is measured. A value the system won't give is shown as `n/a`. GPU load comes from a driver figure Apple doesn't document.

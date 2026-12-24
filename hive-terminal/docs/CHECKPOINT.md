@@ -1,4 +1,4 @@
-# Checkpoint: Phase II.1, two agents on one task
+# Checkpoint: Project Abundance and the Swarm picture
 
 Last updated 2026-12-24. Start here to continue without repeating discovery.
 
@@ -24,7 +24,7 @@ Built: the collaboration core, the `hive` command and the Swarm conversation vie
 
 | Check | Result |
 | --- | --- |
-| Core tests on Linux, stand-in agents | 77 of 77. The rare Git timeout is explained: on Linux, Foundation's `Process` learns that a command ended through a socket that a neighbouring child could inherit, so a finished command looked hung until the neighbour ended. `Subprocess` now starts helpers itself, and `SpawnRaceTests` covers it. The timeout wasn't raised. |
+| Core tests on Linux, stand-in agents | 98 of 98. The rare Git timeout is explained: on Linux, Foundation's `Process` learns that a command ended through a socket that a neighbouring child could inherit, so a finished command looked hung until the neighbour ended. `Subprocess` now starts helpers itself, and `SpawnRaceTests` covers it. The timeout wasn't raised. |
 | M5, commit 7366364 | 74 of 74 core tests |
 | Real Claude Code with local reviewers on the M5 | Four runs on copies of a small project, all awaiting the owner's approval. In one, the independent check failed, Claude Code corrected its change, and round 2 passed. Results and a reviewer mistake: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md) |
 | macOS 15 on Apple Silicon CI, commit 78026d7 | 74 of 74 core tests including the sandbox ones, 66 of 66 driven checks. The Swarm checks use stand-in agents. Layout faults seen in those screenshots were fixed afterwards. |
@@ -32,7 +32,7 @@ Built: the collaboration core, the `hive` command and the Swarm conversation vie
 
 Provider formats were recorded from one small real call to each program on the M5, so a wider real run may still show surprises.
 
-## Genesis fluidity (I.2): open until measured on the M5
+## Genesis fluidity (I.2): done, measured on the M5
 
 **Cause found in the code:** the dial had no animation. Each reading, every two seconds, redrew one drawing on the main thread: 3,300 particles and every ring letter. So it moved about once every two seconds, whatever the CPU load was.
 
@@ -60,21 +60,33 @@ The ring now shows a true 60 seconds and turns once a minute, so it takes a minu
 | | typing | 60.0 | 17.8 | 19.1 | 0 | 11.5% |
 | | resizing | 60.1 | 17.4 | 18.0 | 0 | 42.0% |
 | | switching | **36.5** | 107.2 | 431.2 | 31 | 12.6% |
-| Metal ring | still | 60.0 | 17.2 | 18.4 | 0 | 7.6% |
+| Metal ring (**invisible**, see below) | still | 60.0 | 17.2 | 18.4 | 0 | 7.6% |
 | | typing | 60.0 | 17.8 | 19.1 | 0 | 16.0% |
 | | resizing | 59.9 | 17.6 | 18.6 | 0 | 42.3% |
 | | switching | **35.9** | 90.1 | 432.6 | 38 | 13.0% |
 
-The app quit normally after all three runs. Switching workspaces still has gaps: the main thread stops for about 80 ms, probably because each switch rebuilds the whole view. Shell being still explains part of the lower rate. GPU and memory weren't recorded in that run. The script records them now.
+The app quit normally after all three runs. The switching gaps didn't come back in the later run below, so their cause isn't proven. Shell being still explains part of the lower rate. GPU and memory weren't recorded in that run. The script records them now.
 
-## Genesis orb: built, not yet seen on a Mac
+**Correction:** the Metal ring and the first orb drew no particles on the M5. Their fragment shader read `[[point_size]]`, which is 0 there on Apple GPUs. The CI Macs drew them. So the "Metal ring" rows above measured an invisible ring and say nothing about its cost. Commit 5ed72cf passes the size on as a normal value.
+
+## Genesis orb: measured on the M5, requirement met
+
+Commit cf978a4 with that fix, on AC power, 60 Hz, 1208 x 860 points at 2x. No gap over 25 ms in any case.
+
+| Case | Screen fps | p95 ms | Worst ms | App CPU | Memory |
+| --- | --- | --- | --- | --- | --- |
+| still | 60.0 | 17.5 | 19.8 | 7.5% | 137 MB |
+| typing | 60.0 | 17.5 | 18.4 | 12.2% | n/a |
+| resizing | 60.1 | 17.7 | 19.8 | 33.3% | 238 MB |
+| switching | 60.0 | 17.9 | 19.8 | 12.3% | 204 MB |
+
+Building a workspace on a switch takes 47 to 66 ms to Genesis and 46 to 52 ms to Shell. That is SwiftUI making the view. The picture keeps moving because it doesn't depend on the main thread. Whole-Mac GPU load was 62 to 87%, but that includes the recording and the window server, and there is no reading without Hive to compare with. **Genesis gets no more decorative work.**
 
 `Orb.swift` in HiveCore holds the geometry, `OrbView.swift` the Metal renderer, pointer input and inspector. It replaces the flat dial as the default. `-dial layers`, `metal` and `canvas` still work, for comparison.
 
 - Particles are made once and stay in one GPU buffer. The shader turns, opens and dims them. Only the CPU and memory trace is rebuilt, once per reading.
 - Measured: the CPU and memory trace, core brightness (CPU now), and the nodes, which are real agents, projects and sessions. Decoration: shells, filaments and the Lorenz attractor. The help text says so.
 - Drag turns it, scroll or pinch zooms, double-click opens the core, hovering names a node, and clicking pins an inspector.
-- The look was judged from a software preview with the same maths. **Compiling, frame pacing, GPU load and pointer input still have to be checked on a Mac.**
 
 Added in I.1: identity plate instead of the large Genesis heading, new label and reading typography, lighter panels, four collapsible and movable instrument modules with saved arrangement, project explorer with guides, folder change markers and hover, tabs with agent marks and split buttons, Antigravity CLI support, `--metrics`, `--doctor` and `scripts/validate.sh`.
 
@@ -107,11 +119,27 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 
 ## Project Abundance
 
-Benchmarking, checkpoints, compute discovery, provider availability, task queue, routing and context budgeting are implemented and unit tested in `HiveCore`. None is connected to a screen. The queue stores tasks but doesn't run them, and the benchmark hasn't been run against a real model. Token profiling is a protocol only. The plan is in [PHASE2.md](PHASE2.md).
+`Sources/HiveCore/Abundance`, the Abundance workspace (⌥⌘4) and the `hive` command. Results: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md).
+
+| Part | File | State |
+| --- | --- | --- |
+| Context Microscope | `Microscope.swift` | Reads Claude Code's own `/context`. No model call. Codex reports nothing like it. |
+| Profiles, picks for a task | `Profiles.swift` | Full, Research, Engineering, Minimal. Options for one launch. Anything that touches approvals or the sandbox is refused. |
+| Budgets and warnings | `ContextBudget.swift` | Names what is large and unused |
+| Reviewer records | `Evidence.swift`, `KnownCases.swift` | Caught, wrong reason, missed, false alarm, no answer, tokens, seconds |
+| Choice of reviewer | `EvidenceRouter` | From records only. Nobody, if no one has earned it. |
+| Independent tests | `ReviewEngine.swift`, phase `verify` | Written from the task and original files, never from the change. A run can't be ready for approval without them, unless switched off. |
+| Comparisons | `Comparison.swift` | `hive compare`: fresh copies, swapped order, hidden score, exact options and versions saved |
+
+Benchmarks and the task queue are still not connected to a screen.
+
+## Swarm picture
+
+`SwarmField.swift` places agents and paths from stored events only. `SwarmFieldView.swift` draws them with Metal: another body for each agent, light along a path when a message really passed, and a direct path between agents. It moves only while something works or has just arrived. Clicking an agent or path filters the exchange below. **Compiled and seen on a Mac: not yet.**
 
 ## Not done or not known
 
-- The Genesis orb on any Mac, and smooth workspace switching.
+- The Swarm picture's frame pacing on the M5.
 - The new `Subprocess` on macOS, including the login-shell lookup.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.
@@ -121,7 +149,8 @@ Benchmarking, checkpoints, compute discovery, provider availability, task queue,
 
 ## Continue
 
-1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` screenshots.
-2. On the M5, on power, run the core tests, then `scripts/genesis-perf.sh`, and record the orb's table here. Look at it before styling anything else.
-3. Run the known-bug test for local reviewers. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
-4. Then II.2 in [PHASE2.md](PHASE2.md).
+1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` and `abundance-*` screenshots.
+2. On the M5, on power: build, run the core tests, measure the Swarm picture, then `hive calibrate` and `hive compare`.
+3. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
+4. Council and Collaborative Engineering wait for the owner's illustrations.
+5. The four finished runs on the M5 wait for the owner's approval. Don't merge them.

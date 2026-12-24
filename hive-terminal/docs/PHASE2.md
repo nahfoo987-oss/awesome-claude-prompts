@@ -4,12 +4,12 @@ Each milestone is finished and measured before the next one grows. Anything that
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| Foundation gate | Genesis smooth on the owner's M5 | The layered dial holds 60 fps except when switching workspaces. The new orb isn't measured. |
+| Foundation gate | Genesis smooth on the owner's M5 | Done. The orb holds 60 fps in all four cases on the M5. |
 | II.1 Communication | Shared events, agent lifecycle, implement and review with two agents | Built. The real two-provider run on the M5 hasn't happened. |
 | II.2 Continuity | Checkpoints any provider can read, approved handoffs, checking what the receiver understood | Only a change of reviewer works so far |
-| II.3 Swarm | Pair, then Council and Swarm modes, live agent geometry | Not started. Needs evidence from II.1 first. |
+| II.3 Swarm | Pair, then Council and Swarm modes, live agent geometry | The live picture of a review run is built. Pair, Council and Swarm modes aren't. |
 | II.4 Observatory | Tokens, latency, limits and accepted work over time, from run records | Not started. The records already hold the data. |
-| II.5 Abundance | Context budgets, retrieval, caching, routing, local scheduling, legitimate compute sources | First experiment done: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md). Otherwise interfaces only. |
+| II.5 Abundance | Context budgets, retrieval, caching, routing, local scheduling, legitimate compute sources | Foundation built: microscope, profiles, budgets, reviewer records, routing by evidence, independent tests, comparisons. Results: [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md) |
 | II.6 Laboratory | Repeatable benchmarks for local and hosted models | Not started |
 
 Integration map: [INTEGRATION.md](INTEGRATION.md). Protocol, permissions and measurements: [COLLABORATION.md](COLLABORATION.md).

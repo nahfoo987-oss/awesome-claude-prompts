@@ -4,7 +4,7 @@ How two agents work on one task in Hive Terminal: what is stored, what each agen
 
 ## What it does
 
-One agent implements a change, a different one reviews it, and Hive runs the check itself. You decide what happens to the result. This is Review mode. Pair, Council, Swarm and Continuity aren't built.
+One agent implements a change. A second one writes tests from the task alone, without seeing the change, and Hive runs them together with your own check. A reviewer is optional. You decide what happens to the result. This is Review mode. Pair, Council, Swarm and Continuity aren't built.
 
 ```
 you ─ task ─▶ implementer ─ report ─▶ reviewer ─ findings ─▶ implementer ─ …
@@ -49,7 +49,7 @@ Rules:
 5. Findings carry a file and line. Hive checks that the place exists and says so when it doesn't.
 6. Messages between anyone other than you, Hive and the run's two agents are refused and logged.
 
-A run ends its loop when the check passed **and** the reviewer approved the same version (`readyForApproval`), or when a person is needed (`needsAttention`): no check, check failing, rounds used up, nothing changed, or the reviewer objecting again to an unchanged version. Agreement alone never counts as correct.
+A run ends its loop when the check passed, the independent tests passed **and** any reviewer approved, all on the same version (`readyForApproval`), or when a person is needed (`needsAttention`): no check, check failing, rounds used up, nothing changed, or the reviewer objecting again to an unchanged version. Agreement alone never counts as correct.
 
 ## Provider capabilities
 
@@ -73,6 +73,7 @@ Checked with real calls on the target Mac on 24 December 2026, except where note
 | Risk | Rule |
 | --- | --- |
 | Implementer reaches beyond the task | File tools only, confined to the worktree. No shell, no web, no MCP servers, no user or project settings. |
+| Independent tests are bent to fit the change | Their author gets the task and the original files, never the change. They are written once and run on the original too, to show what they prove. |
 | Reviewer reads private files | No tools at all. Codex's read-only sandbox can still read any file you can, so its shell is off. |
 | Your uncommitted work | Never touched and never included. The run starts from the last commit, in a separate worktree. |
 | Agent-written code runs during the check | On macOS it runs under `sandbox-exec`: no network, writes only in a throwaway copy, common credential folders unreadable, no tokens from your environment. If the sandbox is missing, the check doesn't run. |
@@ -102,7 +103,7 @@ Closed runs follow the retention setting in the Privacy menu. Open runs are kept
 | Check | Exit code, measured time and whether the sandbox was on. A run that finds no tests fails, whatever its exit code. |
 | Anything not reported | Shown as `n/a` |
 
-To compare one agent with two, use the same starting commit, task text and check, plus acceptance tests that neither agent sees. Record correct or not, tokens, seconds, rounds and whether you accepted. No such comparison has been made yet, so there is no evidence here that review improves results.
+To compare one agent with two, use the same starting commit, task text and check, plus acceptance tests that neither agent sees. Record correct or not, tokens, seconds, rounds and whether you accepted. First results are in [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md): independent tests and a strong reviewer both caught all six known bugs, and small local reviewers didn't.
 
 ## Command line
 
@@ -115,6 +116,8 @@ After `scripts/bundle.sh` the command is inside the app:
 ```bash
 "dist/Hive Terminal.app/Contents/Helpers/hive" review --project ~/path/to/repo --task "What to change" --check "python3 -m unittest discover -s tests" --protect tests --reviewer codex
 ```
+
+`--reviewer auto` is the default: Hive picks from the records, or nobody. `--verifier none` switches the independent tests off.
 
 `hive show <run> --full` prints the conversation with the diff. `hive continue <run> --reviewer ollama:<model>` hands the review to a local model, for example when the first reviewer hit a limit.
 
