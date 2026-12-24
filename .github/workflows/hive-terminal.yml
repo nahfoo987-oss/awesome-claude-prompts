@@ -53,7 +53,7 @@ jobs:
           P
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: verify-${{ matrix.os }}, path: hive-terminal/out }
+        with: { name: "verify-${{ matrix.os }}", path: hive-terminal/out }
   release:
     runs-on: macos-26
     timeout-minutes: 30
