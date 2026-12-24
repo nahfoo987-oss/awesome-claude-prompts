@@ -65,6 +65,14 @@ import Testing
         }
         #expect(AgentBody.edges.count == 30)
     }
+    @Test func agentColoursAreTheOnesAskedFor() {
+        func rgb(_ f: AgentFamily) -> (r: Int, g: Int, b: Int) { (Int(f.tint >> 16 & 255), Int(f.tint >> 8 & 255), Int(f.tint & 255)) }
+        let claude = rgb(.claude), codex = rgb(.codex), gemini = rgb(.gemini), ollama = rgb(.local)
+        #expect(claude.r > claude.g + 60 && claude.g > claude.b + 30, "orange")
+        #expect(codex.b > codex.g + 60 && codex.g > codex.r + 30, "blue")
+        #expect(gemini.b > gemini.r + 40 && gemini.r > gemini.g + 30, "purple")
+        #expect(min(ollama.r, ollama.g, ollama.b) > 235, "white")
+    }
 }
 
 @Suite struct UsageTests {

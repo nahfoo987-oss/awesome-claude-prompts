@@ -78,7 +78,7 @@ func temporaryDirectory() -> URL {
         var s = WorkspaceState()
         var bad = TabState(pane: PaneState(launcher: .shell, directory: "/")); bad.focused = UUID()
         let good = TabState(pane: PaneState(launcher: .shell, directory: "/"))
-        s.tabs = [bad, good]; s.selectedTab = bad.id; s.workspace = .atlas
+        s.tabs = [bad, good]; s.selectedTab = bad.id; s.workspace = .inspector
         let r = s.sanitized()
         #expect(r.tabs == [good]); #expect(r.selectedTab == good.id); #expect(r.workspace == .genesis)
     }

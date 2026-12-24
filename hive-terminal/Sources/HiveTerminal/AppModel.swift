@@ -55,6 +55,7 @@ final class AppModel {
     let hardware = Hardware()
     @ObservationIgnored let collab: CollabModel
     @ObservationIgnored let abundance: AbundanceModel
+    @ObservationIgnored let survey: SurveyModel
     @ObservationIgnored private var monitor: HardwareMonitor!
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let transcripts: TranscriptStore
@@ -73,6 +74,7 @@ final class AppModel {
         state = loaded ?? WorkspaceState()
         collab = CollabModel(home: home, maskSecrets: (loaded?.privacy ?? PrivacySettings()).maskSecrets)
         abundance = AbundanceModel(home: home, collab: collab.store)
+        survey = SurveyModel(home: home, collab: collab.store)
         historyRecords = history.records
         boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
         for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
@@ -222,6 +224,9 @@ final class AppModel {
     var windowTitle: String {
         if state.workspace == .swarm { return "Hive Terminal — Swarm // Conversations" }
         if state.workspace == .abundance { return "Hive Terminal — Abundance // Context Microscope" }
+        if state.workspace == .observatory { return "Hive Terminal — Observatory // Agent Usage" }
+        if state.workspace == .atlas { return "Hive Terminal — Atlas // \(projectName ?? "No Project")" }
+        if state.workspace == .laboratory { return "Hive Terminal — Laboratory // Known Cases" }
         guard state.workspace == .shell else { return "Hive Terminal — Startup // Genesis" }
         guard let s = focusedSession else { return "Hive Terminal — Shell" }
         return "Hive Terminal — Shell // session 0x\(s.id.uuidString.prefix(4)) // \(s.title ?? s.label)"
@@ -467,6 +472,9 @@ final class AppModel {
             PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
             PaletteItem(id: "goswarm", title: "Go to Swarm", detail: "⌥⌘3") { self.show(.swarm) },
             PaletteItem(id: "goabundance", title: "Go to Abundance", detail: "⌥⌘4") { self.show(.abundance) },
+            PaletteItem(id: "goobservatory", title: "Go to Observatory", detail: "⌥⌘5") { self.show(.observatory) },
+            PaletteItem(id: "goatlas", title: "Go to Atlas", detail: "⌥⌘6") { self.show(.atlas) },
+            PaletteItem(id: "golaboratory", title: "Go to Laboratory", detail: "⌥⌘7") { self.show(.laboratory) },
             PaletteItem(id: "newreview", title: "New Review Run", detail: projectName ?? "") { self.collab.composing = true; self.show(.swarm) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
             PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.toggleInstruments() },

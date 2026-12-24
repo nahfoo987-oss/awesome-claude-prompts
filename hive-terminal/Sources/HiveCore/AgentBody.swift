@@ -38,3 +38,16 @@ public enum AgentBody {
         return out
     }()
 }
+
+extension AgentFamily {
+    /// The agent's colour, the same in every workspace and season: Claude orange, Codex blue, Gemini purple, Ollama white.
+    /// It's for Hive's bodies, names and selection corners. The makers' marks stay plain white.
+    public var tint: UInt32 {
+        switch self {
+        case .claude: 0xEE8A55
+        case .codex: 0x6CA6F5
+        case .gemini: 0xB08AF0
+        case .local: 0xF0F1F4
+        }
+    }
+}

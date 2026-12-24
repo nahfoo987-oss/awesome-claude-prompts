@@ -62,7 +62,7 @@ final class FrameTest: NSObject {
             RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
         }
         // Off the main actor, so it still works when the main thread is the thing that's stuck.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 180) { FileHandle.standardError.write(Data("FRAME TEST TIMEOUT\n".utf8)); _exit(3) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 210) { FileHandle.standardError.write(Data("FRAME TEST TIMEOUT\n".utf8)); _exit(3) }
     }
 
     /// Swarm with two agents at work, which is when its picture moves. The run is invented: only the drawing is measured.

@@ -62,13 +62,7 @@ enum Theme {
     static var selection: NSColor { Atmosphere.shared.look.terminal ? ns(0x24463A) : ns(0x423D5C) }
 
     static func accent(_ family: AgentFamily?) -> SwiftUI.Color {
-        switch family {
-        case .claude: mint
-        case .codex: amber
-        case .gemini: violet
-        case .local: sky
-        case nil: ink
-        }
+        family.map { c($0.tint) } ?? ink
     }
 
     enum Weight: String { case regular = "Regular", medium = "Medium", bold = "Bold" }

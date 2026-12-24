@@ -426,6 +426,52 @@ final class Verifier {
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
 
+    /// Observatory, Laboratory and Atlas against invented records in this test's own data folder, and the sample project's real files.
+    func surveyChecks() async {
+        let s = model.survey, home = HivePaths.home(), evidence = EvidenceStore(home: home), store = model.collab.store
+        func press(_ k: String, _ code: UInt16, _ w: WorkspaceKind) async -> Bool { await key(k, code: code, [.command, .option]); return await until(3) { model.state.workspace == w } }
+        // Empty first: nothing may be drawn that wasn't recorded.
+        var shown = await press("7", 26, .laboratory); await pause(0.5)
+        check("Option-Command-7 shows Laboratory, empty without results", shown && s.grid.rows.isEmpty)
+        await shot("laboratory-empty")
+        do {
+            let day = Calendar.current.startOfDay(for: Date()), who: [Participant] = [.claude, .codex, .local("stand-in")]
+            for (w, p) in who.enumerated() { for (i, c) in KnownCase.all.enumerated() {
+                let miss = w == 2 && i % 3 != 0, verdict: ReviewerCase.Verdict = miss ? (i % 2 == 0 ? .noAnswer : c.faulty ? .approved : .stopped) : c.faulty ? .stopped : .approved
+                try await evidence.add([ReviewerCase(at: day.addingTimeInterval(Double(w * 4 + 5) * 3600 + Double(i) * 1100), reviewer: p, suite: KnownCase.suite, name: c.name, faulty: c.faulty, verdict: verdict,
+                                                       namedTheBug: c.faulty && !miss ? !(w == 1 && i == 0) : nil, input: 900 + i * 40, output: 300 + (i * 173) % 700, seconds: 9)])
+            } }
+        } catch { check("survey: records", false, error.localizedDescription) }
+        await s.loadCases(); s.row = s.grid.rows.first { $0.reviewer == .codex }?.id; s.column = 1
+        let total = s.grid.rows.map { r in r.tries.indices.reduce(0) { $0 + r.right($1) } }
+        check("laboratory: every reviewer has its own results", s.grid.rows.count == 3 && total == [9, 8, 3], "\(total)")
+        await pause(0.4); await shot("laboratory")
+
+        shown = await press("5", 23, .observatory)
+        check("Option-Command-5 shows Observatory", shown)
+        _ = await until(3) { !s.day.isEmpty }
+        let runs = await store.runs().filter { $0.simulated != true }.count
+        check("observatory: the readings are the recorded ones", s.entries.filter { $0.source == .test }.count == 27 && s.day.rings.contains { $0.family == .codex && $0.total.output > 0 }, "\(s.entries.count) readings, \(runs) real runs")
+        s.family = .codex; await pause(0.4); await shot("observatory")
+
+        shown = await press("6", 22, .atlas)
+        let read = await until(15) { s.map != nil }
+        check("Option-Command-6 shows Atlas with the open project", shown && read && s.mapPath == model.state.projectPath, "\(s.map?.files.count ?? 0) files, \(s.map?.groups.map(\.title).joined(separator: ", ") ?? "none")")
+        await pause(0.4); await shot("atlas")
+        // The same picture with a real project of some size, when this test runs from Hive's own source.
+        if let source = ProcessInfo.processInfo.environment["HIVE_SOURCE"], let git = model.tools.first(where: { $0.name == "git" })?.path {
+            let kept = model.state.projectPath
+            model.state.projectPath = source
+            _ = await until(15) { s.mapPath == source && s.map != nil }
+            check("atlas: imports join folders", s.map?.links.isEmpty == false, "\(s.map?.files.count ?? 0) files, \(s.map?.links.count ?? 0) links, git \(git)")
+            let was = model.season; model.changeSeason { $0.choice = SeasonSettings.off }
+            await pause(0.4); await shot("atlas-hive")
+            model.changeSeason { $0 = was }
+            model.state.projectPath = kept
+        }
+        _ = await press("2", 19, .shell)
+    }
+
     // MARK: Phase 2, a second launch on the same data
 
     func restoredPhase() async {
@@ -459,6 +505,7 @@ final class Verifier {
         await seasonChecks()
         await swarmChecks()
         await abundanceChecks()
+        await surveyChecks()
 
         let stopped = model.open(.gemini)
         await until(6) { stopped.status != .running }

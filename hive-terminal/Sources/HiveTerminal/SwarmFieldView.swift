@@ -251,13 +251,8 @@ final class FieldSurface: NSView {
     }
 
     private static func rgb(_ s: SwarmField.Seat, _ who: Participant) -> SIMD3<Float> {
-        switch who.family {
-        case .claude: .init(0.537, 0.741, 0.592)  // the same four colours as in Theme
-        case .codex: .init(0.980, 0.741, 0.518)
-        case .gemini: .init(0.639, 0.608, 0.804)
-        case .local: .init(0.667, 0.749, 0.827)
-        case nil: s == .you ? .init(0.91, 0.81, 0.65) : .init(0.78, 0.82, 0.90)
-        }
+        guard let t = who.family?.tint else { return s == .you ? .init(0.91, 0.81, 0.65) : .init(0.78, 0.82, 0.90) }
+        return .init(Float(t >> 16 & 255), Float(t >> 8 & 255), Float(t & 255)) / 255
     }
     private func render() {
         guard let engine, bounds.width > 40, bounds.height > 40, metal.drawableSize.width > 0, window != nil, !field.nodes.isEmpty,

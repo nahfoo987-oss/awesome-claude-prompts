@@ -7,7 +7,7 @@ Hive Terminal shows the marks of Claude (Anthropic), Codex (OpenAI), Gemini (Goo
 How Hive uses them:
 
 - The outlines are unmodified: no change of proportion, no cropping, no redrawing. They're drawn in plain white on a dark, empty ground.
-- They're never tinted, given a glow or animated, whatever an agent is doing and whatever the season is. An agent's colour is in Hive's own body, name and selection corners round the mark.
+- They're never tinted, given a glow or animated, whatever an agent is doing and whatever the season is. An agent’s colour (Claude orange, Codex blue, Gemini purple, Ollama white) is in Hive’s own body, name and selection corners round the mark.
 - **Season > Show Provider Logos** turns them off everywhere. Hive's own bodies and names are enough to tell agents apart.
 
 What the owners' published rules say, as read on 24 December 2026:

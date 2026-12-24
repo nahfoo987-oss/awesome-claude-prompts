@@ -13,6 +13,9 @@ struct RootView: View {
             case .shell: ShellView(model: model)
             case .swarm: SwarmView(model: model)
             case .abundance: AbundanceView(model: model)
+            case .observatory: ObservatoryView(model: model)
+            case .atlas: AtlasView(model: model)
+            case .laboratory: LaboratoryView(model: model)
             default: GenesisView(model: model)
             }
             if model.palette != nil {
