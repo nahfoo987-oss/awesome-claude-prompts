@@ -127,6 +127,16 @@ private let naive = #""def add(a, b):\n    return a + b\n\ndef mean(xs):\n    re
         #expect(log.contains { $0.kind == .problem && $0.text.contains("test_calc.py") })
     }
 
+    @Test func aMistypedProtectedPathStopsTheRun() async throws {
+        let lab = try Lab()
+        try lab.claude("done(\"x\")"); try lab.codex("reply(\"approve\")")
+        let e = try await lab.engine()
+        let (bad, _) = try await lab.finish(try await e.start(lab.request(protect: ["test_calk.py"])), e)
+        #expect(bad.status == .failed && bad.statusDetail.contains("test_calk.py") && lab.file("claude.prompt1").isEmpty)
+        let (ok, _) = try await lab.finish(try await e.start(lab.request(protect: ["./test_calc.py"])), e)
+        #expect(ok.protectedPaths == ["test_calc.py"] && ok.status == .needsAttention)
+    }
+
     @Test func usageLimitPausesAndAnotherReviewerTakesOver() async throws {
         let lab = try Lab()
         try lab.claude("edit(\"calc.py\", \(good)); done(\"Added mean carefully.\")")

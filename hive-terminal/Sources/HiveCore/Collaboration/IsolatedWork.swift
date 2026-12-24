@@ -31,6 +31,11 @@ struct IsolatedWork: Sendable {
         run.base = base; run.branch = branch; run.worktree = path; run.gitDirectory = dir
     }
 
+    func exists(_ path: String, in project: String) async -> Bool {
+        guard !path.isEmpty, let out = try? await run(["ls-tree", "--full-tree", "--name-only", "HEAD", "--", path], in: project) else { return false }
+        return !out.isEmpty
+    }
+
     private func inside(_ run: ReviewRun) -> [String] { ["--git-dir=" + run.gitDirectory, "--work-tree=" + run.worktree] }
 
     /// Records exactly what's in the worktree as a Git tree, without touching the real index or making a commit.

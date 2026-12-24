@@ -16,7 +16,12 @@ final class CollabModel {
     private(set) var evidenceText: [String] = []
 
     // The form for a new run
-    var task = "", check = "", protected = "", implementer = Participant.claude, reviewer = Participant.codex, rounds = 3
+    var task = ""
+    var check = ""
+    var protected = ""
+    var implementer = Participant.claude
+    var reviewer = Participant.codex
+    var rounds = 3
 
     @ObservationIgnored let store: CollabStore
     @ObservationIgnored private let home: URL

@@ -129,6 +129,13 @@ public actor ReviewEngine {
     }
 
     private func prepare(_ run: inout ReviewRun) async throws {
+        run.protectedPaths = run.protectedPaths.map { p in
+            var p = p; while p.hasPrefix("./") { p.removeFirst(2) }; while p.count > 1, p.hasSuffix("/") { p.removeLast() }; return p
+        }
+        for p in run.protectedPaths where !(await work.exists(p, in: run.project)) {
+            // Going on would leave the person believing a file is protected when it isn't.
+            throw Stop(status: .failed, detail: "The protected path “\(p)” isn’t in the last commit.")
+        }
         if run.worktree.isEmpty { try await work.create(for: &run, under: home); try await store.save(run) }
         try await store.append(CollabEvent(.change, from: .hive, "Made a separate worktree on \(run.branch). Uncommitted changes in your own folder aren’t part of it.",
                                            facts: ["base": run.base, "branch": run.branch]), to: run.id)
