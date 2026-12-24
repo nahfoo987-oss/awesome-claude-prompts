@@ -1,0 +1,25 @@
+name: Hive hardware readings
+# Compares Hive's readings with macOS tools. Needs no window, so it can use the Intel runner, which is easier to get.
+on:
+  push:
+    branches: ["claude/elegant-gauss-xovy80"]
+    paths: ["hive-terminal/Sources/HiveTerminal/HardwareMonitor.swift", "hive-terminal/scripts/compare-metrics.py", ".github/workflows/hive-metrics.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readings:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    defaults: { run: { working-directory: hive-terminal } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - uses: actions/cache/restore@v4
+        with:
+          path: hive-terminal/.build
+          key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: debug-${{ runner.os }}-${{ runner.arch }}-
+      - run: swift build --product HiveTerminal 2>&1 | tail -5
+      - run: .build/debug/HiveTerminal --doctor
+      - run: python3 scripts/compare-metrics.py .build/debug/HiveTerminal
