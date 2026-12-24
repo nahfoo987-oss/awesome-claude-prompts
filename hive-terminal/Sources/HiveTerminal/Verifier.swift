@@ -162,11 +162,23 @@ final class Verifier {
             let s = session
             let drew = await until(25) { text(s).filter { !$0.isWhitespace }.count > 40 || (s?.activity.total ?? 0) > 6 }
             await pause(2.5)
-            check("\(l.title) launches", opened && drew && s?.status == .running, "pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
+            // Without a sign-in some of them print why and exit, which is a correct launch.
+            let state = s?.status == .running ? "running" : "ended by itself"
+            check("\(l.title) launches", opened && drew, "\(state), pid \(s?.pid ?? 0), shows: " + (s?.view.terminalStateSnapshot().visibleRows.map(\.text).joined(separator: " ").split(whereSeparator: \.isWhitespace).prefix(12).joined(separator: " ") ?? ""))
             await shot("agent-\(l.rawValue)")
-            let pid = s?.pid ?? 0, before = model.state.tabs.count, t = Date()
+            if s?.status == .running, model.asksBeforeStopping == false {
+                model.asksBeforeStopping = true
+                await key("w", code: 13, .command)
+                let asked = await until(3) { NSApp.modalWindow != nil }
+                await shot("confirm-\(l.rawValue)")
+                NSApp.stopModal(withCode: .alertSecondButtonReturn); await pause(0.4)
+                check("closing \(l.title) asks first, and Cancel keeps it", asked && s?.status == .running && session === s)
+                model.asksBeforeStopping = false
+            }
+            let wasRunning = s?.status == .running, pid = s?.pid ?? 0, before = model.state.tabs.count, t = Date()
             await key("w", code: 13, .command)
-            let gone = await until(8) { pid > 1 && kill(pid, 0) != 0 && errno == ESRCH }
+            let gone = await until(8) { !wasRunning || (pid > 1 && kill(pid, 0) != 0) }
+            await pause(0.2)
             check("\(l.title) stops when its pane closes", gone && model.state.tabs.count == before - 1, String(format: "%.2f s", Date().timeIntervalSince(t)))
         }
 

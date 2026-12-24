@@ -37,6 +37,8 @@ final class AppModel {
     var paletteQuery = "" { didSet { paletteIndex = 0 } }
     var paletteIndex = 0
     var saveError: String?
+    /// Turn off with `defaults write dev.hive.terminal confirmClose -bool NO`.
+    @ObservationIgnored var asksBeforeStopping = UserDefaults.standard.object(forKey: "confirmClose") == nil || UserDefaults.standard.bool(forKey: "confirmClose")
 
     let hardware = Hardware()
     @ObservationIgnored private var monitor: HardwareMonitor!
@@ -395,7 +397,7 @@ final class AppModel {
     }
 
     func confirm(_ title: String, _ text: String, _ action: String) -> Bool {
-        if UserDefaults.standard.object(forKey: "confirmClose") as? Bool == false { return true }
+        guard asksBeforeStopping else { return true }
         let a = NSAlert()
         a.messageText = title; a.informativeText = text
         a.addButton(withTitle: action); a.addButton(withTitle: "Cancel")
