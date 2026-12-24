@@ -68,7 +68,7 @@ Hive saves scrollback and session history on this Mac only, so they survive a re
 scripts/validate.sh
 ```
 
-It takes about 15 minutes, installs nothing and uses a throwaway data folder. It compares CPU, memory and swap readings with macOS tools (GPU has only one source, so it can't be checked independently), looks for each agent, drives the app with real key events, and measures CPU, memory and the Metal renderer. It opens windows and types, so leave the keyboard alone. Agents are started but sent no prompt. The report goes to `validation/report.txt`. For agents and hardware readings only, add `quick`.
+It takes about 25 minutes, installs nothing and uses a throwaway data folder. It compares CPU, memory and swap readings with macOS tools (GPU has only one source, so it can't be checked independently), looks for each agent, compares Genesis frame pacing with the old and new dial, drives the app with real key events, and measures CPU, memory and the Metal renderer. It opens windows and types, so leave the keyboard alone. Agents are started but sent no prompt. The report goes to `validation/report.txt`. For agents and hardware readings only, add `quick`.
 
 ## Tests
 
