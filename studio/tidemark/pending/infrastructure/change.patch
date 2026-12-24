@@ -1,0 +1,596 @@
+diff --git a/ebb-run/src/server/Main.server.luau b/ebb-run/src/server/Main.server.luau
+index eb9987a..7f5810b 100644
+--- a/ebb-run/src/server/Main.server.luau
++++ b/ebb-run/src/server/Main.server.luau
+@@ -10,6 +10,7 @@ local Forge = require(ReplicatedStorage.Shared.Forge)
+ local Items = require(ReplicatedStorage.Shared.Items)
+ local Creatures = require(ReplicatedStorage.Shared.Creatures)
+ local Profile = require(ReplicatedStorage.Shared.Profile)
++local SessionLock = require(ReplicatedStorage.Shared.SessionLock)
+ local World = require(script.Parent.World)
+ local Doors = require(script.Parent.Doors)
+ 
+@@ -34,7 +35,7 @@ else
+ 	warn("Ebb Run: saving is off:", result)
+ end
+ 
+-type Session = { run: any, profile: any, canSave: boolean, helper: Part? }
++type Session = { run: any, profile: any, canSave: boolean, claim: number, released: boolean?, helper: Part? }
+ local sessions: { [Player]: Session } = {}
+ 
+ local town = World.build()
+@@ -109,7 +110,17 @@ end
+ local pending: { [number]: number } = {}
+ local writing: { [number]: boolean } = {}
+ 
+-local function save(player: Player)
++-- the name this server locks saves under; JobId is empty in Studio
++local serverId = if game.JobId ~= "" then game.JobId else game:GetService("HttpService"):GenerateGUID(false)
++local loading = 0
++local closing = false
++
++local function clock(): number
++	return os.time()
++end
++
++-- release is the final save: it also gives up the session lock
++local function save(player: Player, release: boolean?)
+ 	local session = sessions[player]
+ 	if not session or not session.canSave then
+ 		return
+@@ -120,8 +131,22 @@ local function save(player: Player)
+ 		task.wait()
+ 	end
+ 	writing[id] = true
+-	if not Profile.save(store, id, session.profile, session.canSave) then
+-		warn("Ebb Run: save failed or was out of date for user", id)
++	if session.canSave and not session.released then
++		local hold = { owner = serverId, claim = session.claim, clock = clock, release = release }
++		local written, why = Profile.save(store, id, session.profile, true, hold)
++		if written then
++			session.released = release
++		else
++			warn("Ebb Run: save failed for user", id, why)
++			if why == "lost" then
++				-- nothing done here can be saved any more, so do not let them play on
++				session.canSave = false
++				-- on the final save they are already going; it may also have landed before
++				if not release then
++					player:Kick("Your save was opened somewhere else. Please rejoin.")
++				end
++			end
++		end
+ 	end
+ 	writing[id] = nil
+ 	pending[id] -= 1
+@@ -132,18 +157,34 @@ local function join(player: Player)
+ 	while (pending[player.UserId] or 0) > 0 do
+ 		task.wait()
+ 	end
+-	local profile, canSave = Profile.load(store, player.UserId, function()
+-		task.wait(2)
+-	end)
+-	if not canSave then
+-		warn("Ebb Run: could not load user", player.UserId, "- this session will not be saved")
++	local function stillWanted()
++		return player.Parent ~= nil and not closing
+ 	end
+-	if not player.Parent then
++	loading += 1
++	local profile, status, claim = Profile.claim(store, player.UserId, serverId, clock, function(seconds)
++		task.wait(seconds)
++	end, stillWanted)
++	local canSave = status == "claimed"
++	if canSave and not stillWanted() then
++		-- they left while we were loading: hand the lock straight back
++		local hold = { owner = serverId, claim = claim, clock = clock, release = true }
++		Profile.save(store, player.UserId, profile, true, hold)
++	end
++	loading -= 1
++	if not stillWanted() then
+ 		return
+ 	end
++	if status == "busy" then
++		-- never a blank profile in its place: send them away with the save untouched
++		player:Kick("Your save is still open on another server. Please rejoin in two minutes.")
++		return
++	end
++	if not canSave then
++		warn("Ebb Run: could not load user", player.UserId, "- this session will not be saved")
++	end
+ 	local run = Run.new()
+ 	run.banked = profile.banked
+-	sessions[player] = { run = run, profile = profile, canSave = canSave }
++	sessions[player] = { run = run, profile = profile, canSave = canSave, claim = claim }
+ 	player.CharacterAdded:Connect(function()
+ 		-- dying on the flat loses what you carried, like the tide would
+ 		Run.wash(run)
+@@ -152,7 +193,7 @@ local function join(player: Player)
+ end
+ 
+ local function leave(player: Player)
+-	save(player)
++	save(player, true)
+ 	local session = sessions[player]
+ 	if session and session.helper then
+ 		session.helper:Destroy()
+@@ -166,8 +207,21 @@ for _, player in Players:GetPlayers() do
+ 	task.spawn(join, player)
+ end
+ game:BindToClose(function()
++	closing = true
++	-- all players at once: one after another could pass Roblox's 30 seconds
+ 	for player in sessions do
+-		save(player)
++		task.spawn(save, player, true)
++	end
++	local function busy()
++		for _, count in pending do
++			if count > 0 then
++				return true
++			end
++		end
++		return loading > 0
++	end
++	while busy() do
++		task.wait()
+ 	end
+ end)
+ 
+@@ -279,7 +333,8 @@ while true do
+ 			send(player)
+ 		end
+ 	end
+-	if os.clock() - sinceSave > 120 then
++	-- each save also renews that player's session lock
++	if os.clock() - sinceSave > SessionLock.RENEW then
+ 		sinceSave = os.clock()
+ 		for player in sessions do
+ 			task.spawn(save, player)
+diff --git a/ebb-run/src/shared/Profile.luau b/ebb-run/src/shared/Profile.luau
+index f982acb..e45d442 100644
+--- a/ebb-run/src/shared/Profile.luau
++++ b/ebb-run/src/shared/Profile.luau
+@@ -1,6 +1,10 @@
+ --!strict
++local SessionLock = require("./SessionLock")
++
+ local Profile = {}
+ 
++export type Hold = { owner: string, claim: number, clock: () -> number, release: boolean? }
++
+ local function key(userId: number): string
+ 	return "player_" .. userId
+ end
+@@ -9,6 +13,34 @@ function Profile.blank()
+ 	return { version = 0, banked = {} :: { [string]: number }, items = {} :: { any }, creatures = {} :: { [string]: boolean } }
+ end
+ 
++-- Saved fields over the defaults. The lock stays in the store, not in the profile.
++local function fill(saved: any)
++	local profile = Profile.blank()
++	if type(saved) == "table" then
++		for field, value in saved do
++			if field ~= "lock" then
++				(profile :: any)[field] = value
++			end
++		end
++	end
++	return profile
++end
++
++-- What a server uses on join: load and take the session lock. Only "claimed" may be saved.
++-- The third result names this claim; every save under the lock passes it back.
++function Profile.claim(
++	store: any,
++	userId: number,
++	owner: string,
++	clock: () -> number,
++	pause: (seconds: number) -> (),
++	keepWaiting: (() -> boolean)?
++)
++	local status, saved = SessionLock.claim(store, key(userId), owner, clock, pause, Profile.blank(), keepWaiting)
++	local profile = fill(saved)
++	return profile, status, profile.version
++end
++
+ -- canSave is false when loading failed, so a good save is never overwritten.
+ function Profile.load(store: any, userId: number, pause: (() -> ())?)
+ 	local ok, saved = false, nil
+@@ -23,38 +55,47 @@ function Profile.load(store: any, userId: number, pause: (() -> ())?)
+ 			pause()
+ 		end
+ 	end
+-	local profile = Profile.blank()
+-	if ok and type(saved) == "table" then
+-		for field, value in saved do
+-			(profile :: any)[field] = value
+-		end
+-	end
+-	return profile, ok
++	-- a saved value that is not a table is damaged, not a new player
++	return fill(if ok then saved else nil), ok and (saved == nil or type(saved) == "table")
+ end
+ 
+--- Refuses to write over a save newer than the one this session loaded.
+-function Profile.save(store: any, userId: number, profile: any, canSave: boolean): boolean
++-- With a `hold`, writes only while the record is locked by that claim, and renews the lock or
++-- removes it on release. A newer version under our own claim is an earlier write of ours that
++-- landed although the call errored, so it is written over.
++-- Without a `hold`, never writes a locked record or a save newer than the one loaded.
++-- The second result says why nothing was written: "lost" (this session may not write),
++-- "error" (the write may or may not have landed; saving again is safe) or "off".
++function Profile.save(store: any, userId: number, profile: any, canSave: boolean, hold: Hold?): (boolean, string?)
+ 	if not canSave then
+-		return false
++		return false, "off"
+ 	end
+-	local written = false
++	local written: number? = nil
+ 	local ok = pcall(function()
+ 		store:UpdateAsync(key(userId), function(old: any)
+-			written = false
+-			if type(old) == "table" and (old.version or 0) > profile.version then
++			written = nil
++			local stored: number = if type(old) == "table" then old.version or 0 else 0
++			local lock = if type(old) == "table" then old.lock else nil
++			if hold then
++				if not SessionLock.held(lock, hold.owner, hold.claim) then
++					return nil
++				end
++			elseif lock ~= nil or stored > profile.version then
+ 				return nil
+ 			end
+ 			local data = table.clone(profile)
+-			data.version = profile.version + 1
+-			written = true
++			data.version = math.max(stored, profile.version) + 1
++			data.lock = if hold and not hold.release
++				then { owner = hold.owner, at = hold.clock(), claim = hold.claim }
++				else nil
++			written = data.version
+ 			return data
+ 		end)
+ 	end)
+ 	if ok and written then
+-		profile.version += 1
+-		return true
++		profile.version = written
++		return true, nil
+ 	end
+-	return false
++	return false, if ok then "lost" else "error"
+ end
+ 
+ return Profile
+diff --git a/ebb-run/src/shared/SessionLock.luau b/ebb-run/src/shared/SessionLock.luau
+new file mode 100644
+index 0000000..5049435
+--- /dev/null
++++ b/ebb-run/src/shared/SessionLock.luau
+@@ -0,0 +1,94 @@
++--!strict
++-- One server at a time owns a saved record. The lock lives inside the record, so
++-- checking the owner and writing happen in the same UpdateAsync.
++local SessionLock = {}
++
++SessionLock.RENEW = 30 -- seconds between the owner's saves, each of which renews the lock
++SessionLock.STALE = 90 -- a lock not renewed for this long may be taken over
++SessionLock.WAIT = 30 -- longest a joining server waits for a release
++SessionLock.RETRY = 5 -- seconds between tries while waiting
++local ERRORS = 3 -- store errors before giving up
++local ERROR_PAUSE = 2
++
++-- `claim` is the record version set when the lock was taken. It tells one claim from the next.
++export type Lock = { owner: string, at: number, claim: number }
++export type Status = "claimed" | "busy" | "failed"
++
++-- Is the record still locked by this very claim? Then only its holder has written it since.
++function SessionLock.held(lock: any, owner: string, claim: number): boolean
++	return type(lock) == "table" and lock.owner == owner and lock.claim == claim
++end
++
++-- May `owner` claim a record carrying this lock?
++function SessionLock.free(lock: any, owner: string, now: number): boolean
++	if type(lock) ~= "table" or type(lock.owner) ~= "string" or type(lock.at) ~= "number" then
++		return true
++	end
++	return lock.owner == owner or math.abs(now - lock.at) >= SessionLock.STALE
++end
++
++local function readable(record: any): boolean
++	return type(record) == "table" and (record.banked == nil or type(record.banked) == "table")
++end
++
++-- Takes the lock and reads the record in one step. `fresh` is stored for a new player.
++-- The version goes up, so whoever held the record before can no longer write it.
++-- Returns "claimed" and the record, "busy" if another server still holds it after the
++-- wait, or "failed" if the store errored or the saved value cannot be read.
++function SessionLock.claim(
++	store: any,
++	key: string,
++	owner: string,
++	clock: () -> number,
++	pause: (seconds: number) -> (),
++	fresh: any,
++	keepWaiting: (() -> boolean)?
++): (Status, any)
++	local deadline = clock() + SessionLock.WAIT
++	local errors, waits = 0, 0
++	while true do
++		local claimed: any, busy = nil, false
++		local ok = pcall(function()
++			store:UpdateAsync(key, function(old: any)
++				claimed, busy = nil, false
++				if old ~= nil and not readable(old) then
++					return nil
++				end
++				local record = table.clone(if old == nil then fresh else old)
++				if not SessionLock.free(record.lock, owner, clock()) then
++					busy = true
++					return nil
++				end
++				record.version = (record.version or 0) + 1
++				record.lock = { owner = owner, at = clock(), claim = record.version }
++				claimed = record
++				return record
++			end)
++		end)
++		if ok and claimed then
++			return "claimed", claimed
++		end
++		if ok and not busy then
++			return "failed", nil
++		end
++		if keepWaiting and not keepWaiting() then
++			return if ok then "busy" else "failed", nil
++		end
++		if ok then
++			waits += 1
++			-- counted as well as timed, so a stopped clock cannot wait for ever
++			if clock() + SessionLock.RETRY > deadline or waits * SessionLock.RETRY > SessionLock.WAIT then
++				return "busy", nil
++			end
++			pause(SessionLock.RETRY)
++		else
++			errors += 1
++			if errors >= ERRORS then
++				return "failed", nil
++			end
++			pause(ERROR_PAUSE)
++		end
++	end
++end
++
++return SessionLock
+diff --git a/ebb-run/tests/profile.spec.luau b/ebb-run/tests/profile.spec.luau
+index d7f4a86..5511262 100644
+--- a/ebb-run/tests/profile.spec.luau
++++ b/ebb-run/tests/profile.spec.luau
+@@ -48,4 +48,29 @@ local flaky = { GetAsync = function()
+ end }
+ local _, loaded = Profile.load(flaky, 3, function() pauses += 1 end)
+ assert(loaded and calls == 3 and pauses == 2)
++-- D-006: quick rejoin. Server A's last save is still in flight when the player joins server B.
++do
++	local now = 1000
++	local function clock() return now end
++	-- before the session lock, a server joined with a plain load
++	local claim = (Profile :: any).claim or function(s, id) return Profile.load(s, id) end
++	local a, _, aClaim = claim(store, 10, "A", clock, function() end)
++	a.banked.brass = 5
++	local landed = false
++	local function land()
++		if not landed then
++			landed = true
++			assert((Profile.save :: any)(store, 10, a, true, { owner = "A", claim = aClaim, clock = clock, release = true }), "A's last save was refused")
++		end
++	end
++	-- A's write lands while B is joining
++	local b, _, bClaim = claim(store, 10, "B", clock, function(seconds)
++		now += seconds or 1
++		land()
++	end)
++	land()
++	b.banked.wood = (b.banked.wood or 0) + 2
++	assert((Profile.save :: any)(store, 10, b, true, { owner = "B", claim = bClaim, clock = clock }), "LOSS: B's save was refused, so everything done on B is gone")
++	assert(data.player_10.banked.brass == 5 and data.player_10.banked.wood == 2, "LOSS: the store is missing progress")
++end
+ print("profile ok")
+diff --git a/ebb-run/tests/sessionlock.spec.luau b/ebb-run/tests/sessionlock.spec.luau
+new file mode 100644
+index 0000000..cb6fdaf
+--- /dev/null
++++ b/ebb-run/tests/sessionlock.spec.luau
+@@ -0,0 +1,191 @@
++local Profile = require("../src/shared/Profile")
++local SessionLock = require("../src/shared/SessionLock")
++
++local data, writes = {}, 0
++local store = {
++	GetAsync = function(_, key) return data[key] end,
++	UpdateAsync = function(_, key, transform)
++		local value = transform(data[key])
++		if value ~= nil then
++			writes += 1
++			data[key] = value
++		end
++		return value
++	end,
++}
++local now = 1000
++local function clock() return now end
++local waited = 0
++local function pause(seconds)
++	now += seconds
++	waited += seconds
++end
++local function hold(owner, claim, release) return { owner = owner, claim = claim or 0, clock = clock, release = release } end
++
++-- the rule
++assert(SessionLock.RENEW < SessionLock.STALE)
++assert(SessionLock.free(nil, "A", now) and SessionLock.free("junk", "A", now) and SessionLock.free({ owner = "B" }, "A", now))
++assert(SessionLock.free({ owner = "A", at = now }, "A", now))
++assert(not SessionLock.free({ owner = "B", at = now }, "A", now))
++assert(not SessionLock.free({ owner = "B", at = now - SessionLock.STALE + 1 }, "A", now))
++assert(SessionLock.free({ owner = "B", at = now - SessionLock.STALE }, "A", now))
++assert(not SessionLock.free({ owner = "B", at = now + 5 }, "A", now), "small clock skew must not steal")
++
++-- a new player is claimed, and the lock stays out of the profile
++local a, status, aClaim = Profile.claim(store, 1, "A", clock, pause)
++assert(status == "claimed" and waited == 0 and next(a.banked) == nil and (a :: any).lock == nil)
++assert(data.player_1.lock.owner == "A" and type(data.player_1.banked) == "table")
++
++-- saving renews the lock, so a live server is never taken over
++for _ = 1, 10 do
++	now += SessionLock.RENEW
++	assert(Profile.save(store, 1, a, true, hold("A", aClaim)))
++	assert(data.player_1.lock.at == now and data.player_1.lock.claim == aClaim)
++end
++
++-- a second server waits no longer than WAIT, gets nothing it could save, and writes nothing
++a.banked.brass = 3
++assert(Profile.save(store, 1, a, true, hold("A", aClaim)))
++local before, started = writes, now
++local b, busy = Profile.claim(store, 1, "B", clock, pause)
++assert(busy == "busy" and writes == before and now - started <= SessionLock.WAIT and now > started)
++assert(Profile.save(store, 1, b, busy == "claimed", hold("B")) == false)
++assert(data.player_1.banked.brass == 3 and data.player_1.lock.owner == "A")
++
++-- a clock that does not move still ends the wait
++local tries = 0
++local _, frozen = Profile.claim(store, 1, "B", clock, function() tries += 1 end)
++assert(frozen == "busy" and tries <= SessionLock.WAIT / SessionLock.RETRY)
++
++-- the player leaves while waiting: stop at once
++tries = 0
++local _, gone = Profile.claim(store, 1, "B", clock, function() tries += 1 end, function() return false end)
++assert(gone == "busy" and tries == 0)
++
++-- A crashes: its lock expires STALE seconds after its last save, and B takes over
++now = data.player_1.lock.at + SessionLock.STALE
++local taken, took, takenClaim = Profile.claim(store, 1, "B", clock, pause)
++assert(took == "claimed" and taken.banked.brass == 3 and data.player_1.lock.owner == "B")
++
++-- A was only stalled: neither its renewal nor its final save lands, before or after B saves or leaves
++a.banked.brass = 99
++for _, release in { false, true } do
++	local ok, why = Profile.save(store, 1, a, true, hold("A", aClaim, release))
++	assert(ok == false and why == "lost")
++end
++taken.banked.brass = 4
++assert(Profile.save(store, 1, taken, true, hold("B", takenClaim, true)))
++assert(data.player_1.lock == nil)
++assert(Profile.save(store, 1, a, true, hold("A", aClaim)) == false and data.player_1.banked.brass == 4)
++-- even with the version caught up, someone else's lock refuses
++local c, _, cClaim = Profile.claim(store, 1, "C", clock, pause)
++a.version = c.version + 10
++assert(Profile.save(store, 1, a, true, hold("A", aClaim)) == false and data.player_1.lock.owner == "C")
++-- a save that names no owner cannot write a locked record
++assert(Profile.save(store, 1, c, true) == false)
++assert(Profile.save(store, 1, c, true, hold("C", cClaim, true)))
++-- after release, a repeated save does not take the lock again
++assert(Profile.save(store, 1, c, true, hold("C", cClaim)) == false and data.player_1.lock == nil)
++
++-- old saves without a lock load at once with everything in them
++data.player_2 = { version = 7, banked = { wood = 2 }, items = { { maker = "Mara" } }, creatures = { skimmer = true } }
++waited = 0
++local old, oldStatus, oldClaim = Profile.claim(store, 2, "A", clock, pause)
++assert(oldStatus == "claimed" and waited == 0 and old.version == 8)
++assert(old.banked.wood == 2 and old.items[1].maker == "Mara" and old.creatures.skimmer)
++
++-- the same server may claim again, and the earlier session can no longer write
++local again, _, againClaim = Profile.claim(store, 2, "A", clock, pause)
++assert(Profile.save(store, 2, old, true, hold("A", oldClaim)) == false)
++assert(Profile.save(store, 2, again, true, hold("A", againClaim)))
++
++-- a damaged value is never claimed or overwritten
++for _, damaged in { "text", 5, false, { banked = "text" } } do
++	data.player_3 = damaged
++	local _, result = Profile.claim(store, 3, "A", clock, pause)
++	assert(result == "failed" and data.player_3 == damaged)
++end
++data.player_3 = "text"
++local _, canSave = Profile.load(store, 3)
++assert(canSave == false)
++
++-- a store that is down: bounded retries, nothing to save
++local calls = 0
++local down = { UpdateAsync = function() calls += 1; error("down") end }
++local blank, failed = Profile.claim(down, 4, "A", clock, pause)
++assert(failed == "failed" and calls == 3 and next(blank.banked) == nil)
++local ok, why = Profile.save(down, 4, blank, true, hold("A"))
++assert(ok == false and why == "error")
++
++-- a brief error is retried
++calls = 0
++local flaky = { UpdateAsync = function(_, key, transform)
++	calls += 1
++	if calls < 3 then error("busy") end
++	return store.UpdateAsync(store, key, transform)
++end }
++local _, recovered = Profile.claim(flaky, 5, "A", clock, pause)
++assert(recovered == "claimed" and calls == 3)
++
++-- UpdateAsync may run the transform again after another server got in first
++local raced = { UpdateAsync = function(_, _, transform)
++	transform(nil)
++	transform({ version = 3, banked = {}, lock = { owner = "B", at = now } })
++end }
++local _, lostRace = Profile.claim(raced, 6, "A", clock, pause)
++assert(lostRace == "busy")
++
++-- the store commits, then the call errors: the next save must recognise its own write
++do
++	local drop = false
++	local ambiguous = { UpdateAsync = function(_, key, transform)
++		store.UpdateAsync(store, key, transform)
++		if drop then error("response lost") end
++	end }
++	local p, _, claim = Profile.claim(ambiguous, 7, "A", clock, pause)
++	local mine = { owner = "A", claim = claim, clock = clock }
++	drop = true
++	p.banked.brass = 1
++	local ok, why = Profile.save(ambiguous, 7, p, true, mine)
++	assert(ok == false and why == "error" and data.player_7.banked.brass == 1)
++	-- twice in a row, so the store is two versions ahead
++	assert(Profile.save(ambiguous, 7, p, true, mine) == false)
++	drop = false
++	p.banked.brass = 2
++	local before = data.player_7.version
++	local saved, reason = Profile.save(ambiguous, 7, p, true, mine)
++	assert(saved, "own earlier write read as " .. tostring(reason))
++	assert(data.player_7.banked.brass == 2 and data.player_7.version > before and p.version == data.player_7.version)
++	-- and the final save still releases the lock
++	drop = true
++	assert(Profile.save(ambiguous, 7, p, true, mine) == false)
++	drop = false
++	p.banked.brass = 3
++	assert(Profile.save(ambiguous, 7, p, true, { owner = "A", claim = claim, clock = clock, release = true }))
++	assert(data.player_7.lock == nil and data.player_7.banked.brass == 3)
++
++	-- an errored write does not let an earlier session, or a server that was taken over, back in
++	local first, _, firstClaim = Profile.claim(ambiguous, 8, "A", clock, pause)
++	local old = { owner = "A", claim = firstClaim, clock = clock }
++	drop = true
++	assert(Profile.save(ambiguous, 8, first, true, old) == false)
++	drop = false
++	Profile.claim(ambiguous, 8, "A", clock, pause) -- same server, new session
++	local lost, because = Profile.save(ambiguous, 8, first, true, old)
++	assert(lost == false and because == "lost")
++	now += SessionLock.STALE
++	Profile.claim(ambiguous, 8, "B", clock, pause)
++	assert(Profile.save(ambiguous, 8, first, true, old) == false and data.player_8.lock.owner == "B")
++
++	-- a claim that commits and then errors is taken again by the retry
++	local calls = 0
++	local once = { UpdateAsync = function(_, key, transform)
++		calls += 1
++		store.UpdateAsync(store, key, transform)
++		if calls == 1 then error("response lost") end
++	end }
++	local q, result, qClaim = Profile.claim(once, 9, "A", clock, pause)
++	assert(result == "claimed" and calls == 2)
++	assert(Profile.save(once, 9, q, true, { owner = "A", claim = qClaim, clock = clock }))
++end
++print("sessionlock ok")

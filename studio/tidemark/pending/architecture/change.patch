@@ -1,0 +1,381 @@
+diff --git a/ebb-run/docs/buildings/net-loft.md b/ebb-run/docs/buildings/net-loft.md
+new file mode 100644
+index 0000000..8d64b37
+--- /dev/null
++++ b/ebb-run/docs/buildings/net-loft.md
+@@ -0,0 +1,75 @@
++# Net Loft
++
++`src/server/Buildings/NetLoft.luau`. Crews hang wet nets on the sea side to drip, mend them upstairs out of the rain,
++and swing bundles up on the hoist. The ground floor is open for barrows; the gallery is open toward the sea (+Z).
++
++**Outline:** a tall drying mast with a hanging net, a long lopsided tiled roof on stilts, a hoist beam off one gable and an
++outside stair off the other.
++
++## Size (from the `building` check)
++
++**377 parts; 40.8 wide, 32.2 high, 21.4 deep; lowest point 0.** The main frame is about 25 x 17; the rest is mast and stair.
++
++## Modules (local functions; each takes a CFrame, sizes in studs)
++
++| Module | What it is | Size |
++|---|---|---|
++| `frame` | two posts on pads, gallery joist, roof tie, braces | 15 deep, posts to 19.2 front, 18.2 back |
++| `bay` | gallery floor and long beams between two frames | `width` (8 here) x 18 |
++| `backWall` | plank wall with a window gap | `width` x 8.75 |
++| `slats` | airy gable end, optional loading door | 14.6 deep, from `low` to the roof |
++| `roof` | lopsided tiled roof | `width` (26.4) x 20.5 deep, ridge 25, eaves 18.5 sea / 17 land |
++| `rail` | guard rail along local X | `length` x 3.4 high |
++| `stair` | 9 steps of 1 up to a landing at 10, with rails | 4.8 wide, 10.4 run + 5.8 landing |
++| `net` | diamond-mesh net with floats and weights | `w`, `h`, mesh `step`, colour |
++| `hoist` | beam, wheel, rope, wet bundle | reaches 6.4 out along -X, at 21.6 |
++| `mast` | drying mast, yard, net, back stay | top at 32.2, yard 9.4 |
++| `dripSlot` | narrow stone stall under the landing | inside 3 x 5.7 high x 5.8 |
++| `heap`, `bench` | net pile; mending trestle and seat | about 3 x 2.5; 4.8 x 4 |
++
++`slats`, `roof` and `backWall` use the fixed heights at the top of the file. A second building with other heights needs
++those turned into arguments.
++
++## Getting about (worked out from the numbers; not walked)
++
++- Ground floor: floor top 0.4; 7.1 clear between posts; 8.2 under the beams.
++- Stair: steps of 1; 4.15 clear between rails.
++- Gallery entry from the landing: about 4.85 wide, 7.9 high. Gallery floor at 10, rails on open edges.
++
++## The drip slot (for Creature design)
++
++Their "wrackwheel" is a **concept, not in Ebb Run**. They asked for about 3 wide x 5.5 high x 5.5 deep, shady, damp,
++flat, open toward +Z, something to lean on. The slot gives that: stone sides, lid, a post, drips from the landing, no
++step. Nothing is wired to it. The stair crosses in front of the mouth, so expect to see in from under the stair, at an
++angle, and probably not from straight out front.
++
++## Where it could stand in Town.luau (proposal; Town.luau is not edited)
++
++```lua
++NetLoft.build(root, at(-30, TOP, -13))  -- front faces the water, no turn
++```
++
++It covers roughly x -52 to -11, z -23 to -2, between the left houses and the dock, clear of the compass square.
++These clashes are from reading the coordinates; the combined town has not been rendered.
++
++| In `Town.luau` | Now | Change |
++|---|---|---|
++| drying net rack in `dressing` | x -36, z -6 | remove it (keep the one at x 40); the loft replaces it |
++| crate | -41, -6 | remove or move under the loft |
++| flower pot and bush | -46, -9 | move to about -55, -9: the mast foot is there |
++| lamp post | -14, -4 | move to about -9, -4: it is at the foot of the stair |
++
++The bell tower stands behind (front face near z -34). The loft will **hide the tower's base from part of the quay and
++dock**; check that view before approving the spot. No high-water line: it stands on the quay, above the sea. No splash
++staining has been added either.
++
++## Still to check in Studio
++
++- Walk the stair, landing, gallery and ground floor, on a phone too; try to fall off or get stuck (slats, loading door).
++- The view to the sea from the gallery, at eye height and from the bench.
++- Recognizable from 60 studs, also in grey. Only the colour previews were looked at.
++- Flicker (surfaces were placed to avoid sharing planes, but no tool tests it), real materials and the two lamps at dusk.
++- Net strands are 0.16 thick and may shimmer or vanish at distance.
++- The town with the loft in place: tower view, house clearance, pennant line, overall part count.
++
++The previews are rough Blender renders (concept only), not Studio screenshots.
+diff --git a/ebb-run/src/server/Buildings/NetLoft.luau b/ebb-run/src/server/Buildings/NetLoft.luau
+new file mode 100644
+index 0000000..2184394
+--- /dev/null
++++ b/ebb-run/src/server/Buildings/NetLoft.luau
+@@ -0,0 +1,294 @@
++--!strict
++-- The Net Loft: crews hang nets to drip over the sea side, mend them upstairs out of the rain, and
++-- swing wet bundles up on the hoist. Open below for barrows, open in front so the menders see the tide.
++-- Origin is the middle of the ground floor, front faces +Z. Stands on the quay, so no high-water line.
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Kit = require(ReplicatedStorage.Shared.Kit)
++local C, M = Kit.COLOURS, Enum.Material
++local part, trim, cyl, egg = Kit.part, Kit.trim, Kit.cyl, Kit.egg
++
++local NetLoft = {}
++
++local GROUND = 0.4 -- top of the stone floor
++local DECK = 10 -- top of the gallery floor
++local RIDGE_Y, RIDGE_Z = 25, -1
++local FRONT_Z, FRONT_Y = 10.5, 18.5 -- sea-side eave, high for the view
++local BACK_Z, BACK_Y = -10, 17 -- landward eave, low against the weather
++
++local function roofY(z: number): number
++	if z > RIDGE_Z then
++		return RIDGE_Y - (z - RIDGE_Z) * (RIDGE_Y - FRONT_Y) / (FRONT_Z - RIDGE_Z)
++	end
++	return RIDGE_Y - (RIDGE_Z - z) * (RIDGE_Y - BACK_Y) / (RIDGE_Z - BACK_Z)
++end
++
++-- a thin rope or beam from one point to another, both given in cf's Y/Z plane at local x
++local function strut(parent: Instance, cf: CFrame, x: number, y0: number, z0: number, y1: number, z1: number, thick: number, hex: string): Part
++	local dy, dz = y1 - y0, z1 - z0
++	return trim(parent, Vector3.new(thick, thick, math.sqrt(dy * dy + dz * dz)),
++		cf * CFrame.new(x, (y0 + y1) / 2, (z0 + z1) / 2) * CFrame.Angles(-math.atan2(dy, dz), 0, 0), hex, M.Wood)
++end
++
++-- a diamond-mesh net hanging from cf (the middle of its head rope), with floats above and weights below
++local function net(parent: Instance, cf: CFrame, w: number, h: number, step: number, hex: string)
++	for _, slant in { -1, 1 } do -- the two sets of strands sit in different planes, so they never flicker
++		local c = -h - w / 2 + step / 2
++		while c < w / 2 do
++			-- the strand is y = x + c, mirrored for the second set
++			local x0, x1 = math.max(-w / 2, -h - c), math.min(w / 2, -c)
++			if x1 - x0 > 0.4 then
++				local x, y = (x0 + x1) / 2, (x0 + x1) / 2 + c
++				trim(parent, Vector3.new((x1 - x0) * math.sqrt(2), 0.16, 0.14),
++					cf * CFrame.new(slant * x, y, slant * 0.09) * CFrame.Angles(0, 0, slant * math.pi / 4), hex, M.Fabric)
++			end
++			c += step
++		end
++	end
++	trim(parent, Vector3.new(w + 0.3, 0.4, 0.5), cf, C.timber, M.Fabric)
++	trim(parent, Vector3.new(w, 0.25, 0.4), cf * CFrame.new(0, -h, 0), C.timber, M.Fabric)
++	local floats = math.floor(w / 1.5)
++	for i = 0, floats do
++		local x = (i / floats - 0.5) * (w - 0.6)
++		egg(parent, Vector3.new(0.8, 0.65, 0.8), cf * CFrame.new(x, 0.42, 0), if i % 2 == 0 then C.terracottaPale else C.timberPale, M.Wood)
++		egg(parent, Vector3.new(0.45, 0.6, 0.45), cf * CFrame.new(x, -h - 0.35, 0), C.iron, M.Slate)
++	end
++end
++
++-- a heap of net waiting to be mended; cf is the floor under it
++local function heap(parent: Instance, cf: CFrame, hex: string)
++	egg(parent, Vector3.new(3.2, 1.3, 2.4), cf * CFrame.new(0, 0.45, 0), hex, M.Fabric)
++	egg(parent, Vector3.new(2, 1.2, 1.7), cf * CFrame.new(0.5, 0.95, 0.2) * CFrame.Angles(0, 0.7, 0.15), C.sand, M.Fabric)
++	for i = -1, 1 do
++		egg(parent, Vector3.new(0.6, 0.5, 0.6), cf * CFrame.new(i * 0.9, 1.1 - i * i * 0.3, 0.8), C.terracottaPale, M.Wood)
++	end
++end
++
++-- a rail along local X; cf is the walking surface at the middle of the run
++local function rail(parent: Instance, cf: CFrame, length: number)
++	part(parent, Vector3.new(length, 0.35, 0.35), cf * CFrame.new(0, 3.2, 0), C.timber, M.Wood)
++	part(parent, Vector3.new(length, 0.25, 0.2), cf * CFrame.new(0, 1.7, 0), C.timberPale, M.Wood)
++	local spans = math.max(1, math.ceil(length / 3))
++	for i = 0, spans do
++		part(parent, Vector3.new(0.3, 3.05, 0.3), cf * CFrame.new((i / spans - 0.5) * (length - 0.34), 1.52, 0), C.timber, M.Wood)
++	end
++end
++
++-- a cross frame: two posts on stone pads, carrying the gallery joist and the roof tie
++local function frame(parent: Instance, cf: CFrame)
++	for _, z in { -7.5, 7.5 } do
++		local top = if z > 0 then 19.2 else 18.2
++		part(parent, Vector3.new(1.5, 0.9, 1.5), cf * CFrame.new(0, GROUND + 0.45, z), C.stoneDark, M.Cobblestone)
++		part(parent, Vector3.new(0.9, top - GROUND - 0.9, 0.9), cf * CFrame.new(0, (top + GROUND + 0.9) / 2, z), C.timber, M.Wood)
++		local inward = if z > 0 then -1 else 1
++		strut(parent, cf, 0, 6.8, z + inward * 0.3, 8.8, z + inward * 2.2, 0.45, C.timber)
++	end
++	part(parent, Vector3.new(0.6, 0.56, 14.6), cf * CFrame.new(0, 9.1, 0), C.timber, M.Wood)
++	part(parent, Vector3.new(0.6, 0.6, 14.6), cf * CFrame.new(0, 18.25, 0), C.timber, M.Wood)
++end
++
++-- the floor and long beams between two frames; cf is the ground at the middle of the bay
++local function bay(parent: Instance, cf: CFrame, width: number)
++	for _, z in { -7.5, 7.5 } do
++		part(parent, Vector3.new(width, 0.8, 0.8), cf * CFrame.new(0, 9, z), C.timber, M.Wood)
++		part(parent, Vector3.new(width, 0.7, 0.7), cf * CFrame.new(0, if z > 0 then 19.25 else 18.25, z), C.timber, M.Wood)
++	end
++	for i = 0, 8 do -- boards, the last ones reaching out past the front posts
++		part(parent, Vector3.new(width, 0.6, 2), cf * CFrame.new(0, DECK - 0.3, -7.1 + i * 2), if i % 2 == 0 then C.timberPale else C.wet, M.WoodPlanks)
++	end
++end
++
++-- the landward side of the gallery: boards with a window left in the middle for a through draught
++local function backWall(parent: Instance, cf: CFrame, width: number)
++	local n = 5
++	local board = width / n
++	for i = 0, n - 1 do
++		local x = (i + 0.5) * board - width / 2
++		local hex = if i % 2 == 0 then C.timberPale else C.timber
++		local size = board - 0.12
++		if i >= 1 and i <= 3 then
++			part(parent, Vector3.new(size, 3.55, 0.3), cf * CFrame.new(x, 11.22, 0), hex, M.WoodPlanks)
++			part(parent, Vector3.new(size, 2.4, 0.3), cf * CFrame.new(x, 17, 0), hex, M.WoodPlanks)
++		else
++			part(parent, Vector3.new(size, 8.75, 0.3), cf * CFrame.new(x, 13.82, 0), hex, M.WoodPlanks)
++		end
++	end
++end
++
++-- slatted gable end that lets the wind through. cf is the ground at the middle of the end.
++-- `low` is where the slats start; `door` leaves a loading opening under the hoist.
++local function slats(parent: Instance, cf: CFrame, low: number, door: boolean)
++	for i = 0, 9 do
++		local z = -6.75 + i * 1.5
++		local from = if door and z > -3 and z < 1 then 18.5 else low
++		local to = roofY(z) - 0.2
++		part(parent, Vector3.new(0.3, to - from, 1.1), cf * CFrame.new(0, (from + to) / 2, z), if i % 3 == 0 then C.timber else C.timberPale, M.WoodPlanks)
++	end
++end
++
++-- the long tiled roof, ridge along local X
++local function roof(parent: Instance, cf: CFrame, width: number)
++	for side, eave in { { z = FRONT_Z, y = FRONT_Y, w = width }, { z = BACK_Z, y = BACK_Y, w = width - 0.35 } } do
++		local dz, dy = eave.z - RIDGE_Z, eave.y - RIDGE_Y
++		local length = math.sqrt(dz * dz + dy * dy)
++		local tilt = math.atan(-dy / dz)
++		local slab = cf * CFrame.new(0, (RIDGE_Y + eave.y) / 2, (RIDGE_Z + eave.z) / 2) * CFrame.Angles(tilt, 0, 0)
++		part(parent, Vector3.new(eave.w, 0.7, length), slab, C.terracotta, M.ClayRoofTiles)
++		local lift = if side == 1 then 0.07 else -0.07
++		for i = 0, 3 do -- courses of tile, each lapping the one below
++			trim(parent, Vector3.new(eave.w + 0.1 + (i % 2) * 0.1, 0.3, length / 4 + 0.1), slab * CFrame.new(0, 0.42, (i / 4 - 0.375) * length) * CFrame.Angles(-lift, 0, 0), if i % 2 == 0 then C.terracotta else C.terracottaPale, M.ClayRoofTiles)
++		end
++		for i = 0, 8 do
++			local rib = trim(parent, Vector3.new(length, 0.55, 0.55), slab * CFrame.new((i / 8 - 0.5) * (eave.w - 0.7), 0.5, 0) * CFrame.Angles(0, math.pi / 2, 0), if i % 3 == 0 then C.terracottaPale else C.terracotta, M.Slate)
++			rib.Shape = Enum.PartType.Cylinder
++		end
++	end
++	local ridge = trim(parent, Vector3.new(width + 0.6, 1.2, 1.2), cf * CFrame.new(0, RIDGE_Y + 0.65, RIDGE_Z), C.terracottaPale, M.Slate)
++	ridge.Shape = Enum.PartType.Cylinder
++end
++
++-- hoist beam reaching out along local -X from the wall at cf (cf is the ground under the wall)
++local function hoist(parent: Instance, cf: CFrame)
++	part(parent, Vector3.new(7, 0.8, 0.8), cf * CFrame.new(-2.9, 21.6, 0), C.timber, M.Wood)
++	trim(parent, Vector3.new(4.4, 0.5, 0.5), cf * CFrame.new(-1.6, 19.9, 0) * CFrame.Angles(0, 0, -0.75), C.timber, M.Wood)
++	local wheel = trim(parent, Vector3.new(0.4, 1.3, 1.3), cf * CFrame.new(-5.8, 20.8, 0) * CFrame.Angles(0, math.pi / 2, 0), C.iron, M.Metal)
++	wheel.Shape = Enum.PartType.Cylinder
++	trim(parent, Vector3.new(0.18, 9.6, 0.18), cf * CFrame.new(-5.8, 15.8, 0), C.sand, M.Fabric)
++	trim(parent, Vector3.new(0.3, 0.9, 0.3), cf * CFrame.new(-5.8, 10.6, 0), C.iron, M.Metal)
++	-- a wet bundle on its way up
++	for i = 0, 6 do
++		local a = i * 2.4
++		egg(parent, Vector3.new(2.2, 1.3, 1.6), cf * CFrame.new(-5.8 + math.cos(a) * 0.5, 9.6 - i * 0.36, math.sin(a) * 0.5) * CFrame.Angles(a * 0.2, a, 0.5), if i % 3 == 0 then C.sea else C.tile, M.Fabric)
++	end
++	for i = -1, 1 do -- loose ends trailing under it
++		trim(parent, Vector3.new(0.14, 2.2, 0.14), cf * CFrame.new(-5.8 + i * 0.6, 6.4, i * 0.3) * CFrame.Angles(0, 0, i * 0.2), C.tile, M.Fabric)
++	end
++end
++
++-- a tall drying mast with a yard, the loft's mark from across the harbour. cf is the ground at its foot.
++local function mast(parent: Instance, cf: CFrame)
++	part(parent, Vector3.new(2.4, 1.2, 2.4), cf * CFrame.new(0, 0.6, 0), C.stoneDark, M.Cobblestone)
++	cyl(parent, 0.55, 31, cf * CFrame.new(0, 16.7, 0), C.timber, M.Wood)
++	part(parent, Vector3.new(9.4, 0.55, 0.55), cf * CFrame.new(0, 29.6, 0.6), C.timber, M.Wood)
++	net(parent, cf * CFrame.new(0, 29, 0.9), 8.2, 15.5, 2.1, C.sand)
++	strut(parent, cf, 0, 31.8, -0.3, 0.2, -12, 0.2, C.sand) -- back stay
++	trim(parent, Vector3.new(2.4, 1.1, 0.15), cf * CFrame.new(1.4, 31.4, 0), C.terracotta, M.Fabric)
++end
++
++-- stair climbing toward -Z with a level landing at the top. cf is the ground under the first riser.
++local function stair(parent: Instance, cf: CFrame)
++	local going, width = 1.15, 4.8
++	for i = 1, 9 do
++		part(parent, Vector3.new(width, 1, going), cf * CFrame.new(0, i - 0.5, -(i - 0.5) * going), if i % 2 == 0 then C.timber else C.timberPale, M.WoodPlanks)
++	end
++	local top = -9 * going
++	part(parent, Vector3.new(width + 0.6, 0.6, 5.8), cf * CFrame.new(-0.3, DECK - 0.3, top - 2.9), C.timberPale, M.WoodPlanks)
++	for _, side in { -1, 1 } do
++		local x = side * (width / 2 - 0.15)
++		strut(parent, cf, x, 4.2, -0.5 * going, 12.2, -8.5 * going, 0.35, C.timber).CanCollide = true
++		for _, i in { 1, 3, 5, 7, 9 } do
++			part(parent, Vector3.new(0.3, 3.1, 0.3), cf * CFrame.new(x, i + 1.55, -(i - 0.5) * going), C.timber, M.Wood)
++		end
++		strut(parent, cf, side * (width / 2 + 0.15), 0.3, -0.3, DECK - 1, top, 0.4, C.timber) -- stringers
++	end
++	for _, z in { top - 0.35, top - 5.45 } do
++		part(parent, Vector3.new(0.7, DECK - 0.6, 0.7), cf * CFrame.new(width / 2 - 0.4, (DECK - 0.6) / 2, z), C.timber, M.Wood)
++	end
++	rail(parent, cf * CFrame.new(width / 2 - 0.15, DECK, top - 2.9) * CFrame.Angles(0, math.pi / 2, 0), 5.8)
++	rail(parent, cf * CFrame.new(-0.44, DECK, top - 5.62), width + 0.22) -- stops short of the side rail
++end
++
++-- the drip slot: a narrow stone stall under the landing where wet oars and poles stand to drain.
++-- Shady and damp, flat floor with no step, open toward +Z: something small and tidal could stand in it.
++-- cf is the ground at the middle of the slot. Inside: 3 wide, 5.7 high, 5.8 deep.
++local function dripSlot(parent: Instance, cf: CFrame)
++	trim(parent, Vector3.new(3, 0.06, 5.8), cf * CFrame.new(0, 0.03, 0.2), C.wet, M.Slate)
++	for _, x in { -1.75, 1.75 } do
++		part(parent, Vector3.new(0.5, 5.7, 6.2), cf * CFrame.new(x, 2.85, 0), C.stoneDark, M.Cobblestone)
++	end
++	part(parent, Vector3.new(3, 5.7, 0.4), cf * CFrame.new(0, 2.85, -2.9), C.stone, M.Cobblestone)
++	part(parent, Vector3.new(4.3, 0.5, 6.3), cf * CFrame.new(0, 5.95, 0), C.stone, M.Slate)
++	part(parent, Vector3.new(0.4, 5.7, 0.4), cf * CFrame.new(1.75, 2.85, 3.3), C.timber, M.Wood) -- leaning post
++	for i = -1, 1 do -- drips from the landing, moss where they land
++		trim(parent, Vector3.new(0.12, 1.5 - i * 0.3, 0.12), cf * CFrame.new(i * 1.1, 8.65 + i * 0.15, 1.8 - i * 0.5), C.moss, M.Fabric)
++		egg(parent, Vector3.new(1.2, 0.4, 0.9), cf * CFrame.new(i * 1.2, 6.25, 2.2 - i * 0.6), C.moss, M.Grass)
++	end
++	egg(parent, Vector3.new(0.2, 0.9, 2), cf * CFrame.new(-1.48, 5, 1.6), C.moss, M.Grass)
++end
++
++-- the mender's place: stool, a net stretched over a trestle, needles on the wall, a lamp to work by
++local function bench(parent: Instance, cf: CFrame)
++	for _, x in { -2, 2 } do
++		part(parent, Vector3.new(0.35, 2.2, 1.4), cf * CFrame.new(x, 1.1, 0), C.timber, M.Wood)
++	end
++	part(parent, Vector3.new(4.8, 0.3, 1.7), cf * CFrame.new(0, 2.35, 0), C.timberPale, M.WoodPlanks)
++	for i = -3, 3 do
++		trim(parent, Vector3.new(0.12, 0.1, 2.2), cf * CFrame.new(i * 0.6, 2.56, 0.1) * CFrame.Angles(0, 0.35, 0), C.sand, M.Fabric)
++	end
++	local seat = Instance.new("Seat")
++	seat.Anchored = true
++	seat.Size = Vector3.new(1.7, 0.4, 1.7)
++	seat.CFrame = cf * CFrame.new(0, 1.5, -2) * CFrame.Angles(0, math.pi, 0) -- facing the sea
++	seat.Color = Color3.fromHex(C.timberPale)
++	seat.Material = M.WoodPlanks
++	seat.TopSurface = Enum.SurfaceType.Smooth
++	seat.BottomSurface = Enum.SurfaceType.Smooth
++	seat.Parent = parent
++	cyl(parent, 0.4, 1.3, cf * CFrame.new(0, 0.65, -2), C.timber, M.Wood)
++end
++
++function NetLoft.build(parent: Instance, cf: CFrame)
++	local root = Instance.new("Model")
++	root.Name = "NetLoft"
++	root.Parent = parent
++
++	part(root, Vector3.new(25.5, GROUND, 17), cf * CFrame.new(-0.25, GROUND / 2, 0), C.stone, M.Cobblestone)
++	for _, x in { -12, -4, 4, 12 } do
++		frame(root, cf * CFrame.new(x, 0, 0))
++	end
++	for _, x in { -8, 0, 8 } do
++		bay(root, cf * CFrame.new(x, 0, 0), 8)
++		backWall(root, cf * CFrame.new(x, 0, -8.05), 8)
++	end
++	roof(root, cf, 26.4)
++	slats(root, cf * CFrame.new(-12.1, 0, 0), 9.45, true)
++	slats(root, cf * CFrame.new(12.55, 0, 0), 18.3, false)
++
++	-- gallery rails: sea front, the two returns, and the stair end as far as the landing
++	rail(root, cf * CFrame.new(0, DECK, 9.7), 23.29)
++	rail(root, cf * CFrame.new(-11.82, DECK, 8.91) * CFrame.Angles(0, math.pi / 2, 0), 1.93)
++	rail(root, cf * CFrame.new(11.82, DECK, 3.84) * CFrame.Angles(0, math.pi / 2, 0), 12.07)
++	rail(root, cf * CFrame.new(-11.85, DECK, -0.75) * CFrame.Angles(0, math.pi / 2, 0), 4.9) -- across the loading door
++
++	stair(root, cf * CFrame.new(15, 0, 8.15))
++	hoist(root, cf * CFrame.new(-12.5, 0, -1))
++	mast(root, cf * CFrame.new(-17.5, 0, 5))
++
++	-- nets hung to drip from the side bays; the middle bay is left clear for the view
++	net(root, cf * CFrame.new(-7.8, 13.45, 10), 6.6, 5.2, 1.6, C.tile)
++	net(root, cf * CFrame.new(7.8, 13.45, 10), 6.6, 4.4, 1.6, C.terracottaPale)
++
++	-- gallery: work in the middle, heaps to each side
++	bench(root, cf * CFrame.new(0, DECK, -3.5))
++	Kit.lamp(root, cf * CFrame.new(0, 16.6, -3.5), 18)
++	trim(root, Vector3.new(0.12, 0.6, 0.12), cf * CFrame.new(0, 17.7, -3.5), C.iron, M.Metal)
++	trim(root, Vector3.new(0.3, 0.3, 4.2), cf * CFrame.new(0, 18.05, -5.5), C.iron, M.Metal)
++	heap(root, cf * CFrame.new(-8, DECK, -5), C.tile)
++	heap(root, cf * CFrame.new(7, DECK, 4) * CFrame.Angles(0, 1.2, 0), C.terracottaPale)
++	Kit.barrel(root, cf * CFrame.new(-9.8, DECK, 4))
++
++	-- ground floor: a lee wall at the hoist end, stores against it, a clear way through
++	part(root, Vector3.new(1.2, 5, 7.05), cf * CFrame.new(-12, GROUND + 2.5, -3.52), C.stone, M.Cobblestone)
++	part(root, Vector3.new(1.6, 0.4, 7.4), cf * CFrame.new(-12, GROUND + 5.2, -3.5), C.stoneDark, M.Limestone)
++	Kit.barrel(root, cf * CFrame.new(-9.8, GROUND, -5.2))
++	Kit.crate(root, cf * CFrame.new(-10, GROUND, -1.8), 2.4)
++	heap(root, cf * CFrame.new(-6, GROUND, -5.6), C.sand)
++
++	-- the lantern at the stair foot marks the way up
++	part(root, Vector3.new(0.5, 6.5, 0.5), cf * CFrame.new(18.1, 3.25, 8.4), C.iron, M.Metal)
++	Kit.lamp(root, cf * CFrame.new(18.1, 7.3, 8.4), 18)
++
++	dripSlot(root, cf * CFrame.new(14.6, 0, -4.9))
++end
++
++return NetLoft

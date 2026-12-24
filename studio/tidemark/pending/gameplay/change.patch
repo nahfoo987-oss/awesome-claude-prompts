@@ -1,0 +1,700 @@
+diff --git a/ebb-run/docs/gameplay/ebb-architecture.md b/ebb-run/docs/gameplay/ebb-architecture.md
+new file mode 100644
+index 0000000..31eea4e
+--- /dev/null
++++ b/ebb-run/docs/gameplay/ebb-architecture.md
+@@ -0,0 +1,86 @@
++# How an Ebb runs, and how the Ebb pack fits in
++
++Status: `Inventory.luau` and its spec exist. **Nothing in the game uses them yet.** The adoption below is a plan.
++
++## Bell to bank
++
++The tide is a fixed cycle worked out from elapsed time: calm 20 s, bell 5 s, out 45 s, returning 15 s.
++
++| Moment | What happens | Rule lives in |
++|---|---|---|
++| Join | Saved things are loaded; a failed load is never saved over | `Profile` (today), `Inventory.load` (after adoption) |
++| New Ebb | The server builds one of three seabeds: 18 materials and 1 egg | `Tide.at`, `World.layout` |
++| Out, returning | A player takes a find within reach | `Run.pickup`, then `Inventory.add` for room |
++| Full pack | The player chooses what to leave | `Inventory.room`, `Inventory.drop` |
++| Dock | The whole pack moves home, or none of it | `Run.bank`, then `Inventory.deposit` |
++| Dock | Eggs brought home hatch | `Creatures.hatchAll` |
++| Caught by the water, or died | The pack is lost; storage is not | `Run.wash`, then `Inventory.wash` |
++| Forge | A whole recipe is paid, or nothing | `Forge.craft` (same guarantee as `Inventory.spend`) |
++
++## The pack
++
++- **4 slots.** Stacks: materials 3, tidestone 2, egg 1. One item may fill several slots. There are 7 kinds of find, so a player cannot take one of everything, and the egg costs a slot.
++- **The Net Satchel adds 1 slot, once.** A thing called a satchel should carry more, it gives the first forge visits a reason, and it costs only rope 2 and driftwood 1. It adds only one, and extra satchels add nothing, so 5 slots still cannot hold all 7 kinds. Room is worked out from the crafted items already saved, so there is no new field to fall out of step.
++- **Storage has no slots.** It is a plain `{ [itemId]: count }`, the same shape as today, capped at 1,000,000,000 per item.
++- `add` may fit part of a request and says how many. `drop` takes up to the number asked. `remove`, `deposit` and `spend` are all or nothing.
++- The server passes `remove`, `drop` and `add` only its own numbers, or checked ids.
++
++The numbers are a first guess. They need a play-test.
++
++## Server and client
++
++The client sends a request name and an id. The server checks type, reach and tide with its own positions, applies the rule and sends back the state.
++
++| Direction | Message | Change |
++|---|---|---|
++| client to server | proximity prompt on a find | none; can now be refused because the pack is full |
++| client to server | `Craft(recipeId)` | none |
++| client to server | `Drop(itemId)` | **new**; one item per request |
++| server to client | `State` | **new** fields `slots`, `used`, and a "full" notice |
++
++## Adoption steps
++
++Make steps 1 to 4 in one change. `Run.State`, `Run.new/pickup/bank/wash` and `Profile.load` are interface contracts, so this needs the owner's agreement: bags keep their shape, but pickup gains a "full" refusal, bank gains a result, and `canSave` is also false for a damaged save.
++
++0. **`src/shared/Profile.luau`, `load`.** It fills a blank profile first, so a save that lost `banked` arrives as `{}`, looks healthy and is saved over. `Inventory.load` cannot see this. Check the stored value before copying it: if `saved ~= nil` and either it is not a table or `type(saved.banked) ~= "table"`, return the blank profile with `canSave` false. Every save the game has written holds `banked`. Add both cases to `tests/profile.spec.luau`. Make this change no later than step 3.
++
++1. **`src/shared/Run.luau`**
++   - Require `./Inventory`. `export type State = Inventory.Inventory`.
++   - `Run.new(slots: number?)` returns `Inventory.new(slots)`.
++   - `Run.pickup`: keep the phase and reach checks, then `return Inventory.add(run, itemId, 1) == 1`.
++   - `Run.bank`: return `Inventory.deposit(run) ~= nil`.
++   - `Run.wash`: call `Inventory.wash(run)`.
++2. **`tests/run.spec.luau`** picks up `"wood"`, which is not an item and will be refused. Change it to `"driftwood"`, and add a full-pack case.
++3. **`src/server/Main.server.luau`, `join`**, after `Profile.load`:
++   - `local run, problems = Inventory.load({ inventoryVersion = profile.inventoryVersion, banked = profile.banked }, Inventory.capacity(profile.items))`
++   - If `run` is nil: set `canSave = false`, use `Inventory.new(...)`, and warn with `problems[1]`.
++   - Otherwise warn with every entry in `problems` before anything saves, since repairs become permanent.
++   - Set `profile.banked = run.banked` (one table, two names) and, when loaded, `profile.inventoryVersion = Inventory.VERSION`. This replaces `Run.new()` and `run.banked = profile.banked`.
++   - Never restore a saved pack: `carried` is not stored in the profile, so leaving on the flat loses it, as today.
++4. **`Main.server.luau`, elsewhere**
++   - `take`: if `Inventory.room(session.run, spot.item) == 0`, tell that player the pack is full and leave the find.
++   - Main loop, dock branch: hatch, send and save only `if Run.bank(session.run)`.
++   - If it returns false, one stored count would pass the cap, and the whole pack stays carried. Tell the player once per dock visit, not every 0.1 s: "Your store of <item> is full. Drop it from your pack to bank the rest, or use some at the forge." `<item>` is the carried id for which `banked + carried > Inventory.MAX_COUNT`. Keep a session flag, cleared when they leave the dock or a bank succeeds.
++   - `craftRemote` handler: after inserting the item, `session.run.slots = Inventory.capacity(session.profile.items)`.
++   - `send`: add `slots` and `used = Inventory.slotsUsed(session.run)`.
++   - New `Drop` RemoteEvent: require a session, a living character, and either the flat open or the player on the dock; call `Inventory.drop(session.run, itemId, 1)`; rate-limit it; `send`.
++5. **`src/client/Hud.client.luau`**: show `used/slots` beside "Carried", a drop button per item sized for touch, and the full notice. Ship this with step 4, or a full pack cannot be changed.
++6. **Dropped finds.** Putting them back on the sand needs `World` to expose the spot-making now local to `World.layout` (`loot`). Until then a drop destroys the item, and the screen should say so.
++7. **Optional:** `Forge.craft` can replace its two loops with `Inventory.spend(banked, recipe.cost)`, keeping its `unknown` and `missing` answers.
++
++## Saved data
++
++`Inventory.save` returns `{ inventoryVersion, carried, banked }`. The game stores only `banked`, where it is now, plus `profile.inventoryVersion`. Do not store a second copy of the counts: a server still running old code would update one and not the other. `profile.version` is `Profile`'s write counter and is unrelated.
++
++`load` accepts that shape, a whole profile, today's bare bag, or nil. It refuses data it cannot trust as a whole (`damaged`, including a saved record or whole profile without `banked`; `newer`) and repairs single entries by lowering or leaving out, never raising. **Unknown item ids are left out**, so adding an item must raise `Inventory.VERSION`, which makes older servers refuse the data instead of trimming it.
++
++## Risks
++
++- **Choice too tight or too loose.** 4 slots, 45 s out and a party sharing 19 finds are untested together.
++- **Egg against loot.** A player may skip the egg when full and miss the first helper. Watch first runs.
++- **Helper points at things that do not fit.** `Creatures.nearest` knows nothing about room.
++- **Rollout.** Old servers ignore the limits until they close. The data stays compatible.
++- **Huge egg counts.** `Creatures.hatchAll` loops once per banked egg, so a damaged save with a huge count would stall the server at the next dock visit. `load` caps it at 1,000,000,000, which is still too many. Limit that loop to `#Creatures.list` when adopting.
++- **Damaged whole saves.** Today `Profile.load` treats a saved value that is not a table as a new player, and fills a missing `banked` with `{}`. Both can then be saved over, and the pack rules never see either. This predates the pack and remains until step 0 is made.
++- **Two servers, one player** (D-006) is unchanged.
++- **Not verified:** Studio behaviour, phone layout, bad connections and real DataStore writes.
+diff --git a/ebb-run/src/shared/Inventory.luau b/ebb-run/src/shared/Inventory.luau
+new file mode 100644
+index 0000000..e6c9f91
+--- /dev/null
++++ b/ebb-run/src/shared/Inventory.luau
+@@ -0,0 +1,260 @@
++--!strict
++-- The Ebb pack: limited room on the flat, plain counted storage at home.
++-- Pure rules. Every change is checked in full before anything moves, and nothing here yields.
++local Items = require("./Items")
++
++local Inventory = {}
++
++Inventory.VERSION = 1 -- of the saved shape; raise it when the shape or the set of item ids changes
++Inventory.BASE_SLOTS = 4
++Inventory.SATCHEL_SLOTS = 1
++Inventory.MAX_COUNT = 1000000000 -- no banked count or single request may be larger
++
++-- How many of one item fit in one slot. These ids are the only items that exist.
++local STACK: { [string]: number } = {}
++for _, id in Items.materials do
++	STACK[id] = 3
++end
++STACK.tidestone = 2
++STACK.egg = 1
++Inventory.STACK = table.freeze(STACK)
++
++export type Bag = { [string]: number }
++export type Inventory = { carried: Bag, banked: Bag, slots: number }
++export type Saved = { inventoryVersion: number, carried: Bag, banked: Bag }
++
++local function isItem(id: unknown): boolean
++	return type(id) == "string" and STACK[id] ~= nil
++end
++Inventory.isItem = isItem
++
++-- a whole number from 1 to MAX_COUNT; NaN fails every comparison
++local function isAmount(n: unknown): boolean
++	if type(n) ~= "number" then
++		return false
++	end
++	return n >= 1 and n <= Inventory.MAX_COUNT and n % 1 == 0
++end
++
++-- One satchel adds room. More of them add nothing, so there is always something to leave behind.
++function Inventory.capacity(crafted: unknown): number
++	if type(crafted) == "table" then
++		for _, item in crafted :: { [any]: any } do
++			if type(item) == "table" and item.recipe == "satchel" then
++				return Inventory.BASE_SLOTS + Inventory.SATCHEL_SLOTS
++			end
++		end
++	end
++	return Inventory.BASE_SLOTS
++end
++
++function Inventory.new(slots: number?): Inventory
++	local room = Inventory.BASE_SLOTS
++	if slots and isAmount(slots) then
++		room = slots
++	end
++	return { carried = {}, banked = {}, slots = room }
++end
++
++function Inventory.slotsUsed(inventory: Inventory): number
++	local used = 0
++	for id, n in inventory.carried do
++		used += math.ceil(n / STACK[id])
++	end
++	return used
++end
++
++-- How many more of this item the pack can take: the open stack, then the empty slots.
++function Inventory.room(inventory: Inventory, id: unknown): number
++	if not isItem(id) then
++		return 0
++	end
++	local item = id :: string
++	local stack = STACK[item]
++	local open = (stack - (inventory.carried[item] or 0) % stack) % stack
++	return open + math.max(0, inventory.slots - Inventory.slotsUsed(inventory)) * stack
++end
++
++-- Takes as many as fit. Returns that number, and why it is less than asked: "unknown", "amount" or "full".
++function Inventory.add(inventory: Inventory, id: unknown, n: unknown): (number, string?)
++	if not isItem(id) then
++		return 0, "unknown"
++	end
++	if not isAmount(n) then
++		return 0, "amount"
++	end
++	local item, wanted = id :: string, n :: number
++	local fitted = math.min(wanted, Inventory.room(inventory, item))
++	if fitted > 0 then
++		inventory.carried[item] = (inventory.carried[item] or 0) + fitted
++	end
++	return fitted, if fitted < wanted then "full" else nil
++end
++
++local function take(bag: Bag, id: string, n: number)
++	local left = bag[id] - n
++	bag[id] = if left > 0 then left else nil
++end
++
++-- Exactly n from the pack, or nothing: "unknown", "amount" or "missing".
++function Inventory.remove(inventory: Inventory, id: unknown, n: unknown): (boolean, string?)
++	if not isItem(id) then
++		return false, "unknown"
++	end
++	if not isAmount(n) then
++		return false, "amount"
++	end
++	local item, wanted = id :: string, n :: number
++	if (inventory.carried[item] or 0) < wanted then
++		return false, "missing"
++	end
++	take(inventory.carried, item, wanted)
++	return true, nil
++end
++
++-- The player's own choice to leave things: up to n. Returns how many left the pack.
++function Inventory.drop(inventory: Inventory, id: unknown, n: unknown): (number, string?)
++	if not isItem(id) then
++		return 0, "unknown"
++	end
++	if not isAmount(n) then
++		return 0, "amount"
++	end
++	local item = id :: string
++	local dropped = math.min(n :: number, inventory.carried[item] or 0)
++	if dropped == 0 then
++		return 0, "missing"
++	end
++	take(inventory.carried, item, dropped)
++	return dropped, nil
++end
++
++-- The sea takes the pack. Returns what was lost.
++function Inventory.wash(inventory: Inventory): Bag
++	local lost = table.clone(inventory.carried)
++	table.clear(inventory.carried)
++	return lost
++end
++
++-- Moves the whole pack home and returns what moved, or moves nothing and answers "full".
++function Inventory.deposit(inventory: Inventory): (Bag?, string?)
++	for id, n in inventory.carried do
++		if (inventory.banked[id] or 0) + n > Inventory.MAX_COUNT then
++			return nil, "full"
++		end
++	end
++	local moved = table.clone(inventory.carried)
++	for id, n in moved do
++		inventory.banked[id] = (inventory.banked[id] or 0) + n
++	end
++	table.clear(inventory.carried)
++	return moved, nil
++end
++
++-- Pays a whole cost from storage, or none of it: "unknown", "amount" or "missing".
++function Inventory.spend(banked: Bag, cost: unknown): (boolean, string?)
++	if type(cost) ~= "table" then
++		return false, "amount"
++	end
++	local bill = cost :: { [any]: any }
++	if next(bill) == nil then
++		return false, "amount"
++	end
++	for id, n in bill do
++		if not isItem(id) then
++			return false, "unknown"
++		end
++		if not isAmount(n) then
++			return false, "amount"
++		end
++		if (banked[id] or 0) < n then
++			return false, "missing"
++		end
++	end
++	for id, n in bill do
++		take(banked, id, n)
++	end
++	return true, nil
++end
++
++function Inventory.save(inventory: Inventory): Saved
++	return {
++		inventoryVersion = Inventory.VERSION,
++		carried = table.clone(inventory.carried),
++		banked = table.clone(inventory.banked),
++	}
++end
++
++-- Keeps only what is certainly there. Damage can lower a count or remove it, never raise it.
++local function readBag(raw: { [any]: any }, where: string, problems: { string }): Bag
++	local bag: Bag = {}
++	for id, n in raw do
++		local label = where .. " " .. tostring(id)
++		if not isItem(id) then
++			table.insert(problems, label .. ": unknown item")
++		elseif type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then
++			table.insert(problems, label .. ": bad count")
++		else
++			local whole = math.min(math.floor(n), Inventory.MAX_COUNT)
++			if whole ~= n then
++				table.insert(problems, label .. ": count lowered")
++			end
++			if whole > 0 then
++				bag[id] = whole
++			end
++		end
++	end
++	return bag
++end
++
++--[[
++Reads a Saved table, a profile holding `banked`, today's bare { [itemId]: count } bag, or nil (a new player).
++Returns the inventory and a list of repairs made. When the data cannot be trusted as a whole, returns nil and
++{ "damaged" } or { "newer" }: the caller must then not save over it.
++]]
++function Inventory.load(data: unknown, slots: number?): (Inventory?, { string })
++	local inventory = Inventory.new(slots)
++	local problems: { string } = {}
++	if data == nil then
++		return inventory, problems
++	end
++	if type(data) ~= "table" then
++		return nil, { "damaged" }
++	end
++	local record = data :: { [any]: any }
++	local version, carried, banked = record.inventoryVersion, record.carried, record.banked
++	-- fields only a profile has: such a table is never a bag, even when its storage is gone
++	local isProfile = record.version ~= nil or record.items ~= nil or record.creatures ~= nil
++	if version == nil and carried == nil and banked == nil and not isProfile then
++		banked = record
++	elseif version ~= nil then
++		if not isAmount(version) then
++			return nil, { "damaged" }
++		end
++		if version > Inventory.VERSION then
++			return nil, { "newer" }
++		end
++	end
++	-- every record holds its storage; without it, "empty" would be a guess that gets saved over the real thing
++	if type(banked) ~= "table" or (carried ~= nil and type(carried) ~= "table") then
++		return nil, { "damaged" }
++	end
++	inventory.banked = readBag(banked, "banked", problems)
++	if carried then
++		local bag = readBag(carried, "carried", problems)
++		-- a fixed order, so the same data always keeps the same things
++		local ids: { string } = {}
++		for id in bag do
++			table.insert(ids, id)
++		end
++		table.sort(ids)
++		for _, id in ids do
++			if Inventory.add(inventory, id, bag[id]) < bag[id] then
++				table.insert(problems, "carried " .. id .. ": over the room in the pack")
++			end
++		end
++	end
++	return inventory, problems
++end
++
++return Inventory
+diff --git a/ebb-run/tests/inventory.spec.luau b/ebb-run/tests/inventory.spec.luau
+new file mode 100644
+index 0000000..857e1ee
+--- /dev/null
++++ b/ebb-run/tests/inventory.spec.luau
+@@ -0,0 +1,336 @@
++local Inventory = require("../src/shared/Inventory")
++local Items = require("../src/shared/Items")
++
++local NAN = 0 / 0
++local MAX = Inventory.MAX_COUNT
++local BAD_AMOUNTS: { any } = { 0, -1, 1.5, NAN, math.huge, -math.huge, MAX + 1, "2", true, {} }
++local BAD_IDS: { any } = { "gold", "", "Brass", "__index", 1, true, {} }
++
++local function same(a: any, b: any): boolean
++	if type(a) ~= "table" or type(b) ~= "table" then
++		return a == b
++	end
++	for k, v in a do
++		if not same(v, b[k]) then
++			return false
++		end
++	end
++	for k in b do
++		if a[k] == nil then
++			return false
++		end
++	end
++	return true
++end
++
++local function copy(inv: any): any
++	return { carried = table.clone(inv.carried), banked = table.clone(inv.banked), slots = inv.slots }
++end
++
++-- the items that exist: every material and the egg, each with a stack limit
++for _, id in Items.materials do
++	assert(Inventory.isItem(id) and Inventory.STACK[id] >= 1)
++end
++assert(Inventory.isItem("egg") and Inventory.STACK.egg == 1 and Inventory.STACK.tidestone == 2)
++assert(Inventory.STACK.brass == 3)
++for _, id in BAD_IDS do
++	assert(not Inventory.isItem(id))
++end
++assert(not Inventory.isItem(nil))
++
++-- the satchel adds one slot, once
++assert(Inventory.capacity({}) == 4 and Inventory.capacity(nil) == 4 and Inventory.capacity("satchel") == 4)
++assert(Inventory.capacity({ { recipe = "lantern" }, 7 }) == 4)
++assert(Inventory.capacity({ { recipe = "satchel" } }) == 5)
++assert(Inventory.capacity({ { recipe = "satchel" }, { recipe = "satchel" } }) == 5)
++assert(Inventory.new().slots == 4 and Inventory.new(5).slots == 5)
++assert(Inventory.new(NAN).slots == 4 and Inventory.new(-2).slots == 4 and Inventory.new(math.huge).slots == 4)
++
++-- adding says how many fitted
++local inv = Inventory.new()
++assert(Inventory.add(inv, "brass", 2) == 2 and Inventory.slotsUsed(inv) == 1)
++assert(Inventory.room(inv, "brass") == 10) -- 1 in the open stack, 3 empty slots of 3
++local n, why = Inventory.add(inv, "brass", 2)
++assert(n == 2 and why == nil and inv.carried.brass == 4 and Inventory.slotsUsed(inv) == 2)
++assert(Inventory.add(inv, "egg", 1) == 1 and Inventory.add(inv, "tidestone", 2) == 2)
++assert(Inventory.slotsUsed(inv) == 4)
++-- every slot taken: only the open brass stack has room
++assert(Inventory.room(inv, "rope") == 0 and Inventory.room(inv, "egg") == 0)
++n, why = Inventory.add(inv, "rope", 1)
++assert(n == 0 and why == "full" and inv.carried.rope == nil)
++n, why = Inventory.add(inv, "brass", 100)
++assert(n == 2 and why == "full" and inv.carried.brass == 6)
++n, why = Inventory.add(inv, "brass", 1)
++assert(n == 0 and why == "full" and inv.carried.brass == 6)
++assert(Inventory.room(inv, "gold") == 0)
++local satchel = Inventory.new(5)
++assert(Inventory.add(satchel, "shell", MAX) == 15)
++
++-- refusals change nothing
++for _, operation in { Inventory.add, Inventory.remove, Inventory.drop } :: { any } do
++	for _, id in BAD_IDS do
++		local before = copy(inv)
++		local answer, reason = operation(inv, id, 1)
++		assert((answer == 0 or answer == false) and reason == "unknown" and same(before, inv))
++	end
++	for _, amount in BAD_AMOUNTS do
++		local before = copy(inv)
++		local answer, reason = operation(inv, "brass", amount)
++		assert((answer == 0 or answer == false) and reason == "amount" and same(before, inv))
++	end
++	assert(select(2, operation(inv, nil, 1)) == "unknown")
++	assert(select(2, operation(inv, "brass", nil)) == "amount")
++end
++
++-- remove is exact or nothing
++local ok, reason = Inventory.remove(inv, "brass", 7)
++assert(not ok and reason == "missing" and inv.carried.brass == 6)
++assert(select(2, Inventory.remove(inv, "rope", 1)) == "missing")
++assert(Inventory.remove(inv, "brass", 2) and inv.carried.brass == 4)
++assert(Inventory.remove(inv, "egg", 1) and inv.carried.egg == nil)
++
++-- drop takes what is there, and frees the slot
++assert(Inventory.drop(inv, "tidestone", 50) == 2 and inv.carried.tidestone == nil)
++assert(Inventory.room(inv, "rope") == 6)
++n, why = Inventory.drop(inv, "tidestone", 1)
++assert(n == 0 and why == "missing")
++
++-- wash loses the pack and nothing else
++inv.banked.shell = 3
++local lost = Inventory.wash(inv)
++assert(same(lost, { brass = 4 }) and next(inv.carried) == nil and inv.banked.shell == 3)
++
++-- deposit moves everything, keeps the banked table, and repeating it moves nothing
++local home = Inventory.new()
++local banked = home.banked
++banked.brass = 1
++Inventory.add(home, "brass", 2)
++Inventory.add(home, "rope", 1)
++local moved = Inventory.deposit(home)
++assert(same(moved, { brass = 2, rope = 1 }) and next(home.carried) == nil)
++assert(home.banked == banked and same(banked, { brass = 3, rope = 1 }))
++assert(same(Inventory.deposit(home), {}) and same(banked, { brass = 3, rope = 1 }))
++-- filling storage exactly to the limit is allowed
++local brim = Inventory.new()
++brim.banked.brass = MAX - 1
++Inventory.add(brim, "brass", 1)
++assert(Inventory.deposit(brim) and brim.banked.brass == MAX)
++-- one item that will not go stops them all
++for _, first in { "brass", "rope" } do
++	local full = Inventory.new()
++	full.banked[first] = MAX
++	Inventory.add(full, "brass", 1)
++	Inventory.add(full, "rope", 1)
++	local before = copy(full)
++	local result, problem = Inventory.deposit(full)
++	assert(result == nil and problem == "full" and same(before, full))
++end
++
++-- spend pays all or none, whatever order the cost is read in
++local store = { brass = 2, rope = 1, shell = 5 }
++for _, cost in {
++	{ { brass = 2, rope = 2 }, "missing" },
++	{ { brass = 2, saltglass = 1 }, "missing" },
++	{ { shell = 1, gold = 1 }, "unknown" },
++	{ { shell = 1, brass = 0 }, "amount" },
++	{ { shell = 1, brass = -1 }, "amount" },
++	{ { shell = 1, brass = 0.5 }, "amount" },
++	{ { shell = 1, brass = NAN }, "amount" },
++	{ {}, "amount" },
++	{ "brass", "amount" },
++} :: { any } do
++	local paid, problem = Inventory.spend(store, cost[1])
++	assert(not paid and problem == cost[2], cost[2])
++	assert(same(store, { brass = 2, rope = 1, shell = 5 }))
++end
++assert(select(2, Inventory.spend(store, nil)) == "amount")
++assert(Inventory.spend(store, { brass = 2, shell = 3 }))
++assert(same(store, { rope = 1, shell = 2 }))
++assert(select(2, Inventory.spend(store, { brass = 2, shell = 3 })) == "missing")
++-- every real recipe can be paid
++for _, recipe in Items.recipes do
++	local enough = table.clone(recipe.cost)
++	assert(Inventory.spend(enough, recipe.cost) and next(enough) == nil)
++end
++
++-- save is plain, versioned, a copy, and round-trips
++local kept = Inventory.new(5)
++kept.banked = { driftwood = 40, tidestone = 7 }
++Inventory.add(kept, "shell", 4)
++local saved = Inventory.save(kept)
++assert(saved.inventoryVersion == 1 and saved.banked ~= kept.banked and saved.carried ~= kept.carried)
++for field, value in saved :: any do
++	assert(type(field) == "string" and (type(value) == "number" or type(value) == "table"))
++end
++local back, problems = Inventory.load(saved, 5)
++assert(back and #problems == 0 and same(back, kept))
++
++-- today's shapes load without loss
++local today = { driftwood = 2, brass = 900, saltglass = 1, rope = 5, shell = 3, tidestone = 4, egg = 1 }
++local old, notes = Inventory.load(today)
++assert(old and #notes == 0 and same(old.banked, today) and next(old.carried) == nil and old.banked ~= today)
++local profile = { version = 57, banked = today, items = {}, creatures = {} }
++old, notes = Inventory.load(profile)
++assert(old and #notes == 0 and same(old.banked, today)) -- Profile's write counter is not our version
++old, notes = Inventory.load({})
++assert(old and #notes == 0 and next(old.banked) == nil)
++old, notes = Inventory.load(nil)
++assert(old and #notes == 0 and next(old.banked) == nil)
++
++-- data that cannot be trusted as a whole is refused
++for _, data in {
++	5, "bag", true,
++	{ banked = 5 },
++	{ carried = "x", banked = {} },
++	{ inventoryVersion = "1", banked = {} },
++	{ inventoryVersion = 0, banked = {} },
++	{ inventoryVersion = NAN, banked = {} },
++} :: { any } do
++	local result, list = Inventory.load(data)
++	assert(result == nil and list[1] == "damaged")
++end
++-- a record that lost its storage is damaged, not an empty one
++for _, data in {
++	{ inventoryVersion = 1 },
++	{ inventoryVersion = 1, brass = 5 },
++	{ inventoryVersion = 1, carried = { brass = 1 } },
++	{ carried = {} },
++	{ carried = { brass = 1 } },
++} :: { any } do
++	local result, list = Inventory.load(data)
++	assert(result == nil and list[1] == "damaged", "a record without banked was accepted")
++end
++-- nor is a whole profile that lost its storage a bare bag
++for _, data in {
++	{ version = 57, items = {}, creatures = {} },
++	{ version = 57 },
++	{ items = { { recipe = "satchel" } } },
++	{ creatures = { skimmer = true } },
++	{ version = 3, brass = 5 },
++} :: { any } do
++	local result, list = Inventory.load(data)
++	assert(result == nil and list[1] == "damaged", "a profile without banked was accepted")
++end
++-- storage without a pack is what the game keeps in a profile
++local stored, clean = Inventory.load({ inventoryVersion = 1, banked = { brass = 1 } })
++assert(stored and #clean == 0 and stored.banked.brass == 1 and next(stored.carried) == nil)
++local result, list = Inventory.load({ inventoryVersion = 2, banked = { brass = 1 } })
++assert(result == nil and list[1] == "newer")
++
++-- damaged entries are lowered or left out, and reported
++local fixed, repairs = Inventory.load({
++	brass = 2.9, rope = -4, shell = NAN, saltglass = math.huge, driftwood = "9", tidestone = MAX * 2,
++	gold = 5, egg = 0.5, [1] = 3,
++})
++assert(fixed and same(fixed.banked, { brass = 2, tidestone = MAX }))
++assert(#repairs == 9)
++-- a pack that claims more than it can hold is cut to fit, the same way every time
++local packed, cut = Inventory.load({ inventoryVersion = 1, banked = {}, carried = { shell = 30, brass = 3 } })
++assert(packed and same(packed.carried, { brass = 3, shell = 9 }) and #cut == 1)
++-- which things are kept goes by name, not by how the table happens to be laid out
++local function keeps(order: { string }, slots: number, expected: { [string]: number })
++	local carried = {}
++	for _, id in order do
++		carried[id] = 1
++	end
++	local result = Inventory.load({ inventoryVersion = 1, banked = {}, carried = carried }, slots)
++	assert(result and same(result.carried, expected), "the pack was not cut by name")
++end
++local byName = { "brass", "driftwood", "egg", "rope", "saltglass", "shell", "tidestone" }
++for turn = 1, #byName do
++	local order = {}
++	for i = 1, #byName do
++		table.insert(order, byName[(i + turn) % #byName + 1])
++	end
++	keeps(order, 4, { brass = 1, driftwood = 1, egg = 1, rope = 1 })
++end
++for i, first in byName do
++	for j = i + 1, #byName do
++		keeps({ first, byName[j] }, 1, { [first] = 1 })
++		keeps({ byName[j], first }, 1, { [first] = 1 })
++	end
++end
++
++-- conservation: random play, good and bad requests. in == out + held, after every step
++math.randomseed(20261224)
++local ids: { any } = { "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "egg", "gold" }
++local amounts: { any } = { 1, 1, 1, 2, 3, 7, 20, 0, -3, 0.5, NAN, math.huge, "1" }
++local function pick(t: { any }): any
++	return t[math.random(#t)]
++end
++local done: { [string]: number } = {}
++for round = 1, 200 do
++	local play = Inventory.new(if round % 2 == 0 then 5 else 4)
++	local came: { [string]: number }, went: { [string]: number } = {}, {}
++	local function count(t: { [string]: number }, id: string, by: number)
++		t[id] = (t[id] or 0) + by
++	end
++	for _ = 1, 300 do
++		local op, id, amount = math.random(8), pick(ids), pick(amounts)
++		local before = copy(play)
++		local worked = false
++		if op <= 2 then
++			local room = Inventory.room(play, id)
++			local fitted = Inventory.add(play, id, amount)
++			if fitted > 0 then
++				assert(fitted == math.min(amount, room))
++				count(came, id, fitted)
++				worked = true
++			end
++		elseif op == 3 then
++			if Inventory.remove(play, id, amount) then
++				count(went, id, amount)
++				worked = true
++			end
++		elseif op == 4 then
++			local dropped = Inventory.drop(play, id, amount)
++			if dropped > 0 then
++				count(went, id, dropped)
++				worked = true
++			end
++		elseif op == 5 and math.random(4) == 1 then
++			for lostId, lostCount in Inventory.wash(play) do
++				count(went, lostId, lostCount)
++				worked = true
++			end
++		elseif op == 6 then
++			local shipped = Inventory.deposit(play)
++			worked = shipped ~= nil and next(shipped) ~= nil
++		elseif op == 7 then
++			local cost: { [any]: any } = { [id] = amount }
++			cost[pick(ids)] = pick(amounts)
++			if Inventory.spend(play.banked, cost) then
++				for spentId, spentCount in cost do
++					count(went, spentId, spentCount)
++				end
++				worked = true
++			end
++		elseif op == 8 then
++			local loaded, faults = Inventory.load(Inventory.save(play), play.slots)
++			assert(loaded and #faults == 0)
++			play = loaded
++		end
++		if worked then
++			done[tostring(op)] = (done[tostring(op)] or 0) + 1
++		else
++			assert(same(before, play), "a refused request changed something")
++		end
++		assert(Inventory.slotsUsed(play) <= play.slots)
++		for _, known in ids do
++			local carried, stored = play.carried[known] or 0, play.banked[known] or 0
++			assert((came[known] or 0) == (went[known] or 0) + carried + stored, "items made or lost")
++			assert(carried >= 0 and stored >= 0 and carried % 1 == 0 and stored % 1 == 0)
++		end
++		for _, bag in { play.carried, play.banked } do
++			for held, total in bag do
++				assert(Inventory.isItem(held) and total > 0)
++			end
++		end
++	end
++end
++-- the random play really did reach every kind of change
++for _, op in { "1", "3", "4", "5", "6", "7" } do
++	assert((done[op] or 0) + (if op == "1" then done["2"] or 0 else 0) > 100, "operation rarely ran: " .. op)
++end
++
++print("inventory ok")
