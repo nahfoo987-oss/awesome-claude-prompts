@@ -3,7 +3,11 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum AgentRole: String, Codable, Sendable { case implementer, reviewer }
+public enum AgentRole: String, Codable, Sendable {
+    case implementer, reviewer
+    /// Writes tests from the task and the original files. Gets no tools and never sees the change.
+    case verifier
+}
 
 /// What Hive can rely on from a provider. `false` and nil mean Hive can't get it, not that the value is zero.
 public struct AgentCapabilities: Codable, Equatable, Sendable {
@@ -43,12 +47,12 @@ public struct CommandAdapter: AgentAdapter {
     public var participant: Participant { program == .claude ? .claude : .codex }
     public var capabilities: AgentCapabilities {
         switch program {
-        case .claude: AgentCapabilities(roles: [.implementer, .reviewer], resumesSessions: true, reportsTokens: true, reportsLimits: true, structuredReplies: true, isRemote: true)
-        case .codex: AgentCapabilities(roles: [.reviewer], resumesSessions: false, reportsTokens: true, reportsLimits: false, structuredReplies: true, isRemote: true)
+        case .claude: AgentCapabilities(roles: [.implementer, .reviewer, .verifier], resumesSessions: true, reportsTokens: true, reportsLimits: true, structuredReplies: true, isRemote: true)
+        case .codex: AgentCapabilities(roles: [.reviewer, .verifier], resumesSessions: false, reportsTokens: true, reportsLimits: false, structuredReplies: true, isRemote: true)
         }
     }
 
-    /// Codex features a reviewer has no use for. With them on, one tiny request measured 264,923 tokens; with them off, 1,624.
+    /// Codex features a reviewer has no use for. Measured first requests with a hosted model: 16,257 tokens with them on, 8,539 as a reviewer. With a local model name, 303,896 and 6,636.
     /// The shell is off because Codex's read-only sandbox can still read any file the user can.
     static let codexOff = ["apps", "plugins", "browser_use", "computer_use", "image_generation", "multi_agent", "view_image", "shell_tool", "unified_exec"]
 
@@ -59,7 +63,7 @@ public struct CommandAdapter: AgentAdapter {
                      "--permission-mode", r.role == .implementer ? "acceptEdits" : "dontAsk",
                      "--tools", r.role == .implementer ? "Read,Edit,Write,Glob,Grep" : "", "--json-schema", r.schema]
             if let model { a += ["--model", model] }
-            if let s = r.session { a += ["--resume", s] } else if r.role == .reviewer { a.append("--no-session-persistence") }
+            if let s = r.session { a += ["--resume", s] } else if r.role != .implementer { a.append("--no-session-persistence") }
             return a
         case .codex:
             var a = ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--no-subagents",

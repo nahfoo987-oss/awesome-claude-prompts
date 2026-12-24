@@ -52,6 +52,7 @@ final class AppModel {
 
     let hardware = Hardware()
     @ObservationIgnored let collab: CollabModel
+    @ObservationIgnored let abundance: AbundanceModel
     @ObservationIgnored private var monitor: HardwareMonitor!
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let transcripts: TranscriptStore
@@ -69,6 +70,7 @@ final class AppModel {
         let loaded = store.load()
         state = loaded ?? WorkspaceState()
         collab = CollabModel(home: home, maskSecrets: (loaded?.privacy ?? PrivacySettings()).maskSecrets)
+        abundance = AbundanceModel(home: home, collab: collab.store)
         historyRecords = history.records
         boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
         for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
@@ -96,6 +98,7 @@ final class AppModel {
         }
         await refreshModels()
         await collab.prepare(directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
+        abundance.prepare(claude: tool(.claude)?.path, directories: path + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory()), environment: environment)
         if let models { boot.append(BootLine(ok: true, text: "Ollama running, \(models.filter(\.isLocal).count) local models")) }
         else { boot.append(BootLine(ok: false, text: tool(.local) == nil ? "Ollama not found" : "Ollama isn’t running")) }
         await refreshGit()
@@ -195,6 +198,7 @@ final class AppModel {
 
     var windowTitle: String {
         if state.workspace == .swarm { return "Hive Terminal — Swarm // Conversations" }
+        if state.workspace == .abundance { return "Hive Terminal — Abundance // Context Microscope" }
         guard state.workspace == .shell else { return "Hive Terminal — Startup // Genesis" }
         guard let s = focusedSession else { return "Hive Terminal — Shell" }
         return "Hive Terminal — Shell // session 0x\(s.id.uuidString.prefix(4)) // \(s.title ?? s.label)"
@@ -211,8 +215,8 @@ final class AppModel {
     }
 
     @discardableResult
-    func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil, isPrivate: Bool = false) -> TerminalSession {
-        let pane = PaneState(launcher: launcher, directory: directory ?? newDirectory, isPrivate: isPrivate ? true : nil)
+    func open(_ launcher: LauncherID, in directory: String? = nil, input: String? = nil, isPrivate: Bool = false, profile: LaunchProfile? = nil) -> TerminalSession {
+        let pane = PaneState(launcher: launcher, directory: directory ?? newDirectory, isPrivate: isPrivate ? true : nil, profile: profile?.id == .full ? nil : profile)
         let tab = TabState(pane: pane)
         let at = state.tabs.firstIndex { $0.id == state.selectedTab }.map { $0 + 1 } ?? state.tabs.count
         var s = state
@@ -266,8 +270,16 @@ final class AppModel {
     private func start(_ s: TerminalSession) {
         guard s.status != .running else { return }
         if case .ended = s.status { s.view.feed(text: "\u{1b}[?1049l\u{1b}[!p\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\r\n") }
+        // Kept with the pane, so starting it again uses the same profile.
+        let profile = state.tabs.lazy.flatMap(\.panes).first { $0.id == s.id }?.profile
+        let have = abundance.store.inventory(s.launcher), plan = profile.map { ProfilePlan.make($0, for: s.launcher, inventory: have ?? AgentInventory()) } ?? .full
+        if let profile {
+            s.note("── \(profile.id.title) profile, this session only ──")
+            if have == nil, s.launcher == .claude { s.note("Your plugins aren’t known yet, so they stay on. Press Measure in Abundance first.") }
+            plan.notes.forEach(s.note)
+        }
         s.start(LaunchBuilder.spec(for: s.launcher, pane: s.id, directory: s.directory, environment: environment, version: version,
-                                   tool: s.launcher.family.flatMap { tool($0)?.path }))
+                                   tool: s.launcher.family.flatMap { tool($0)?.path }, plan: plan))
         guard privacy.saveHistory, !isPrivate(s.id) else { return }
         let record = SessionRecord(launcher: s.launcher, directory: s.directory,
                                    project: ProjectScanner.enclosing(s.directory)?.name, started: Date())
@@ -401,6 +413,11 @@ final class AppModel {
         var items = [PaletteItem(id: "shell", title: "New Shell", detail: "⌘T") { self.open(.shell) }]
         for l in [LauncherID.claude, .codex, .gemini] where agentState(l.family!).isReady {
             items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: projectName ?? "") { self.open(l) })
+            if l != .gemini {
+                for p in [ProfileID.minimal, .engineering, .research] {
+                    items.append(PaletteItem(id: "p\(p.rawValue)" + l.rawValue, title: "New \(l.title) Session: \(p.title)", detail: "lean start") { self.open(l, profile: LaunchProfile(p)) })
+                }
+            }
             items.append(PaletteItem(id: "s" + l.rawValue, title: "Split with \(l.title)") { self.split(.horizontal, launcher: l) })
         }
         for m in localModels {
@@ -414,6 +431,7 @@ final class AppModel {
             PaletteItem(id: "genesis", title: "Go to Genesis", detail: "⌥⌘1") { self.show(.genesis) },
             PaletteItem(id: "goshell", title: "Go to Shell", detail: "⌥⌘2") { self.show(.shell) },
             PaletteItem(id: "goswarm", title: "Go to Swarm", detail: "⌥⌘3") { self.show(.swarm) },
+            PaletteItem(id: "goabundance", title: "Go to Abundance", detail: "⌥⌘4") { self.show(.abundance) },
             PaletteItem(id: "newreview", title: "New Review Run", detail: projectName ?? "") { self.collab.composing = true; self.show(.swarm) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
             PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.toggleInstruments() },

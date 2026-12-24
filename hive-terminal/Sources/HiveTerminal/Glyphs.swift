@@ -78,6 +78,7 @@ struct WorkspaceGlyph: View, Equatable {
             case .genesis: ring(0.42); ring(0.14); line(0.5, 0, 0.5, 0.2); line(0.5, 0.8, 0.5, 1); line(0, 0.5, 0.2, 0.5); line(0.8, 0.5, 1, 0.5)
             case .shell: line(0.15, 0.25, 0.42, 0.5); line(0.42, 0.5, 0.15, 0.75); line(0.52, 0.78, 0.88, 0.78)
             case .swarm: for i in 0..<5 { for j in 0..<5 where abs(i - 2) + abs(j - 2) <= 2 { dot(0.1 + Double(i) * 0.2, 0.1 + Double(j) * 0.2) } }
+            case .abundance: for k in [0.12, 0.37, 0.63, 0.88] { line(0.05, k, 0.62, 0.5) }; line(0.62, 0.5, 0.95, 0.5)
             case .observatory: line(0.1, 0.9, 0.1, 0.5); line(0.37, 0.9, 0.37, 0.15); line(0.63, 0.9, 0.63, 0.4); line(0.9, 0.9, 0.9, 0.25)
             case .laboratory: line(0.38, 0.08, 0.38, 0.4); line(0.62, 0.08, 0.62, 0.4); line(0.38, 0.4, 0.12, 0.9); line(0.62, 0.4, 0.88, 0.9); line(0.12, 0.9, 0.88, 0.9)
             case .canvas: p.addRect(CGRect(x: 0.1 * s, y: 0.1 * s, width: 0.5 * s, height: 0.5 * s)); p.addRect(CGRect(x: 0.4 * s, y: 0.4 * s, width: 0.5 * s, height: 0.5 * s))

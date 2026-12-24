@@ -10,7 +10,8 @@ hive review --task TEXT [options]
     --check COMMAND              Test command. Hive runs it itself, on a separate copy
     --protect PATH               File the check always takes from the original version (repeatable)
     --implementer claude         Who writes the change
-    --reviewer codex|ollama:MODEL
+    --reviewer R             claude, codex, ollama:MODEL, none, or auto: whoever did well on known bugs (default)
+    --verifier claude|none   Writes tests from the task alone, unseen by the implementer (default claude)
     --rounds N                   At most N rounds (default 3)
 hive list                        Runs, newest first
 hive show ID [--full]            Conversation, checks and diff
@@ -75,11 +76,12 @@ func run(_ text: String?) async -> ReviewRun {
     guard found.count == 1 else { fail(found.isEmpty ? "No run starts with \(text)." : "More than one run starts with \(text).") }
     return found[0]
 }
+let searchPath = (environment["PATH"] ?? "").split(separator: ":").map(String.init) + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory())
+let abundance = Abundance(home: home, environment: environment, directories: searchPath)
 func short(_ r: ReviewRun) -> String { r.id.uuidString.prefix(8).lowercased() }
 
 func engine() async -> ReviewEngine {
-    let path = (environment["PATH"] ?? "").split(separator: ":").map(String.init) + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory())
-    do { return try await ReviewEngine.standard(store: store, home: home, directories: path, environment: environment) } catch { fail(error.localizedDescription) }
+    do { return try await ReviewEngine.standard(store: store, home: home, directories: searchPath, environment: environment) } catch { fail(error.localizedDescription) }
 }
 
 /// Prints events as they are stored, until the run stops. Ctrl-C stops the agents, and the run can continue later.
@@ -113,13 +115,21 @@ do {
         guard let task = options("--task").last else { fail("--task is needed\n\n" + usage) }
         let project = URL(fileURLWithPath: options("--project").last ?? FileManager.default.currentDirectoryPath).standardizedFileURL.path
         let check = options("--check").last ?? "", protect = options("--protect")
-        let implementer = Participant(rawValue: options("--implementer").last ?? "claude"), reviewer = Participant(rawValue: options("--reviewer").last ?? "codex")
+        let implementer = Participant(rawValue: options("--implementer").last ?? "claude"), asked = options("--reviewer").last ?? "auto"
+        let verifier = Participant(rawValue: options("--verifier").last ?? "claude")
         let rounds = options("--rounds").last.map { Int($0) ?? 0 } ?? 3
         guard words.isEmpty else { fail("Unknown option: \(words.joined(separator: " "))") }
         guard (1...8).contains(rounds) else { fail("--rounds is a number from 1 to 8") }
         guard let root = ProjectScanner.enclosing(project)?.path else { fail("\(project) isn’t in a Git repository.") }
         let e = await engine()
-        let r = try await e.start(ReviewRun(project: root, objective: task, check: check, protectedPaths: protect, implementer: implementer, reviewer: reviewer, maxRounds: rounds))
+        var reviewer = Participant(rawValue: asked)
+        if asked == "auto" {
+            let there = await e.available().filter { $0.capabilities.roles.contains(.reviewer) && $0.participant != implementer }.map(\.participant)
+            let pick = EvidenceRouter(candidates: there, records: await EvidenceStore(home: home).records()).reviewer(allowsRemote: true)
+            reviewer = pick.choice?.reviewer ?? .nobody
+            print("Reviewer: \(reviewer.title). \(pick.reason)")
+        }
+        let r = try await e.start(ReviewRun(project: root, objective: task, check: check, protectedPaths: protect, implementer: implementer, reviewer: reviewer, verifier: verifier == .nobody ? nil : verifier, maxRounds: rounds))
         await follow(r.id, e)
     case "list":
         for r in await store.runs() { print("\(short(r))  \(r.status.title)\(r.simulated == true ? " (simulated)" : "")  \((r.project as NSString).lastPathComponent)  \(r.objective.split(separator: "\n").first ?? "")") }
@@ -141,6 +151,11 @@ do {
         print("Saved. It’s delivered at the start of that agent’s next turn.")
     case "accept": let r = try await engine().accept(await run(words.first).id); print("\(r.statusDetail)\nCommit \(r.commit ?? "")\nTo merge it yourself: git merge \(r.branch)")
     case "reject": print(try await engine().reject(await run(words.first).id).statusDetail)
-    default: print(usage)
+    case "context": try await abundance.context()
+    case "launch": try await abundance.launch()
+    case "reviewers": await abundance.reviewers(await engine())
+    case "calibrate": try await abundance.calibrate(await engine())
+    case "compare": try await abundance.compare()
+    default: print(usage + "\n" + abundanceUsage)
     }
 } catch { fail(error.localizedDescription) }

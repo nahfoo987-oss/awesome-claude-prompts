@@ -1,11 +1,11 @@
 import Foundation
 
 public enum WorkspaceKind: String, Codable, CaseIterable, Sendable {
-    case genesis, shell, swarm, observatory, laboratory, canvas, atlas, compute, inspector
+    case genesis, shell, swarm, abundance, observatory, laboratory, canvas, atlas, compute, inspector
 
     public var title: String { rawValue.capitalized }
     /// Only these have a working implementation. The rest stay visibly unavailable.
-    public var isBuilt: Bool { self == .genesis || self == .shell || self == .swarm }
+    public var isBuilt: Bool { [.genesis, .shell, .swarm, .abundance].contains(self) }
 }
 
 public struct PaneState: Codable, Equatable, Sendable, Identifiable {
@@ -15,9 +15,11 @@ public struct PaneState: Codable, Equatable, Sendable, Identifiable {
     public var title: String?
     /// Nothing about a private pane is written to disk. Optional so older files still load.
     public var isPrivate: Bool?
+    /// How much of your setup an agent starts with. Nil is a plain launch.
+    public var profile: LaunchProfile?
 
-    public init(id: PaneID = UUID(), launcher: LauncherID, directory: String, title: String? = nil, isPrivate: Bool? = nil) {
-        self.id = id; self.launcher = launcher; self.directory = directory; self.title = title; self.isPrivate = isPrivate
+    public init(id: PaneID = UUID(), launcher: LauncherID, directory: String, title: String? = nil, isPrivate: Bool? = nil, profile: LaunchProfile? = nil) {
+        self.id = id; self.launcher = launcher; self.directory = directory; self.title = title; self.isPrivate = isPrivate; self.profile = profile
     }
 }
 

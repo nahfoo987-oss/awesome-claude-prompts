@@ -1,0 +1,94 @@
+import HiveCore
+import Observation
+
+/// What a session costs before it starts, and which reviewer has earned trust. Only measured or stored values.
+@MainActor @Observable
+final class AbundanceModel {
+    private(set) var readings: [ProfileID: ContextReading] = [:]
+    private(set) var inventory: AgentInventory?
+    private(set) var records: [ReviewerRecord] = []
+    private(set) var choice = "", trials: [ProfileTrial] = []
+    private(set) var measuring: ProfileID?
+    var problem: String?
+    var selected = ProfileID.engineering
+    var task = "" { didSet { if task != oldValue { suggest() } } }
+    var picks = TaskSelection() { didSet { if picks != oldValue { stale = true } } }
+    /// The words that led to a suggestion.
+    private(set) var reasons: [String] = []
+    /// The picks changed since the lean profiles were measured.
+    private(set) var stale = false
+
+    struct Used: Identifiable { let who: Participant; var spend = Spend(); var turns = 0; var id: String { who.rawValue } }
+    private(set) var used: [Used] = []
+
+    @ObservationIgnored let store: AbundanceStore
+    @ObservationIgnored private let evidence: EvidenceStore, collab: CollabStore
+    @ObservationIgnored private var environment: [String: String] = [:]
+    @ObservationIgnored var claude: String?
+
+    init(home: URL, collab: CollabStore) {
+        store = AbundanceStore(home: home); evidence = EvidenceStore(home: home); self.collab = collab
+    }
+    func prepare(claude: String?, directories: [String], environment: [String: String]) {
+        self.claude = claude; self.environment = environment.merging(["PATH": directories.joined(separator: ":")]) { $1 }
+    }
+    func load(reviewers: [Participant]) async {
+        for p in ProfileID.allCases where readings[p] == nil { readings[p] = store.reading(.claude, p) }
+        inventory = store.inventory(.claude); trials = store.trials()
+        records = await evidence.records()
+        choice = EvidenceRouter(candidates: reviewers, records: records).reviewer(allowsRemote: true).reason
+        var sums: [Participant: Used] = [:]
+        for run in await collab.runs() where run.simulated != true {
+            for e in await collab.events(run.id) {
+                switch e.kind {
+                case .usage:
+                    var u = sums[e.from] ?? Used(who: e.from)
+                    u.turns += 1; u.spend.add(TurnUsage(input: Int(e.facts["input"] ?? "") ?? 0, cachedInput: e.facts["cachedInput"].flatMap(Int.init), output: Int(e.facts["output"] ?? "") ?? 0))
+                    if let p = e.facts["listPriceUSD"].flatMap(Double.init) { u.spend.listPriceUSD = (u.spend.listPriceUSD ?? 0) + p }
+                    sums[e.from] = u
+                case .limits:
+                    if let v = e.facts["used"].flatMap(Double.init), let w = e.facts["window"] { sums[e.from, default: Used(who: e.from)].spend.windows = [LimitReading(window: w, used: v)] }
+                default: break
+                }
+            }
+        }
+        used = sums.values.sorted { $0.spend.input > $1.spend.input }
+    }
+
+    private func suggest() {
+        guard let inventory else { return }
+        let s = TaskSelector.suggest(task, from: inventory)
+        picks = s.selection; reasons = s.reasons
+    }
+    func toggle(_ server: String) {
+        if let i = picks.servers.firstIndex(of: server) { picks.servers.remove(at: i) } else { picks.servers.append(server) }
+    }
+
+    /// Asks Claude Code itself, once for each profile. This calls no model and uses no tokens, but it does start your servers.
+    func measure(in project: String) {
+        guard measuring == nil else { return }
+        guard let claude else { problem = "Claude Code wasn’t found, and it’s the only agent that reports this."; return }
+        problem = nil; measuring = .full
+        Task {
+            defer { measuring = nil }
+            do {
+                let scope = ContextMicroscope(claude: claude, environment: environment)
+                let full = try await scope.look(in: project)
+                try store.save(full); readings[.full] = full
+                let have = try await AgentInventory.claude(claude, environment: environment, reading: full)
+                try store.save(have, for: .claude); inventory = have
+                for p in [ProfileID.research, .engineering, .minimal] {
+                    measuring = p
+                    let r = try await scope.look(in: project, plan: .make(LaunchProfile(p, picks), for: .claude, inventory: have))
+                    try store.save(r); readings[p] = r
+                }
+                stale = false
+            } catch { problem = error.localizedDescription }
+        }
+    }
+    var profile: LaunchProfile { LaunchProfile(selected, selected == .full ? TaskSelection() : picks) }
+    func plan(for agent: LauncherID) -> ProfilePlan { .make(profile, for: agent, inventory: store.inventory(agent) ?? AgentInventory()) }
+    var warnings: [ContextWarning] {
+        readings[selected].map { ContextAdvisor.warnings($0, budget: ContextAdvisor.defaultBudget(selected), task: task) } ?? []
+    }
+}

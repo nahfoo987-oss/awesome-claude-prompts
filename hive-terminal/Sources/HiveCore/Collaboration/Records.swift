@@ -5,6 +5,7 @@ public struct Participant: RawRepresentable, Codable, Hashable, Sendable {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let you = Participant(rawValue: "you"), hive = Participant(rawValue: "hive")
+    public static let nobody = Participant(rawValue: "none")
     public static let claude = Participant(rawValue: "claude"), codex = Participant(rawValue: "codex")
     public static func local(_ model: String) -> Participant { Participant(rawValue: "ollama:" + model) }
 
@@ -19,6 +20,7 @@ public struct Participant: RawRepresentable, Codable, Hashable, Sendable {
         case .hive: "Hive"
         case .claude: "Claude Code"
         case .codex: "Codex"
+        case .nobody: "Nobody"
         default: localModel ?? rawValue
         }
     }
@@ -63,7 +65,7 @@ public struct Finding: Codable, Equatable, Sendable, Identifiable {
 }
 
 public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
-    public enum Phase: String, Codable, Sendable { case prepare, implement, check, review }
+    public enum Phase: String, Codable, Sendable { case prepare, implement, check, verify, review }
     public enum Status: String, Codable, Sendable {
         case running, interrupted, limited, failed, cancelled
         /// The check passed and the reviewer approved. Nothing is committed yet.
@@ -94,6 +96,8 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     /// Files whose original version is always used for the check, whatever the implementer did to them.
     public var protectedPaths: [String]
     public var implementer: Participant, reviewer: Participant
+    /// Writes tests from the task alone, without ever seeing the change. Nil in runs made before Hive had this.
+    public var verifier: Participant?
     public var maxRounds: Int
     /// True when the agents are test doubles. Shown wherever the run is shown.
     public var simulated: Bool?
@@ -101,6 +105,13 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     public var phase = Phase.prepare, status = Status.running, statusDetail = "", round = 1
     public var base = "", branch = "", worktree = "", gitDirectory = ""
     public var tree: String?, checkedTree: String?, checkPassed: Bool?, reviewedTree: String?
+    /// The independent tests, written once and used on every version.
+    public struct Tests: Codable, Equatable, Sendable {
+        public var path: String, command: String, evidence: EvidenceRef
+        /// Whether they fail on the original version. If they don't, passing them later shows nothing about the task.
+        public var failsBefore: Bool
+    }
+    public var tests: Tests?, verifiedTree: String?, verifyPassed: Bool?
     public var findings: [Finding] = []
     public var sessions: [String: String] = [:]
     public var commit: String?
@@ -108,9 +119,9 @@ public struct ReviewRun: Codable, Equatable, Sendable, Identifiable {
     public var owner: Int32?
 
     public init(project: String, objective: String, check: String, protectedPaths: [String] = [],
-                implementer: Participant, reviewer: Participant, maxRounds: Int = 3) {
+                implementer: Participant, reviewer: Participant, verifier: Participant? = nil, maxRounds: Int = 3) {
         self.project = project; self.objective = objective; self.check = check; self.protectedPaths = protectedPaths
-        self.implementer = implementer; self.reviewer = reviewer; self.maxRounds = maxRounds
+        self.implementer = implementer; self.reviewer = reviewer; self.verifier = verifier; self.maxRounds = maxRounds
     }
     /// Who may write to whom. Anything else is refused and logged.
     public func mayMessage(_ from: Participant, _ to: Participant) -> Bool {

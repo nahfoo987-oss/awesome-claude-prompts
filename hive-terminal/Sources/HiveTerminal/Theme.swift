@@ -28,6 +28,7 @@ enum Theme {
         case .genesis: champagne
         case .shell: c(0xD9DCE2)
         case .swarm: c(0xC9A8E0)
+        case .abundance: c(0x9FD8C4)
         case .observatory: c(0x7CC7E8)
         case .laboratory: c(0x86C9A4)
         default: ink
@@ -39,8 +40,8 @@ enum Theme {
     static func accent(_ family: AgentFamily?) -> SwiftUI.Color {
         switch family {
         case .claude: mint
-        case .codex: violet
-        case .gemini: amber
+        case .codex: amber
+        case .gemini: violet
         case .local: sky
         case nil: ink
         }

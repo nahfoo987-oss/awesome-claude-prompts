@@ -12,10 +12,11 @@ struct SwarmView: View {
             VStack(spacing: 12) {
                 if collab.composing || collab.run == nil { NewRun(model: model) }
                 else {
+                    SwarmFieldView(collab: collab).frame(maxWidth: .infinity, maxHeight: .infinity).layoutPriority(collab.focus == nil ? 1 : 0)
                     HStack(alignment: .top, spacing: 12) {
                         Exchange(collab: collab).layoutPriority(1).frame(minWidth: 340)
                         if collab.evidence != nil { EvidencePanel(collab: collab).frame(minWidth: 260, idealWidth: 380, maxWidth: 460) }
-                    }
+                    }.frame(minHeight: 210)
                     Decision(collab: collab)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -50,7 +51,8 @@ private struct RunContext: View {
                                 }.accessibilityElement(children: .combine)
                             }
                         }
-                        ForEach([run.implementer, run.reviewer], id: \.self) { AgentReadings(collab: collab, who: $0, role: $0 == run.implementer ? "implementer" : "reviewer") }
+                        ForEach([run.implementer, run.reviewer], id: \.self) { if $0 != .nobody { AgentReadings(collab: collab, who: $0, role: $0 == run.implementer ? "implementer" : "reviewer") } }
+                        if let v = run.verifier { AgentReadings(collab: collab, who: v, role: "verifier") }
                         section {
                             line("project", (run.project as NSString).lastPathComponent)
                             line("branch", run.branch.isEmpty ? "n/a" : run.branch)
@@ -94,7 +96,7 @@ private struct RunContext: View {
 
     private struct Step { let title: String, mark: String, detail: String, color: Color }
     private func steps(_ run: ReviewRun) -> [Step] {
-        let phases: [ReviewRun.Phase] = [.prepare, .implement, .check, .review], now = phases.firstIndex(of: run.phase)!
+        let phases: [ReviewRun.Phase] = [.prepare, .implement, .check, .verify, .review], now = phases.firstIndex(of: run.phase)!
         func step(_ i: Int, _ title: String, _ detail: String, bad: Bool = false) -> Step {
             let finished = [.readyForApproval, .accepted].contains(run.status) || i < now
             if finished || (i == now && run.status == .needsAttention) { return Step(title: title, mark: bad ? "✕" : "✓", detail: detail, color: bad ? Theme.red : Theme.mint) }
@@ -104,8 +106,10 @@ private struct RunContext: View {
         }
         let checked = run.check.isEmpty ? "none" : run.checkedTree == nil || run.checkedTree != run.tree ? "" : run.checkPassed == true ? "passed" : "failed"
         let reviewed = run.reviewedTree == nil || run.reviewedTree != run.tree ? "" : run.findings.contains { $0.severity == .blocking } ? "changes asked" : "\(run.findings.count) findings"
+        let verified = run.verifier == nil ? "none" : run.verifiedTree == nil || run.verifiedTree != run.tree ? "" : run.verifyPassed == true ? "passed" : "failed"
         return [step(0, "Separate worktree", ""), step(1, "Implement", "round \(run.round)"), step(2, "Independent check", checked, bad: checked == "failed"),
-                step(3, "Review", reviewed, bad: reviewed == "changes asked"),
+                step(3, "Tests from the task alone", verified, bad: verified == "failed"),
+                step(4, "Review", run.reviewer == .nobody ? "nobody" : reviewed, bad: reviewed == "changes asked"),
                 Step(title: "Your decision", mark: run.status == .accepted ? "✓" : run.status == .rejected ? "✕" : [.readyForApproval, .needsAttention].contains(run.status) ? "›" : "·",
                      detail: run.status.isOpen ? "" : run.status.title.lowercased(), color: run.status == .accepted ? Theme.mint : run.status == .rejected ? Theme.red : Theme.amber)]
     }
@@ -115,7 +119,7 @@ private struct RunContext: View {
 private struct AgentReadings: View {
     let collab: CollabModel, who: Participant, role: String
     var body: some View {
-        let t = collab.tally(who), working = collab.isWorking(who)
+        let t = collab.tally(who, verifying: role == "verifier"), working = collab.isWorking(who, verifying: role == "verifier")
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 AgentGlyph(family: who.family ?? .local, active: working || t.turns > 0).frame(width: 38, height: 38)
@@ -149,7 +153,11 @@ private struct Exchange: View {
     let collab: CollabModel
     var body: some View {
         if let run = collab.run {
-            let shown = collab.events.filter(Self.isShown)
+            let focus = collab.focus, shown = collab.events.filter { e in Self.isShown(e) && focus.map { collab.field.includes(e, $0, run) } ?? true }
+            VStack(alignment: .leading, spacing: 4) {
+            if focus != nil {
+                HStack { Caption(title(focus!), color: Theme.dim); Spacer(); Button("Show everything") { collab.focus = nil }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Theme.sky) }.padding(.trailing, 8)
+            }
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -160,6 +168,14 @@ private struct Exchange: View {
                 }
                 .onChange(of: shown.last?.id, initial: true) { _, id in if let id { scroll.scrollTo(id, anchor: .bottom) } }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+    private func title(_ s: SwarmField.Subject) -> String {
+        func who(_ seat: SwarmField.Seat) -> String { collab.field.nodes.first { $0.seat == seat }?.who.title ?? "" }
+        switch s {
+        case .node(let n): return "\(who(n)), sent and received"
+        case .path(let id): return collab.field.paths.first { $0.id == id }.map { "\(who($0.from)) to \(who($0.to))" } ?? ""
         }
     }
     static func isShown(_ e: CollabEvent) -> Bool {
@@ -377,16 +393,18 @@ private struct NewRun: View {
                     field("Protected") { TextField("", text: $c.protected, prompt: Text("Tests the implementer can’t change, separated by commas").foregroundColor(Theme.faint)).accessibilityLabel("Protected files") }
                     HStack(spacing: 16) {
                         Picker("Implementer", selection: $c.implementer) { ForEach(c.implementers, id: \.self) { Text($0.title).tag($0) } }.fixedSize()
-                        Picker("Reviewer", selection: $c.reviewer) { ForEach(c.reviewers, id: \.self) { Text($0.title).tag($0) } }.fixedSize()
+                        Picker("Reviewer", selection: $c.reviewer) { ForEach(c.reviewers, id: \.self) { Text($0.title).tag($0) }; Text("Nobody").tag(Participant.nobody) }.fixedSize()
+                        Picker("Tests by", selection: $c.verifier) { ForEach(c.verifiers, id: \.self) { Text($0.title).tag(Participant?.some($0)) }; Text("Nobody").tag(Participant?.none) }.fixedSize()
                         Stepper("At most \(c.rounds) rounds", value: $c.rounds, in: 1...8).fixedSize()
                     }.font(.system(size: 12)).foregroundStyle(Theme.dim)
                     Text(notice(c)).font(.system(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+                    if !c.advice.isEmpty { Text("Reviewer: \(c.advice)").font(.system(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
                     if let p = c.problem { Text(p).font(.system(size: 12)).foregroundStyle(Theme.red) }
                     HStack {
                         Spacer()
                         if c.run != nil { ActionButton("Cancel") { c.composing = false } }
                         ActionButton("Start", Theme.mint) { if let project { c.start(in: project) } }
-                            .disabled(project == nil || c.implementers.isEmpty || c.reviewers.isEmpty || c.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(project == nil || c.implementers.isEmpty || (c.reviewer == .nobody && c.verifier == nil) || c.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }.padding(16)
             }.frame(maxWidth: 640)
@@ -405,7 +423,8 @@ private struct NewRun: View {
         if c.implementers.isEmpty { return "Claude Code wasn’t found on this Mac. It’s the only implementer Hive can control so far." }
         let remote = c.capabilities(c.reviewer)?.isRemote == true
         return "Works in a separate Git worktree of the last commit, so uncommitted changes aren’t included or touched. \(c.implementer.title) can read and edit files there, and what it reads goes to its provider. "
-            + (remote ? "The diff and changed files also go to \(c.reviewer.title)’s provider. " : "The review stays on this Mac. ")
-            + "Both use your own sign-in and limits. Hive runs the check itself without network access. Nothing is committed until you accept, and Hive never merges."
+            + (c.reviewer == .nobody ? "" : remote ? "The diff and changed files also go to \(c.reviewer.title)’s provider. " : "The review stays on this Mac. ")
+            + (c.verifier.map { "\($0.title) writes tests from the task and the original files, without seeing the change. " } ?? "Nobody writes independent tests. ")
+            + "They use your own sign-in and limits. Hive runs the check itself without network access. Nothing is committed until you accept, and Hive never merges."
     }
 }

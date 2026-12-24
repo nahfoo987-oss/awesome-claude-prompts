@@ -122,9 +122,9 @@ public enum LaunchBuilder {
 
     /// Agents start through the login shell so they get the PATH the user configured.
     /// `tool` is the program discovery found, which may be outside that PATH or only reachable by an alias.
-    /// Only the plain interactive command is run: no approval or sandbox flags are ever added.
+    /// The plain interactive command, plus the options of a profile if you chose one. No approval or sandbox flags are ever added.
     public static func spec(for launcher: LauncherID, pane: PaneID, directory: String,
-                            environment base: [String: String], version: String, tool: String? = nil) -> ProcessSpec {
+                            environment base: [String: String], version: String, tool: String? = nil, plan: ProfilePlan = .full) -> ProcessSpec {
         let shell = loginShell(environment: base)
         let name = (shell as NSString).lastPathComponent
         var isDirectory: ObjCBool = false
@@ -134,7 +134,7 @@ public enum LaunchBuilder {
                                environment: environment(base: base, pane: pane, version: version))
         switch launcher {
         case .shell: return spec
-        case .claude, .codex, .gemini: spec.arguments = ["-i", "-c", "exec " + quote(tool ?? launcher.tool!)]
+        case .claude, .codex, .gemini: spec.arguments = ["-i", "-c", (["exec", quote(tool ?? launcher.tool!)] + plan.arguments.map(quote)).joined(separator: " ")]
         case .ollama(let model): spec.arguments = ["-i", "-c", "exec " + quote(tool ?? "ollama") + " run " + quote(model)]
         }
         return spec

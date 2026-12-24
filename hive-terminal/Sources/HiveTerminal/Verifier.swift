@@ -290,6 +290,10 @@ final class Verifier {
         let head = "#!/usr/bin/env python3\nimport json,sys\nprompt=sys.stdin.read()\ndef out(o): print(json.dumps(o),flush=True)\n"
         let claude = head + """
         import time
+        if "Write independent acceptance tests" in prompt:
+            t="import unittest\\nfrom stats import mean\\nclass T(unittest.TestCase):\\n    def test_pair(self): self.assertEqual(mean([2, 4]), 3)\\nunittest.main()\\n"
+            out({"type":"result","subtype":"success","is_error":False,"result":"","usage":{"input_tokens":400,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens":90},"structured_output":{"path":"test_independent.py","content":t,"command":"python3 test_independent.py"}})
+            sys.exit(0)
         later='--resume' in sys.argv
         out({"type":"system","subtype":"init","session_id":"stand-in","model":"stand-in","claude_code_version":"0"})
         out({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"stats.py"}}]}}); time.sleep(1.5)
@@ -322,7 +326,7 @@ final class Verifier {
         check("swarm: without runs the form opens", await until(5) { c.composing })
         var env = ProcessInfo.processInfo.environment; env["HIVE_SIMULATED_AGENTS"] = "1"
         await c.prepare(directories: [bin.path, "/usr/bin", "/bin", "/opt/homebrew/bin"], environment: env)
-        c.task = "Add mean(values) to stats.py"; c.check = "python3 test_stats.py"; c.protected = "test_stats.py"; c.implementer = .claude; c.reviewer = .codex
+        c.task = "Add mean(values) to stats.py"; c.check = "python3 test_stats.py"; c.protected = "test_stats.py"; c.implementer = .claude; c.reviewer = .codex; c.verifier = .claude
         let before = model.state.projectPath
         model.state.projectPath = project.path
         await shot("swarm-new")
@@ -331,16 +335,60 @@ final class Verifier {
         await shot("swarm-working")
         check("swarm: run finishes ready for approval", await until(60) { c.run?.status == .readyForApproval }, "\(c.run?.status.title ?? "no run"). \(c.run?.statusDetail ?? "") \(c.problem ?? "")")
         check("swarm: finding and answer were exchanged", c.events.contains { $0.kind == .review && $0.text.contains("ZeroDivisionError") } && c.events.contains { $0.kind == .report && $0.text.contains("R1.1 fixed") })
-        check("swarm: check ran in the sandbox", c.events.filter { $0.kind == .check }.count == 3 && c.events.filter { $0.kind == .check }.allSatisfy { $0.facts["sandboxed"] == "true" })
+        check("swarm: check ran in the sandbox", c.events.filter { $0.kind == .check && $0.facts["independent"] == nil }.count == 3 && c.events.filter { $0.kind == .check }.allSatisfy { $0.facts["sandboxed"] == "true" })
+        check("swarm: independent tests ran on the original and both versions", c.events.filter { $0.facts["independent"] == "true" }.map { $0.facts["passed"] } == ["false", "true", "true"] && c.run?.verifyPassed == true)
+        check("swarm: the picture shows who took part and what passed", c.field.nodes.count == 5 && c.field.paths.contains { $0.from == .reviewer && $0.to == .implementer && $0.tone == .agreement }, "\(c.field.paths.map(\.name))")
         check("swarm: marked as simulated", c.run?.simulated == true)
         check("swarm: evidence shows the version being approved", await until(3) { c.evidence?.title == "Round 2 diff" && c.evidenceText.contains { $0.contains("list(values)") } }, c.evidence?.title ?? "none")
         await shot("swarm-ready")
+        c.focus = .path(SwarmField.Seat.reviewer.rawValue * 10 + SwarmField.Seat.implementer.rawValue); await pause(0.4)
+        await shot("swarm-path"); c.focus = nil
         c.accept()
         check("swarm: accept commits to its own branch", await until(10) { c.run?.status == .accepted && c.run?.commit != nil }, c.run?.branch ?? "")
         let git = await Subprocess.run("/usr/bin/git", ["status", "--porcelain", "--branch"], directory: project.path)
         check("swarm: the project folder is untouched", git?.stdout == "## main\n" && !FileManager.default.fileExists(atPath: project.path + "/stats.py"), git?.stdout ?? "")
         await shot("swarm-accepted")
         model.state.projectPath = before
+        await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
+    }
+
+    /// The microscope against a stand-in that prints the real program's report format. Names and numbers in it are invented.
+    func abundanceChecks() async {
+        let bin = URL(fileURLWithPath: output).appendingPathComponent("abundance-bin"), claude = bin.appendingPathComponent("claude")
+        let script = """
+        #!/usr/bin/env python3
+        import json,sys
+        a=sys.argv[1:]
+        if 'plugin' in a: print(json.dumps([{"id":"kit@market","enabled":True}])); sys.exit(0)
+        lean='--settings' in a
+        def k(n): return f"{n/1000:.1f}k" if n>=1000 else str(n)
+        parts=[("System prompt",1800),("System tools",4700)] if lean else [("MCP tools",29800),("Messages",23800),("System tools",17300),("Skills",9800),("MCP server instructions",8600),("System prompt",3100),("Memory files",2400),("Custom agents",1900)]
+        t="## Context Usage\\n\\n**Model:** stand-in\\n**Tokens:** "+k(sum(n for _,n in parts))+" / 200k\\n\\n### Estimated usage by category\\n\\n| Category | Tokens | Percentage |\\n|---|---|---|\\n"
+        t+="".join(f"| {n} | {k(c)} | 1% |\\n" for n,c in parts)
+        if not lean:
+            t+="| MCP tools (deferred) | 412k | 1% |\\n\\n### MCP Tools\\n\\n| Tool | Server | Tokens |\\n|---|---|---|\\n"
+            for s,c,n in [("tide_charts",14,2100),("harbour_log",9,800),("star_atlas",22,640),("weather",3,410)]: t+="".join(f"| mcp__{s}__t{i} | {s} | {n} |\\n" for i in range(c))
+        print(json.dumps({"result":t}))
+        """
+        do {
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try script.write(to: claude, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+        } catch { check("abundance: stand-in", false, error.localizedDescription); return }
+        let a = model.abundance, real = a.claude
+        a.prepare(claude: claude.path, directories: [bin.path, "/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
+        await key("4", code: 21, [.command, .option])
+        check("Option-Command-4 shows Abundance", await until(3) { model.state.workspace == .abundance })
+        a.measure(in: "/tmp")
+        check("abundance: every profile is measured", await until(30) { a.measuring == nil && a.readings.count == 4 }, "\(a.readings.mapValues(\.total)) \(a.problem ?? "")")
+        a.selected = .full; await pause(0.4); await shot("abundance-full")
+        check("abundance: warns about servers", a.warnings.contains { $0.id == "servers" })
+        a.task = "Read the tide charts"
+        check("abundance: the task picks its server", a.picks.servers == ["tide_charts"], "\(a.picks.servers)")
+        a.selected = .engineering; await pause(0.4); await shot("abundance-lean")
+        let plan = a.plan(for: .claude)
+        check("abundance: a profile only adds launch options", !plan.arguments.isEmpty && !plan.arguments.contains("--permission-mode"))
+        a.task = ""; a.prepare(claude: real, directories: ["/usr/bin", "/bin", "/opt/homebrew/bin"], environment: ProcessInfo.processInfo.environment)
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
 
@@ -375,6 +423,7 @@ final class Verifier {
         check("sessions survive a workspace switch", await shows("still-16") && kept > 0 && session?.pid == kept)
 
         await swarmChecks()
+        await abundanceChecks()
 
         let stopped = model.open(.gemini)
         await until(6) { stopped.status != .running }

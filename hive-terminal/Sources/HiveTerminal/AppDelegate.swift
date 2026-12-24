@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ])
         menu("View", [
             item("Command Palette…", #selector(palette), "k"), sep(),
-            item("Genesis", #selector(goGenesis), "1", [.command, .option]), item("Shell", #selector(goShell), "2", [.command, .option]), item("Swarm", #selector(goSwarm), "3", [.command, .option]), sep(),
+            item("Genesis", #selector(goGenesis), "1", [.command, .option]), item("Shell", #selector(goShell), "2", [.command, .option]), item("Swarm", #selector(goSwarm), "3", [.command, .option]), item("Abundance", #selector(goAbundance), "4", [.command, .option]), sep(),
             item("Show Files", #selector(toggleFiles), "b"), item("Show Instruments", #selector(toggleInstruments), "i"), sep(),
             item("Bigger", #selector(bigger), "+"), item("Smaller", #selector(smaller), "-"), item("Actual Size", #selector(actualSize), "0"), sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], system: true),
@@ -231,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func goGenesis() { model.show(.genesis) }
     @objc private func goShell() { model.show(.shell) }
     @objc private func goSwarm() { model.show(.swarm) }
+    @objc private func goAbundance() { model.show(.abundance) }
     @objc private func toggleFiles() { model.state.filesVisible.toggle() }
     @objc private func toggleInstruments() { model.toggleInstruments() }
     @objc private func bigger() { model.changeFont(1) }

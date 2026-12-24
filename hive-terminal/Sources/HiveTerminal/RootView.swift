@@ -11,6 +11,7 @@ struct RootView: View {
             switch model.state.workspace {
             case .shell: ShellView(model: model)
             case .swarm: SwarmView(model: model)
+            case .abundance: AbundanceView(model: model)
             default: GenesisView(model: model)
             }
             if model.palette != nil {

@@ -8,6 +8,9 @@ final class CollabModel {
     private(set) var runs: [ReviewRun] = []
     private(set) var run: ReviewRun?
     private(set) var events: [CollabEvent] = []
+    private(set) var field = SwarmField.empty
+    /// The part of the picture being looked at. The conversation shows only what belongs to it.
+    var focus: SwarmField.Subject?
     private(set) var agents: [(who: Participant, can: AgentCapabilities)] = []
     private(set) var ready = false
     var composing = false
@@ -21,6 +24,9 @@ final class CollabModel {
     var protected = ""
     var implementer = Participant.claude
     var reviewer = Participant.codex
+    var verifier: Participant?
+    /// Why the evidence supports the reviewer that's picked, or doesn't.
+    private(set) var advice = ""
     var rounds = 3
 
     @ObservationIgnored let store: CollabStore
@@ -37,12 +43,16 @@ final class CollabModel {
             let e = try await ReviewEngine.standard(store: store, home: home, directories: directories, environment: environment)
             engine = e
             agents = await e.available().map { ($0.participant, $0.capabilities) }
-            if !reviewers.contains(reviewer), let first = reviewers.first { reviewer = first }
+            // Results on known bugs decide, not reputation. Without a proven reviewer, tests written from the task do the work.
+            let pick = EvidenceRouter(candidates: reviewers, records: await EvidenceStore(home: home).records()).reviewer(allowsRemote: true)
+            reviewer = pick.choice?.reviewer ?? .nobody; advice = pick.reason
+            verifier = verifiers.first
         } catch { problem = error.localizedDescription }
         ready = true
     }
     var implementers: [Participant] { agents.filter { $0.can.roles.contains(.implementer) }.map(\.who) }
     var reviewers: [Participant] { agents.filter { $0.can.roles.contains(.reviewer) && $0.who != implementer }.map(\.who) }
+    var verifiers: [Participant] { agents.filter { $0.can.roles.contains(.verifier) }.map(\.who) }
     func capabilities(_ p: Participant) -> AgentCapabilities? { agents.first { $0.who == p }?.can }
 
     // MARK: Showing runs
@@ -56,17 +66,17 @@ final class CollabModel {
     func reload() async {
         runs = await store.runs()
         let id = run?.id ?? runs.first?.id
-        if let id { await load(id) } else { run = nil; events = []; composing = true }
+        if let id { await load(id) } else { run = nil; events = []; field = .empty; composing = true }
     }
     func select(_ id: UUID) {
-        composing = false; evidence = nil; evidenceText = []; newestDiff = nil
+        composing = false; evidence = nil; evidenceText = []; newestDiff = nil; focus = nil
         Task { await load(id); follow() }
     }
     private func load(_ id: UUID) async {
         guard let r = try? await store.run(id) else { return }
         let e = await store.events(id)
         if run?.id != id { evidence = nil; evidenceText = []; newestDiff = nil }
-        run = r; events = e
+        run = r; events = e; field = SwarmField(r, e)
         if let i = runs.firstIndex(where: { $0.id == id }) { runs[i] = r } else { runs.insert(r, at: 0) }
         // Follows the newest diff, so the version shown is the one a decision is about, until you pick something else.
         if let latest = e.last(where: { $0.kind == .change && !$0.evidence.isEmpty })?.evidence.first, latest != newestDiff {
@@ -110,7 +120,7 @@ final class CollabModel {
     func start(in project: String) {
         let paths = protected.split(whereSeparator: { $0 == "," || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let request = ReviewRun(project: project, objective: task, check: check.trimmingCharacters(in: .whitespaces), protectedPaths: paths,
-                                implementer: implementer, reviewer: reviewer, maxRounds: rounds)
+                                implementer: implementer, reviewer: reviewer, verifier: verifier, maxRounds: rounds)
         act { e in
             self.run = try await e.start(request)
             self.composing = false; self.task = ""; self.evidence = nil; self.evidenceText = []; self.newestDiff = nil
@@ -133,9 +143,12 @@ final class CollabModel {
     // MARK: Readings, all from the record
 
     struct Tally { var turns = 0, input = 0, cached: Int?, output = 0, seconds = 0.0, listPrice: Double?, model: String?, limit: String?, latest: String? }
-    func tally(_ p: Participant) -> Tally {
-        var t = Tally()
+    func tally(_ p: Participant, verifying: Bool = false) -> Tally {
+        var t = Tally(), other = false
         for e in events where e.from == p {
+            // One agent can have two parts in a run. Each part's readings stay apart.
+            if let r = e.facts["role"] { other = (r == AgentRole.verifier.rawValue) != verifying }
+            if other { continue }
             switch e.kind {
             case .usage:
                 t.turns += 1; t.input += Int(e.facts["input"] ?? "") ?? 0; t.output += Int(e.facts["output"] ?? "") ?? 0
@@ -151,7 +164,8 @@ final class CollabModel {
         }
         return t
     }
-    func isWorking(_ p: Participant) -> Bool {
-        run?.status == .running && events.last { $0.from == p && ($0.kind == .agentStarted || $0.kind == .agentEnded) }?.kind == .agentStarted
+    func isWorking(_ p: Participant, verifying: Bool = false) -> Bool {
+        let last = events.last { $0.from == p && ($0.kind == .agentStarted || $0.kind == .agentEnded) }
+        return run?.status == .running && last?.kind == .agentStarted && (last?.facts["role"] == AgentRole.verifier.rawValue) == verifying
     }
 }
