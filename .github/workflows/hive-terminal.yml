@@ -14,16 +14,26 @@ defaults:
     working-directory: hive-terminal
 jobs:
   test:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, macos-15, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Machine
         run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; xcodebuild -version; swift --version
       - name: Build
-        run: swift build --build-tests 2>&1 | tee build.log | grep -E 'error|warning: |Compiling HiveTerminal|Build' ; exit ${PIPESTATUS[0]}
+        run: |
+          set +e
+          swift build --build-tests > build.log 2>&1; r=$?
+          grep -E 'error|warning: |Build' build.log | sort -u | head -80; exit $r
       - name: Unit tests
-        run: swift test --skip-build 2>&1 | tail -40; exit ${PIPESTATUS[0]}
+        run: |
+          set -o pipefail
+          swift test --skip-build 2>&1 | tail -40
       - name: Install the real agent CLIs
         run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli 2>&1 | tail -5
       - name: Drive the app
@@ -43,12 +53,14 @@ jobs:
           P
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: verify, path: hive-terminal/out }
+        with: { name: verify-${{ matrix.os }}, path: hive-terminal/out }
   release:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Bundle
         run: scripts/bundle.sh
       - name: Measure
