@@ -98,4 +98,7 @@ The special helper abilities above are ideas for later. In this pass give looks,
 - `src/shared/Sounds.luau` lists every sound: free Creator Store audio by Pro Sound Effects and APM Music.
 - Boats and plants are sculpted too. `Kit.place` leaves a marker, `src/client/Scenery.client.luau` draws, sways and floats
   them, and `Kit.simple` holds the plain versions used when meshes are not allowed. `src/shared/Meshes.luau` builds all meshes.
-- Not redone yet: loot, the anvil, the wreck, rocks. They are still plain parts or terrain.
+- The six finds and the wreck are sculpted (`driftwood` ... `wreck` in `art/sculpt.py`). A piece's name picks its material:
+  `metal`, `gem` (glass), `glow` and `runes` (neon), anything else is painted. The wreck's hidden walls are in
+  `World.luau` (`wreck`) and follow the same curves: change both together.
+- Not redone yet: the anvil, rocks, and the other two landmarks (fallen columns, drowned guardian).

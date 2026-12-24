@@ -571,6 +571,58 @@ function simple.coral(parent, cf, scale, hex)
 	end
 end
 simple.fan = simple.coral
+-- the finds and the wreck, plain
+local function find(core: Instance, item: string, cf: CFrame)
+	if item == "driftwood" then
+		for i = -1, 1 do
+			cyl(core, 0.35, 3.4, cf * CFrame.new(i * 0.3, -0.7 + i * 0.2, 0) * CFrame.Angles(0, i, 1.45), "C2AA8A", M.Wood).CanCollide = false
+		end
+	elseif item == "brass" then
+		for i = 0, 7 do -- a lost gear
+			trim(core, Vector3.new(0.6, 0.6, 2.6), cf * CFrame.new(0, -0.2, 0) * CFrame.Angles(0.5, 0, 0) * CFrame.Angles(0, i * math.pi / 8, 0), C.brass, M.Metal)
+		end
+		cyl(core, 1, 0.5, cf * CFrame.new(0, -0.2, 0) * CFrame.Angles(0.5, 0, 0), C.brass, M.Metal).CanCollide = false
+	elseif item == "rope" then
+		for i = 0, 3 do
+			cyl(core, 1.2 - i * 0.12, 0.4, cf * CFrame.new(0, -1.2 + i * 0.36, 0), if i % 2 == 0 then C.sand else "C2A878", M.Fabric).CanCollide = false
+		end
+	elseif item == "shell" then
+		for i = -3, 3 do
+			trim(core, Vector3.new(0.4, 2.2, 0.6), cf * CFrame.new(0, -1.2, 0) * CFrame.Angles(-0.5, 0, i * 0.32) * CFrame.new(0, 1.1, 0), if i % 2 == 0 then C.coralPale else C.plaster, M.Marble)
+		end
+	else -- saltglass and tidestone stand up as crystals
+		for i = 0, 4 do
+			trim(core, Vector3.new(0.6, 2.4 - i * 0.3, 0.6), cf * CFrame.Angles(0, i * 1.26, 0) * CFrame.new(0, -0.3 - i * 0.1, 0.45) * CFrame.Angles(0.4, 0.8, 0), if item == "saltglass" then "8FE3DA" else "8F7BE0", M.Neon)
+		end
+	end
+end
+for _, item in { "driftwood", "brass", "saltglass", "rope", "shell", "tidestone" } do
+	simple[item] = function(parent: Instance, cf: CFrame, _: number, _: string)
+		find(parent, item, cf * CFrame.new(0, 1.4, 0))
+	end
+end
+function simple.wreck(folder, hull, _, _)
+	part(folder, Vector3.new(2, 2, 44), hull * CFrame.new(0, 0.8, 0), C.timber, M.Wood)
+	for i = 0, 8 do
+		local z = -20 + i * 5
+		local wide = 7.5 * math.sqrt(1 - (z / 26) ^ 2)
+		for _, side in { -1, 1 } do
+			local ribs = if (i + side) % 4 == 0 then 2 else 4
+			for k = 0, ribs - 1 do
+				local a = -1.35 + k * 0.5
+				part(folder, Vector3.new(1, wide * 0.62, 1.1), hull * CFrame.new(side * math.cos(a) * wide * 1.15, wide * 1.2 + math.sin(a) * wide * 1.2, z) * CFrame.Angles(0, 0, side * a), C.timber, M.Wood)
+			end
+		end
+	end
+	for k = 0, 2 do
+		part(folder, Vector3.new(0.5, 1.6, 30), hull * CFrame.new(-6.8 - k * 0.7, 2.6 + k * 1.7, -2) * CFrame.Angles(0, 0, 0.35), C.timberPale, M.WoodPlanks)
+	end
+	part(folder, Vector3.new(1.6, 24, 1.6), hull * CFrame.new(3, 11, 3) * CFrame.Angles(0, 0, -0.35), C.timberPale, M.Wood)
+	-- what is left of the sail
+	for i, size in { Vector3.new(0.15, 11, 5), Vector3.new(0.15, 6, 3) } do
+		Kit.wedge(folder, size, hull * CFrame.new(6.6, 14 - i * 1.5, 3 - i * 4 + 3.4) * CFrame.Angles(0, 0, -0.35), C.plasterWarm, M.Fabric).CanCollide = false
+	end
+end
 Kit.simple = simple
 
 return Kit

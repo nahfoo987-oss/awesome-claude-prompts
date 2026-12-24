@@ -118,7 +118,7 @@ local GLOW: { [string]: string } = {
 	rope = "FFE3A8", shell = "FFC0AC", tidestone = "B9A4FF", egg = "FFC24A",
 }
 
--- Each find has its own shape. The returned part carries the prompt.
+-- Each find has its own sculpted shape. The returned part carries the prompt.
 local function find(folder: Instance, item: string, cf: CFrame): Part
 	local size = if item == "egg" then Vector3.new(3.4, 4.4, 3.4) else Vector3.new(2.4, 2, 2.4)
 	local core = trim(folder, size, cf, GLOW[item])
@@ -136,27 +136,8 @@ local function find(folder: Instance, item: string, cf: CFrame): Part
 		for i = 0, 6 do
 			egg(core, Vector3.new(1.6, 0.8, 2.6), cf * CFrame.Angles(0, i * 0.9, 0) * CFrame.new(0, -1.2, 1.7), C.leaf, M.Grass)
 		end
-	elseif item == "driftwood" then
-		for i = -1, 1 do
-			cyl(core, 0.35, 3.4, cf * CFrame.new(i * 0.3, -0.7 + i * 0.2, 0) * CFrame.Angles(0, i, 1.45), "C2AA8A", M.Wood).CanCollide = false
-		end
-	elseif item == "brass" then
-		for i = 0, 7 do -- a lost gear
-			trim(core, Vector3.new(0.6, 0.6, 2.6), cf * CFrame.new(0, -0.2, 0) * CFrame.Angles(0.5, 0, 0) * CFrame.Angles(0, i * math.pi / 8, 0), C.brass, M.Metal)
-		end
-		cyl(core, 1, 0.5, cf * CFrame.new(0, -0.2, 0) * CFrame.Angles(0.5, 0, 0), C.brass, M.Metal).CanCollide = false
-	elseif item == "rope" then
-		for i = 0, 3 do
-			cyl(core, 1.2 - i * 0.12, 0.4, cf * CFrame.new(0, -1.2 + i * 0.36, 0), if i % 2 == 0 then C.sand else "C2A878", M.Fabric).CanCollide = false
-		end
-	elseif item == "shell" then
-		for i = -3, 3 do
-			trim(core, Vector3.new(0.4, 2.2, 0.6), cf * CFrame.new(0, -1.2, 0) * CFrame.Angles(-0.5, 0, i * 0.32) * CFrame.new(0, 1.1, 0), if i % 2 == 0 then C.coralPale else C.plaster, M.Marble)
-		end
-	else -- saltglass and tidestone stand up as crystals
-		for i = 0, 4 do
-			trim(core, Vector3.new(0.6, 2.4 - i * 0.3, 0.6), cf * CFrame.Angles(0, i * 1.26, 0) * CFrame.new(0, -0.3 - i * 0.1, 0.45) * CFrame.Angles(0.4, 0.8, 0), if item == "saltglass" then "8FE3DA" else "8F7BE0", M.Neon)
-		end
+	else
+		Kit.place(core, item, cf * CFrame.new(0, -1.4, 0) * CFrame.Angles(0, cf.X * 1.7 + cf.Z, 0), 1.1)
 	end
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromHex(GLOW[item])
@@ -179,6 +160,37 @@ local function coral(folder: Instance, cf: CFrame, s: number, random: Random)
 	Kit.place(folder, if random:NextInteger(1, 3) == 1 then "fan" else "coral", cf * CFrame.Angles(0, random:NextNumber(0, 6), 0), s * 1.25, hex)
 end
 
+-- The wreck is drawn from art/sculpt.py; these hidden walls follow the same curves, with the same breach
+-- on the +X side, so players can walk into her hold and climb the fallen boards to the stern deck.
+-- Returns the best spot on that deck.
+local function wreck(folder: Instance, hull: CFrame): Vector3
+	Kit.place(folder, "wreck", hull, 1)
+	local function solid(size: Vector3, cf: CFrame)
+		local p = part(folder, size, hull * cf, C.timber)
+		p.Transparency = 1
+		p.CastShadow = false
+	end
+	local function wide(u: number): number
+		return if u > 0 then 7.2 * (1 - u ^ 2.4) ^ 0.8 else 7.2 * (1 - 0.32 * (-u) ^ 2.2)
+	end
+	for i = -6, 5 do
+		local u0, u1 = i / 6, (i + 1) / 6
+		local x0, x1 = wide(u0) * 0.92, wide(u1) * 0.92
+		for _, side in { -1, 1 } do
+			if side < 0 or u1 <= -0.33 or u0 >= 0.33 then
+				local turn = math.atan2(side * (x1 - x0), 3.5)
+				local length = math.sqrt((x1 - x0) ^ 2 + 3.5 ^ 2)
+				solid(Vector3.new(0.8, 9.5, length + 0.4), CFrame.new(side * (x0 + x1) / 2, 5, (u0 + u1) / 2 * 21) * CFrame.Angles(0, turn, 0))
+			end
+		end
+	end
+	solid(Vector3.new(10, 12, 0.8), CFrame.new(0, 6, -21)) -- the stern
+	solid(Vector3.new(9.6, 0.4, 11), CFrame.new(0, 6.15, -15.2)) -- its deck
+	solid(Vector3.new(2.9, 0.4, 10.4), CFrame.new(-0.05, 3.42, -5.5) * CFrame.Angles(math.atan2(5.75, 8.6), 0, 0)) -- the way up
+	solid(Vector3.new(1.6, 22, 1.6), CFrame.new(-1.3, 11, 2.3) * CFrame.Angles(-0.1, 0, 0.115)) -- the mast
+	return (hull * CFrame.new(1.5, 7.8, -17)).Position
+end
+
 -- Three hand-seeded seabed layouts: the same layout number always looks the same.
 function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	local folder = Instance.new("Folder")
@@ -193,6 +205,8 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		return CFrame.new(random:NextNumber(-90, 90), y, random:NextNumber(58, 170))
 	end
 
+	-- the landmark goes here; boulders keep out of its way
+	local lx, lz = ({ -48, 44, 0 })[number], ({ 105, 100, 132 })[number]
 	local rocks: { Layout.Rock } = {}
 	local function rock(x: number, z: number, r: number)
 		terrain:FillBall(Vector3.new(x, r * 0.15, z), r, if random:NextInteger(1, 3) == 1 then M.Limestone else M.Rock)
@@ -200,6 +214,12 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	end
 	for _ = 1, 13 do
 		local cf, r = somewhere(0), random:NextNumber(3, 6)
+		for _ = 1, 40 do
+			if (cf.X + r * 0.5 - lx) ^ 2 + (cf.Z - lz) ^ 2 > (25 + r * 2) ^ 2 then
+				break
+			end
+			cf = somewhere(0)
+		end
 		rock(cf.X, cf.Z, r)
 		rock(cf.X + r * 1.1, cf.Z + random:NextNumber(-3, 3), r * 0.75)
 		Kit.place(folder, "kelp", CFrame.new(cf.X + r * 0.3, r * 0.98, cf.Z - r * 0.3), r * 0.24)
@@ -227,30 +247,10 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	end
 
 	-- one landmark each: a wreck, a fallen colonnade with a great compass, a drowned guardian
-	local lx, lz = ({ -48, 44, 0 })[number], ({ 105, 100, 132 })[number]
+	local stern: Vector3? = nil
 	table.insert(rocks, { x = lx, z = lz, size = 24 })
 	if number == 1 then
-		local hull = CFrame.new(lx, -0.6, lz) * CFrame.Angles(0, 0.5, 0) * CFrame.Angles(0, 0, 0.14)
-		part(folder, Vector3.new(2, 2, 44), hull * CFrame.new(0, 0.8, 0), C.timber, M.Wood)
-		for i = 0, 8 do
-			local z = -20 + i * 5
-			local wide = 7.5 * math.sqrt(1 - (z / 26) ^ 2)
-			for _, side in { -1, 1 } do
-				local ribs = if (i + side) % 4 == 0 then 2 else 4
-				for k = 0, ribs - 1 do
-					local a = -1.35 + k * 0.5
-					part(folder, Vector3.new(1, wide * 0.62, 1.1), hull * CFrame.new(side * math.cos(a) * wide * 1.15, wide * 1.2 + math.sin(a) * wide * 1.2, z) * CFrame.Angles(0, 0, side * a), C.timber, M.Wood)
-				end
-			end
-		end
-		for k = 0, 2 do
-			part(folder, Vector3.new(0.5, 1.6, 30), hull * CFrame.new(-6.8 - k * 0.7, 2.6 + k * 1.7, -2) * CFrame.Angles(0, 0, 0.35), C.timberPale, M.WoodPlanks)
-		end
-		part(folder, Vector3.new(1.6, 24, 1.6), hull * CFrame.new(3, 11, 3) * CFrame.Angles(0, 0, -0.35), C.timberPale, M.Wood)
-		-- what is left of the sail
-		for i, size in { Vector3.new(0.15, 11, 5), Vector3.new(0.15, 6, 3) } do
-			Kit.wedge(folder, size, hull * CFrame.new(6.6, 14 - i * 1.5, 3 - i * 4 + 3.4) * CFrame.Angles(0, 0, -0.35), C.plasterWarm, M.Fabric).CanCollide = false
-		end
+		stern = wreck(folder, CFrame.new(lx, -0.6, lz) * CFrame.Angles(0, 0.5, 0) * CFrame.Angles(0, 0, 0.1))
 	elseif number == 2 then
 		for i = 0, 6 do
 			local a = i / 7 * math.pi * 2
@@ -297,10 +297,10 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	end
 
 	local spots: { Spot } = {}
-	local function loot(item: string)
-		local cf = somewhere(1.4)
+	local function loot(item: string, at: CFrame?)
+		local cf = at or somewhere(1.4)
 		for _ = 1, 40 do
-			if Layout.clear(cf.X, cf.Z, rocks) then
+			if at or Layout.clear(cf.X, cf.Z, rocks) then
 				break
 			end
 			cf = somewhere(1.4)
@@ -315,7 +315,9 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		table.insert(spots, { part = core, item = item })
 	end
 	for i = 1, 18 do
-		loot(materials[(i - 1) % #materials + 1])
+		local item = materials[(i - 1) % #materials + 1]
+		-- one of the tidestones waits up on the wreck, for whoever dares the climb
+		loot(item, if stern and i == 18 then CFrame.new(stern) else nil)
 	end
 	loot("egg")
 	return folder, spots

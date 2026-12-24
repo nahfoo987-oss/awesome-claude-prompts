@@ -24,7 +24,11 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
   should show inside the hull. You should be able to stand in one.
 - Plants: trees, bushes, hanging flowers, window boxes, wall weed, kelp and coral. Nearby ones sway. Coral should be pink,
   orange or gold; if it is all white, the tint is not reaching the mesh.
-- About 4,400 parts plus 176 sculpted pieces (roughly 320,000 triangles). Measure frame rate on a phone before adding more.
+- Finds: driftwood bundle, brass gears, glass crystals, rope coil with a red float, sea snail, tidestone with violet
+  runes that glow. They should sit on the sand and vanish when taken.
+- The wreck (first tide of every three): walk in through the torn side, up the fallen boards and onto the stern deck, where
+  a tidestone waits. Check nothing invisible blocks the breach, the hull stops you elsewhere, and the lantern glows.
+- About 4,200 parts plus 195 sculpted pieces (roughly 380,000 triangles). Measure frame rate on a phone before adding more.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
 This run was on the old block-out, before Saltmere Harbour and the new interface. The rules are the same, but

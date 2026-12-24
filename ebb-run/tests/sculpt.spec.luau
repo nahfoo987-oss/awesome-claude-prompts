@@ -25,7 +25,7 @@ for _, id in { "skimmer", "bellcrab", "lampfin", "mudpup", "egg" } do
 end
 
 -- boats and plants: leaves are drawn on both sides, so only size and sound data are checked
-for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan" } do
+for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan", "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "wreck" } do
 	local total = 0
 	for _, piece in require("../src/shared/Sculpts/" .. id) do
 		local mesh = Sculpt.unpack(piece)
@@ -35,6 +35,7 @@ for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "
 		end
 		total += piece.faces
 	end
-	assert(total <= 9000, id .. " is too heavy to repeat around the town")
+	-- there is only ever one wreck
+	assert(total <= (if id == "wreck" then 15000 else 9000), id .. " is too heavy to repeat around the town")
 end
 print("sculpt ok")

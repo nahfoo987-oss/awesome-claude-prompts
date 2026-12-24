@@ -1,4 +1,4 @@
-"""Sculpts the four tidal creatures, the egg, the boats and the plants from smooth shapes, paints them, and writes
+"""Sculpts the four tidal creatures, the egg, the boats, plants, finds and wreck from smooth shapes, paints them, and writes
 src/shared/Sculpts/<id>.luau (read by the game) and assets/<id>.glb (for importing by hand).
 Units are studs, Y is up, creatures face +Z. Usage: python art/sculpt.py [id ...]
 Needs: numpy scikit-image fast-simplification trimesh"""
@@ -522,7 +522,202 @@ def fan():
 
 PLANTS = {"cypress": lambda: cypress(), "cypressfar": lambda: cypress(130, 1.3), "posy": posy, "bush": lambda: bush(False), "bloom": lambda: bush(True), "trail": lambda: trail(False), "trailbloom": lambda: trail(True), "kelp": kelp, "weed": weed, "coral": coral, "fan": fan,
           "boat": lambda: boat("2F7F8C", "E2A93B"), "boatred": lambda: boat("B8583C", "2F6E7C"), "boatsail": lambda: boat("2B5F86", "D9573F", True)}
-ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS}
+# ---- finds: each stands on the sand at y = 0 and reads by outline alone ----
+def driftwood():
+    s = Sculpt(); a, b, c = hexa("D2BFA0"), hexa("B79F80"), hexa("C6B08E")
+    s.add(path([(-1.7, .3, -.1), (-.7, .42, .15), (.3, .38, -.05), (1.2, .62, .1), (1.75, 1.15, .0)], (.2, .3, .32, .24, .09), 14), a, .1)
+    s.add(path([(-1.3, .75, .5), (-.3, .62, .3), (.6, .75, -.3), (1.5, .55, -.8)], (.1, .25, .24, .12), 12), b, .06)
+    s.add(path([(-1.35, .35, -.75), (-.4, .55, -.35), (.5, .42, .4), (1.2, .28, 1.0)], (.13, .26, .22, .1), 12), c, .06)
+    s.add(limb((.8, .5, .05), (1.0, 1.35, -.35), .15, .05), a, .12).add(limb((-.8, .45, .1), (-1.25, 1.2, .25), .16, .05), a, .12).add(limb((-.5, .6, -.35), (-.7, 1.05, -.8), .11, .04), c, .1)
+    for i in range(3): s.add(ring((-.08 + i * .13, .55, .0), .6, .075, 0), ROPE * (1 - .12 * (i % 2)), .03)
+    s.add(limb((.18, 1.1, .1), (.5, .95, .55), .06, .05), ROPE, .04)
+    s.bump = lambda p: .022 * np.sin(p[..., 1] * 34 + p[..., 2] * 22 + 2.5 * np.sin(p[..., 0] * 2.3)) * (p[..., 0] != 9)
+    return {"body": (s.mesh((-2.1, -.05, -1.3), (2.1, 1.6, 1.4), 3000, .04), (0, 0, 0))}
+
+def cog(c, R, th, teeth, M):
+    c = A(*c)
+    def f(p):
+        q = (p - c) @ M; r = np.hypot(q[..., 0], q[..., 2]); a = np.arctan2(q[..., 2], q[..., 0]); y = np.abs(q[..., 1])
+        edge = R * (.93 + .1 * np.clip(np.sin(a * teeth) * 2.6, -1, 1)); rim = np.maximum(np.maximum(r - edge, R * .66 - r), y - th)
+        hub = np.maximum(np.maximum(r - R * .27, R * .11 - r), y - th * 1.5); w = np.abs(((a / (2 * np.pi) * 5) % 1) - .5) * 2 * np.pi / 5 * r
+        return np.minimum(np.minimum(rim, hub), np.maximum(np.maximum(w - R * .075, y - th * .6), np.maximum(r - R * .8, R * .2 - r)))
+    return f
+
+def brass():
+    s = Sculpt(); s.add(cog((-.1, 1.0, 0), 1.3, .17, 12, rot(1.12, .25, .12)), BRASS * 1.12); s.add(cog((1.15, .3, .75), .68, .15, 9, rot(.25, .4, .3)), hexa("C9803E"), .01)
+    s.add(limb((-.75, .42, -.95), (.55, .3, .95), .1, .1), BRASS * .9, .03)
+    def paint(v, n, c): return mix(mix(c * (1 + .25 * np.clip(n[:, 1:2], 0, 1)), VERD, (noise(v, 4, 4) - .25) * 2.4), hexa("8C7A62"), (.22 - v[:, 1]) * 5)
+    s.paint = paint
+    return {"metal": (s.mesh((-1.7, -.15, -1.4), (2.1, 2.5, 1.7), 4200, .036), (0, 0, 0))}
+
+def crystal(base, d, r, L, low, high, twist=0):
+    """a six-sided crystal with flat faces, clear at the tip and deep at the root"""
+    base, d = A(*base), A(*d); d /= np.linalg.norm(d); x = np.cross(d, A(.2, .1, 1)); x /= np.linalg.norm(x); y = np.cross(d, x); out = []
+    ring_ = lambda h, q: [base + d * h + q * r * (np.cos(twist + k * np.pi / 3) * x + np.sin(twist + k * np.pi / 3) * y) for k in range(6)]
+    a, b, tip = ring_(0, .8), ring_(L * .74, 1), base + d * L + x * r * .25
+    for k in range(6):
+        j = (k + 1) % 6; g = .82 + .3 * (k % 3) / 2; m = (low + high) / 2 * g
+        out.append(quad(a[k], a[j], b[j], b[k], [low * g, low * g, m, m])); n = np.cross(b[j] - b[k], tip - b[k]); n /= np.linalg.norm(n)
+        out.append((np.stack([b[k], b[j], tip]), np.array([(0, 1, 2)]), np.tile(n, (3, 1)), np.minimum(1, np.stack([m * 1.1, m * 1.1, high * (.9 + .1 * (k % 2))]))))
+    return join(*out)
+
+def saltglass():
+    lo, hi = hexa("2E9C98"), hexa("D9FFF6"); rng = np.random.default_rng(4)
+    gems = [crystal((0, .15, 0), (.08, 1, .05), .42, 2.6, lo, hi), crystal((.5, .1, .2), (.55, 1, .25), .3, 1.75, lo, hi, .4), crystal((-.5, .1, .1), (-.6, 1, .1), .32, 1.95, lo, hi, .8),
+            crystal((.05, .1, .55), (.05, .8, .75), .25, 1.35, lo, hi, .2), crystal((.1, .1, -.5), (.2, .9, -.7), .28, 1.5, lo, hi, .6), crystal((-.55, .1, .55), (-.7, .6, .7), .18, .95, lo, hi), crystal((.75, .05, -.3), (.9, .5, -.35), .17, .95, lo, hi, .3)]
+    s = Sculpt()
+    for i in range(13): a = i * GR; q = .25 + .75 * (i / 13) ** .5; s.add(ball((np.cos(a) * q, .06, np.sin(a) * q), (rng.uniform(.2, .34), rng.uniform(.14, .3), rng.uniform(.2, .34))), hexa("F2ECE0") if i % 3 else hexa("DCCDB4"), .08)
+    return {"gem": (join(*gems), (0, 0, 0)), "body": (s.mesh((-1.5, -.1, -1.5), (1.5, .6, 1.5), 900, .05), (0, 0, 0))}
+
+def twine(P, r, rings, twist=5.5, m=9):
+    """laid rope: three strands twisting round each other, dark in the grooves"""
+    from scipy.interpolate import CubicSpline
+    P = A(*P); u = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; t = np.linspace(0, u[-1], rings); cs = CubicSpline(u, P); c = cs(t); d = cs(t, 1); d /= np.linalg.norm(d, axis=1, keepdims=True)
+    x = np.cross(d, A(.05, 1, .03)); x /= np.linalg.norm(x, axis=1, keepdims=True); y = np.cross(d, x); q = np.arange(m) * 2 * np.pi / m
+    lay = np.cos(3 * (q[None] - 0) + t[:, None] * twist); n = np.cos(q)[None, :, None] * x[:, None] + np.sin(q)[None, :, None] * y[:, None]
+    V = c[:, None] + n * (r * (1 + .1 * lay))[..., None]; C = np.clip(ROPE * 1.12 * (.74 + .26 * lay)[..., None], 0, 1); a = np.arange((rings - 1) * m).reshape(-1, m); b = np.roll(a, -1, 1)
+    F = np.concatenate([np.stack([a, b, b + m], -1), np.stack([a, b + m, a + m], -1)]).reshape(-1, 3); V, n, C = V.reshape(-1, 3), n.reshape(-1, 3), C.reshape(-1, 3)
+    if np.sum(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]) * n[F[:, 0]]) < 0: F = F[:, ::-1]
+    return join((V, F, n, C), *[(lambda b_: (b_.vertices * r * 1.12 + e, b_.faces, b_.vertices.copy(), np.tile(ROPE * .8, (len(b_.vertices), 1))))(trimesh.creation.icosphere(subdivisions=1)) for e in (c[0], c[-1])])
+
+def rope():
+    P = []
+    for i in range(49): t = i / 48; a = t * 4 * 2 * np.pi; q = 1.02 - .2 * t + .05 * np.sin(a * 1.7); P.append((np.cos(a) * q, .2 + t * 1.0, np.sin(a) * q))
+    P += [(1.1, 1.05, .7), (1.5, .4, .95), (1.75, .2, 1.4), (1.3, .19, 1.75), (.7, .19, 1.6)]
+    c = Sculpt(); c.add(ball((-.05, 1.2, 0), (.62, .58, .62)), hexa("D9583C"), .02).add(ring((-.05, 1.2, 0), .61, .06), CREAM, .02).add(ring((-.05, 1.84, 0), .13, .05, 0), hexa("6E5A4B"), .03)  # a net float
+    return {"body": (join(twine(P, .19, 230), c.mesh((-.8, .5, -.8), (.8, 2.2, .8), 900, .045)), (0, 0, 0))}
+
+def shell():
+    """a big spired sea snail, lying on its side with the pink mouth showing"""
+    s = Sculpt(); M = rot(.3, .55, 1.15); turns, n = 5.2, 130; at = lambda p: M @ A(*p) + A(.75, .74, 0); prev = None
+    for i in range(n + 1):  # every turn is the last one scaled up, as in a real shell
+        t = i / n; a = t * turns * 2 * np.pi; g = .58 ** ((1 - t) * turns); q = (at((np.cos(a) * .5 * g, 2.5 * (1 - g), np.sin(a) * .5 * g)), .6 * g)
+        if prev is not None: s.add(limb(prev[0], q[0], prev[1], q[1]), hexa("C4644A") if i % 13 < 4 else CREAM, .04 * g + .004)
+        if i % 13 == 2 and t > .5: o = A(np.cos(a), .55, np.sin(a)); o /= np.linalg.norm(o); s.add(ball(q[0] + M @ o * q[1] * .92, .17 * g + .02), hexa("B5533D"), .1 * g)
+        prev = q
+    a = turns * 2 * np.pi; mouth = at((np.cos(a) * .5, 0, np.sin(a) * .5)); out = M @ A(-np.sin(a), -.2, np.cos(a)); s.carve(ball(mouth + out * .5, (.46, .46, .46)), hexa("F0909A"))
+    m = s.mesh((-2.6, -.5, -1.7), (2.6, 2.6, 1.9), 5200, .04); m[0][:, 1] -= m[0][:, 1].min() + .08
+    return {"body": (m, (0, 0, 0))}
+
+def tidestone():
+    """a sea-smoothed standing stone; the tide is drawn on it in light"""
+    s = Sculpt(); s.add(ball((0, 1.1, 0), (.92, 1.45, .6), rot(0, 0, .1)), hexa("5A5474"), .1).add(ball((-.75, .2, .45), (.5, .36, .42)), hexa("4A4660"), .12).add(ball((.7, .14, -.35), (.45, .3, .4)), hexa("4A4660"), .1)
+    s.bump = lambda p: .035 * noise(p, 4, 8); s.paint = lambda v, n, c: mix(mix(c, hexa("8E86B4"), (n[:, 1] - .2) * .9), MOSS * .8, (.45 - v[:, 1] + .25 * noise(v, 5, 2)) * 2)
+    stone = s.mesh((-1.5, -.3, -1.1), (1.4, 2.8, 1.2), 2600, .045); runes = []
+    def lay(pts, sg):
+        z = np.linspace(1.2, 0, 500); hit = []
+        for x, y in pts:
+            d = s.dist(np.stack([np.full(500, x), np.full(500, y), sg * z], 1)); hit.append((x, y, sg * (z[np.argmax(d < 0)] + .015)))
+        for i in range(len(hit) - 1): runes.append(lambda_mesh(A(*hit[i]), A(*hit[i + 1]), .055, .055, hexa("FFFFFF"), 6))
+    for sg in (1, -1):
+        lay([(np.cos(t) * (.05 + .062 * t), 1.62 + np.sin(t) * (.05 + .062 * t)) for t in np.linspace(0, 7.6, 26)], sg)
+        for k in range(2): lay([(x, .95 - k * .26 + .07 * np.sin(x * 9 + k)) for x in np.linspace(-.5 + .06 * k, .55 - .06 * k, 16)], sg)
+    return {"body": (stone, (0, 0, 0)), "runes": (join(*runes), (0, 0, 0))}
+
+# ---- the wreck: 44 studs, bow toward +Z, her side torn open at +X ----
+# World.luau repeats `wide`, `rise` and the breach for the hidden walls players bump into: change both together.
+def wreck():
+    rng = np.random.default_rng(21); H = 21.0; out, metal, glow = [], [], []
+    wide = lambda u: 7.2 * (max(0, 1 - u ** 2.4) ** .8 if u > 0 else 1 - .32 * abs(u) ** 2.2) + .12
+    rise = lambda u: 8.2 + (3.4 * u * u if u > 0 else 4.6 * abs(u) ** 2.4); foot = lambda u: 6.0 * u ** 7 if u > 0 else .8 * abs(u) ** 5
+    def pt(u, v, sx, off=0.): return A(sx * (wide(u) + off) * v ** .42, foot(u) + (rise(u) - foot(u)) * v ** 1.15, u * H * (1 + .06 * v * (u > 0)))
+    old, pale, dark, teal, gold = map(hexa, ("7D6753", "9C856A", "4B3F36", "3C8086", "C79A45")); N = 13
+    def tint(base, y, w):
+        c = base * w; k = np.clip((3.4 - y) / 3.4, 0, 1); return np.clip(c * (1 - .38 * k) + A(.10, .15, .08) * k * .6, 0, 1)
+    def plank(sx, k, us, base):
+        """one run of planking, thick enough to have edges, splintered at both ends"""
+        v0, v1 = k / N, (k + .95) / N; e0, e1 = rng.uniform(-.02, .02, 2); w = rng.uniform(.84, 1.14); T = .3
+        for i in range(len(us) - 1):
+            a, b = us[i], us[i + 1]; al = a + (e0 if i == 0 else 0); bl = b + (e1 if i == len(us) - 2 else 0); al, bl = np.clip([al, bl], -1, 1)
+            o = [pt(al, v0, sx, .1), pt(bl, v0, sx, .1), pt(b, v1, sx), pt(a, v1, sx)]; q = [pt(al, v0, sx, .1 - T), pt(bl, v0, sx, .1 - T), pt(b, v1, sx, -T), pt(a, v1, sx, -T)]
+            ww = w * (1 + .05 * np.sin(i * 2.3 + k)); co = [tint(base, p[1], ww * g) for p, g in zip(o, (.72, .72, 1.05, 1.05))]; ci = [tint(old, p[1], ww * .72) for p in q]
+            fs = [(o, co, A(sx, 0, 0)), (q, ci, A(-sx, 0, 0)), ([o[3], o[2], q[2], q[3]], [co[2] * 1.05] * 4, A(0, 1, 0)), ([o[0], o[1], q[1], q[0]], [co[0] * .6] * 4, A(0, -1, 0))]
+            if i == 0: fs.append(([o[0], o[3], q[3], q[0]], [pale * .95] * 4, A(0, 0, -1)))
+            if i == len(us) - 2: fs.append(([o[1], o[2], q[2], q[1]], [pale * .95] * 4, A(0, 0, 1)))
+            for P, C, want in fs:
+                if np.cross(P[2] - P[0], P[3] - P[1]) @ want < 0: P, C = P[::-1], C[::-1]
+                out.append(quad(*P, C))
+    grid = np.linspace(-1, 1, 25)
+    def gone(sx, k, u):
+        v = k / N
+        if sx > 0 and -.36 + .1 * np.sin(k * 2.1) < u < .26 + .1 * np.sin(k * 1.7 + 1): return True  # the great breach
+        if sx < 0 and v > .5 and .05 - .12 * np.sin(k * 3) < u < .42 + .1 * np.sin(k * 2): return True
+        if v > .84 and u > -.5 and np.sin(k * 5 + u * 17 + sx) > -.2: return True
+        return np.sin(k * 12.9 + round(u * 12) * 78.2 + sx * 3.1) > .93
+    for sx in (1, -1):
+        for k in range(N):
+            base = teal if k == 9 else gold * .9 if k == 10 else pale if k > 10 else old; run = []
+            for i in range(24):
+                if gone(sx, k, (grid[i] + grid[i + 1]) / 2):
+                    if len(run) > 1: plank(sx, k, run, base)
+                    run = []
+                else: run = run or [grid[i]]; run.append(grid[i + 1])
+            if len(run) > 1: plank(sx, k, run, base)
+        for i, u in enumerate(np.linspace(-.92, .86, 15)):  # ribs, snapped at different heights
+            hi = 1.0 if (i * 7 + sx) % 5 else .62; hi = min(hi, rng.uniform(.55, .95)) if sx > 0 and -.36 < u < .26 else hi
+            vs = np.linspace(.02, hi, 7); out.append(rod([pt(u, v, sx, -.5) for v in vs], np.linspace(.42, .27, 7), dark * 1.25, 9, 5)); p = pt(u, hi, sx, -.5); out.append(lambda_mesh(p, p + A(sx * .1, .75, .12), .24, .03, pale, 5))
+    out.append(rod([(0, .1, -H), (0, 0, 0), (0, .3, H * .7), (0, 3.2, H * .97), (0, 8.4, H * 1.08), (0, 13.2, H * 1.13)], (.6, .6, .6, .55, .5, .36), dark * 1.2, 22, 7))  # keel and stem
+    out.append(rod([(0, 10.8, H * 1.02), (0, 14.6, H * 1.42)], (.42, .24), old, 2, 7)); p = A(0, 14.6, H * 1.42); out.append(lambda_mesh(p, p + A(.1, .5, .9), .22, .02, pale, 5))
+    # stern: a wide flat back with three windows
+    zs = -H; row = np.linspace(.03, 1, 13)
+    for i in range(12):
+        a, b = pt(-1, row[i], 1), pt(-1, row[i + 1], 1); w = rng.uniform(.85, 1.1); base = teal if i in (6, 10) else old
+        for l, r in ([(-1, 1)] if not 7 <= i <= 9 else [(-1, -.74), (-.42, -.16), (.16, .42), (.74, 1)]):
+            for z, nz, f in ((zs - .15, -1, 1), (zs + .2, 1, .7)):
+                P = [A(a[0] * l, a[1], z), A(a[0] * r, a[1], z), A(b[0] * r, b[1] - .05, z), A(b[0] * l, b[1] - .05, z)]; P = P if nz > 0 else P[::-1]; out.append(quad(*P, tint(base, a[1], w * f), A(0, 0, nz)))
+    y7, y10 = pt(-1, row[7], 1), pt(-1, row[10], 1); mx = (y7[0] + y10[0]) / 2
+    for x in (-.58, 0, .58):
+        h = y10[1] - y7[1]; c = A(x * mx, y7[1] + h / 2, zs - .2)
+        for dx in (-.16, 0, .16): out.append(box(c + A(dx * mx, 0, 0), (.22 if dx else .12, h + .3, .3), gold if dx else dark))
+        for dy in (-.5, .5): out.append(box(c + A(0, dy * h, 0), (mx * .38, .24, .34), gold))
+    out.append(rod([(-pt(-1, 1, 1)[0], pt(-1, 1, 1)[1], zs), (0, pt(-1, 1, 1)[1] + .9, zs - .1), (pt(-1, 1, 1)[0], pt(-1, 1, 1)[1], zs)], (.3, .36, .3), gold, 9, 6))
+    # rails that survive on the stern quarter
+    for sx in (1, -1): out.append(rod([pt(u, 1, sx, -.1) + A(0, .1, 0) for u in (-1, -.8, -.6, -.44)], (.24,) * 4, dark * 1.4, 8, 6))
+    # stern deck, broken off at the front, and the fallen boards that lead up to it
+    deck = 6.2; half = lambda z: wide(z / H) * ((deck - foot(z / H)) / (rise(z / H) - foot(z / H))) ** (.42 / 1.15)
+    for i in range(15):
+        x = -6.3 + i * .9; reach = -9.4 + 1.1 * np.sin(i * 2.7); inside = [z for z in np.linspace(-20.6, reach, 40) if abs(x) + .95 < half(z)]
+        if len(inside) > 6: out.append(box((x, deck, (inside[0] + reach) / 2), (.84, .3, reach - inside[0]), old * rng.uniform(.95, 1.25)))
+    for z in (-18.5, -14.5, -10.6): out.append(box((0, deck - .45, z), (half(z) * 2 - .7, .6, .6), dark * 1.1))
+    a, b = A(0, .55, -1.2), A(0, deck + .1, -9.8); L = np.linalg.norm(b - a); R = rot(np.arctan2(b[1] - a[1], a[2] - b[2]))
+    for x in (-1.05, -.05, .95): out.append(box((a + b) / 2 + A(x, 0, 0), (.9, .26, L + rng.uniform(0, .8)), pale * rng.uniform(.85, 1.05), R))
+    for t in np.linspace(.12, .9, 6): out.append(box(a + (b - a) * t + A(-.05, .2, 0), (2.8, .14, .3), dark * 1.3, R))
+    for z in (1.5, 7.5, 12.5): out.append(rod([(-wide(z / H) * .93, 6.6, z), (0, 6.9, z), (wide(z / H) * (.93 if z > 5 else .25), 6.5 if z > 5 else 6.2, z)], (.32,) * 3, dark * 1.2, 5, 5))
+    # mast: snapped, with a yard hanging and what is left of the sail
+    m0, m1 = A(0, .2, 3.4), A(-2.6, 22.5, 1.2); out.append(rod([m0, (m0 + m1) / 2 + A(-.15, 0, 0), m1], (.85, .72, .5), old * 1.05, 9, 9))
+    for k in range(5): q = k * 1.26; e = m1 + A(np.cos(q), 0, np.sin(q)) * .3; out.append(lambda_mesh(e - A(0, .4, 0), e + A(np.cos(q) * .15, 1.1 + .7 * (k % 2), np.sin(q) * .15), .24, .02, pale * 1.1, 5))
+    for t in (.3, .62, .86): c = m0 + (m1 - m0) * t; out.append(lambda_mesh(c, c + A(-.03, .45, 0), .9 - .3 * t, .9 - .3 * t, dark, 9))
+    y0, y1 = A(-2.2, 20.6, -7.2), A(-1.5, 16.4, 10.6); out.append(rod([y0, y1], (.26, .3), old, 5, 7)); SAIL, STAIN = hexa("E6D8BA"), hexa("B79E78")
+    for i in range(26):  # cloth in torn strips, two of them faded teal
+        t0, t1 = i / 26, (i + 1.04) / 26
+        if i in (9, 10, 17): continue
+        drop = (8.4 - 3 * abs(np.sin(i * 1.3)) - (5 if i in (8, 11, 16, 18) else 0) - abs(i - 13) * .16); s_ = np.linspace(0, 1, 8); belly = 1.7 * np.sin(np.pi * np.clip(s_ * .85, 0, 1))
+        def edge(t, sk): return np.stack([y0[0] + (y1[0] - y0[0]) * t + belly * (.7 + .3 * np.sin(np.pi * t)) + .12 * np.sin(s_ * 9 + t * 60), y0[1] + (y1[1] - y0[1]) * t - drop * s_ * sk, y0[2] + (y1[2] - y0[2]) * t + .25 * s_ * np.sin(i)], 1)
+        base = hexa("7FAFAE") if 11 <= i <= 15 else SAIL; out.append(strip(edge(t0, 1), edge(t1, 1 - .12 * (i % 3)), base * (.93 + .07 * (i % 2)), STAIN))
+    for a, b in ((m1 - A(0, 1.5, 0), pt(-.45, 1, 1)), (m1 - A(0, 1.5, 0), pt(-.55, 1, -1)), (m1 - A(0, 1.5, 0), pt(-.3, .95, -1)), (m1 - A(0, 1, 0), A(0, 14.2, H * 1.38)), (y1, y1 + A(.4, -9, 1.2))):
+        mid = (a + b) / 2 - A(0, 1.2, 0); out.append(rod([a, mid, b], (.09,) * 3, ROPE * .75, 8, 4))
+    # the top of the mast lies in the sand outside the breach
+    out.append(rod([(9.5, .45, -9), (12.5, .55, 2.5), (13.2, .5, 9)], (.5, .45, .3), old, 7, 8)); out.append(rod([(9.6, .7, 3.6), (15.4, .35, 1.2)], (.2, .2), dark * 1.2, 3, 6))
+    for i in range(9): z = -9 + i * 2.3; out.append(box((8.6 + 2.4 * np.sin(i * 2.4), .16, z), (.8, .2, rng.uniform(2, 4.5)), pale * rng.uniform(.75, 1), rot(.05, rng.uniform(-1.2, 1.2), .1)))
+    for i in range(70):  # barnacles low on the hull
+        sx = 1 if i % 2 else -1; u = rng.uniform(-.95, .8); v = rng.uniform(.03, .4)
+        if gone(sx, int(v * N), u): continue
+        p = pt(u, v, sx, .05); d = A(sx * .8, .3, 0); out.append(lambda_mesh(p, p + d * rng.uniform(.2, .38), rng.uniform(.18, .32), .09, hexa("D8CFBB") * rng.uniform(.85, 1), 6))
+    for i in range(46):  # weed hanging off the planks and beams
+        sx = 1 if i % 2 else -1; u = rng.uniform(-.98, .9); v = rng.choice([.38, .54, .7, .77]); p = pt(u, v, sx, .22); L = rng.uniform(1, 3)
+        if gone(sx, int(v * N), u): continue
+        z = np.linspace(0, 1, 6); P = np.stack([p[0] + sx * .12 * np.sin(z * 3) - sx * .3 * z, p[1] - L * z, p[2] + .2 * np.sin(z * 5 + i)], 1); w = (.2 * np.sin(np.pi * np.linspace(.15, .97, 6)) ** .6)[:, None] * A(.1, 0, 1); out.append(strip(P + w, P - w, hexa("4C5A30"), hexa(("8A9A45", "6E7F3A")[i % 2])))
+    # an anchor against the bow, and a stern lantern nobody admits to lighting
+    a0 = A(6.6, 1.0, 16.5); top = A(4.4, 6.4, 17.4); iron = hexa("5A5148"); metal.append(rod([a0, top], (.26, .2), iron, 4, 8)); cross = A(.4, 0, 1); cross /= np.linalg.norm(cross); up = (top - a0) / np.linalg.norm(top - a0)
+    metal.append(rod([a0 + cross * 2.3 + up * 1.7, a0 + cross * 1.3 + up * .3, a0, a0 - cross * 1.3 + up * .3, a0 - cross * 2.3 + up * 1.7], (.1, .26, .32, .26, .1), iron, 13, 8)); sd = np.cross(cross, up); metal.append(rod([top - up * .8 + sd * 1.6, top - up * .8 - sd * 1.6], (.16, .16), iron, 2, 7))
+    q = np.linspace(0, 2 * np.pi, 11); metal.append(join(*[lambda_mesh(top + up * .45 + .5 * (np.cos(q[i]) * up + np.sin(q[i]) * cross), top + up * .45 + .5 * (np.cos(q[i + 1]) * up + np.sin(q[i + 1]) * cross), .1, .1, iron, 6) for i in range(10)]))
+    L0 = A(0, pt(-1, 1, 1)[1] + 1.0, zs - .1); metal.append(lambda_mesh(L0 - A(0, .2, 0), L0 + A(0, .7, 0), .16, .16, iron, 6)); metal.append(lambda_mesh(L0 + A(0, .7, 0), L0 + A(0, .95, 0), .75, .75, gold, 8)); metal.append(lambda_mesh(L0 + A(0, 2.3, 0), L0 + A(0, 3.1, 0), .85, .1, gold, 8))
+    for k in range(4): d = A(np.cos(k * 1.571), 0, np.sin(k * 1.571)) * .62; metal.append(lambda_mesh(L0 + d + A(0, .9, 0), L0 + d + A(0, 2.35, 0), .07, .07, iron, 5))
+    glow.append(lambda_mesh(L0 + A(0, .95, 0), L0 + A(0, 2.3, 0), .46, .46, CREAM, 8))
+    fix = lambda m: (m[0], m[1], m[2], np.clip(m[3], 0, 1)); return {"body": (fix(join(*out)), (0, 0, 0)), "metal": (fix(join(*metal)), (0, 0, 0)), "glow": (fix(join(*glow)), (0, 0, 0))}
+
+FINDS = {"driftwood": driftwood, "brass": brass, "saltglass": saltglass, "rope": rope, "shell": shell, "tidestone": tidestone, "wreck": wreck}
+ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS, **FINDS}
 
 def pack(m):
     v, f, n, c = m; lo, hi = v.min(0), v.max(0); assert len(v) < 65536

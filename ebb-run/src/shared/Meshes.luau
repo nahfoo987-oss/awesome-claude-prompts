@@ -9,6 +9,9 @@ local sculpts = script.Parent:WaitForChild("Sculpts")
 local Meshes = {}
 export type Limb = { part: BasePart, name: string, pivot: CFrame, rest: CFrame }
 
+-- what a piece is made of, by its name; anything else is painted
+local LOOK = { glow = Enum.Material.Neon, runes = Enum.Material.Neon, gem = Enum.Material.Glass, metal = Enum.Material.Metal }
+
 local templates: { [string]: { Limb } | false } = {}
 local building: { [string]: boolean } = {}
 
@@ -48,8 +51,13 @@ local function buildLimb(piece: any): Limb
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Color = Color3.new(1, 1, 1)
-	part.Material = if piece.name == "glow" then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	if piece.name == "glow" then
+	part.Material = (LOOK :: any)[piece.name] or Enum.Material.SmoothPlastic
+	if piece.name == "runes" then
+		part.Color = Color3.fromHex("B08CFF")
+	elseif piece.name == "gem" then
+		part.Transparency = 0.12
+		part.Reflectance = 0.08
+	elseif piece.name == "glow" then
 		part.Color = Color3.fromHex("FFC45E")
 		local light = Instance.new("PointLight")
 		light.Color = Color3.fromHex("FFC873")

@@ -1,5 +1,5 @@
 --!strict
--- Draws the sculpted boats and plants wherever the server left a "Scenery" marker, sways the plants
+-- Draws the sculpted boats, plants, finds and wreck wherever the server left a "Scenery" marker, sways the plants
 -- nearby and floats the boats when the sea comes in.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -54,7 +54,9 @@ local function draw(item: Instance)
 			local part = limb.part:Clone() :: BasePart
 			local middle = (limb.pivot * limb.rest).Position * scale
 			part.Size *= scale
-			part.Color = marker.Color
+			if part.Material ~= Enum.Material.Neon then
+				part.Color = marker.Color -- lights keep their own colour
+			end
 			part.CFrame = home * CFrame.new(middle)
 			part.Parent = model
 		end
