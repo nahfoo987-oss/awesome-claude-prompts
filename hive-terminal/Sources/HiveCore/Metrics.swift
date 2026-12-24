@@ -20,7 +20,10 @@ public struct RingBuffer<Element>: Sequence {
 
 /// Every field is measured. Anything the system won't report stays nil.
 public struct HardwareSample: Sendable, Equatable {
-    public enum Pressure: Int, Sendable { case normal = 1, warning = 2, critical = 4 }
+    public enum Pressure: Int, Sendable {
+        case normal = 1, warning = 2, critical = 4
+        public var name: String { switch self { case .normal: "normal"; case .warning: "warning"; case .critical: "critical" } }
+    }
     public var date: Date
     public var cpu: Double?            // 0...1 across all cores
     public var cores: [Double]         // 0...1 each

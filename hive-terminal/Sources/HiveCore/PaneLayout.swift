@@ -19,7 +19,7 @@ public struct LayoutRect: Equatable, Sendable {
     public var midY: Double { y + height / 2 }
 }
 
-public struct Divider: Equatable, Sendable {
+public struct PaneDivider: Equatable, Sendable {
     public let splitID: UUID
     public let axis: SplitAxis
     public let rect: LayoutRect
@@ -72,7 +72,7 @@ public indirect enum PaneLayout: Codable, Equatable, Sendable {
                       second: b.settingFraction(value, of: split))
     }
 
-    public func frames(in rect: LayoutRect, gap: Double) -> (panes: [PaneID: LayoutRect], dividers: [Divider]) {
+    public func frames(in rect: LayoutRect, gap: Double) -> (panes: [PaneID: LayoutRect], dividers: [PaneDivider]) {
         switch self {
         case .pane(let id): return ([id: rect], [])
         case .split(let id, let axis, let f, let a, let b):
@@ -93,7 +93,7 @@ public indirect enum PaneLayout: Codable, Equatable, Sendable {
             }
             let fa = a.frames(in: r1, gap: gap), fb = b.frames(in: r2, gap: gap)
             return (fa.panes.merging(fb.panes) { x, _ in x },
-                    [Divider(splitID: id, axis: axis, rect: line, bounds: rect)] + fa.dividers + fb.dividers)
+                    [PaneDivider(splitID: id, axis: axis, rect: line, bounds: rect)] + fa.dividers + fb.dividers)
         }
     }
 

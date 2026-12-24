@@ -278,7 +278,7 @@ struct Gauges: View {
         HStack {
             Text("PRESSURE").foregroundStyle(Theme.dim)
             Spacer()
-            Text(h.pressure.map { "\($0)" } ?? "n/a").foregroundStyle(h.pressure == .critical ? Theme.red : h.pressure == .warning ? Theme.amber : Theme.mint)
+            Text(h.pressure?.name ?? "n/a").foregroundStyle(h.pressure == .critical ? Theme.red : h.pressure == .warning ? Theme.amber : Theme.mint)
         }.font(Theme.mono(12))
     }
     private func gauge(_ name: String, _ value: Double?, _ text: String) -> some View {
@@ -331,9 +331,9 @@ struct CoreField: View {
             let n = max(rows.first?.cores.count ?? 1, 1), w = size.width / Double(n), h = 5.0
             for (y, s) in rows.enumerated() {
                 for (x, load) in s.cores.enumerated() {
-                    let k = min(max(load, 0), 1)
-                    let box = CGRect(x: Double(x) * w + 1, y: Double(y) * h, width: max(1, (w - 2) * (0.15 + 0.85 * k)), height: h - 1.5)
-                    g.fill(Path(box), with: .color(Theme.ink.opacity(0.10 + 0.8 * k)))
+                    let k: Double = min(max(load, 0), 1), shade: Double = 0.10 + 0.8 * k
+                    let box = CGRect(x: Double(x) * w + 1, y: Double(y) * h, width: max(1.0, (w - 2.0) * (0.15 + 0.85 * k)), height: h - 1.5)
+                    g.fill(Path(box), with: .color(Theme.ink.opacity(shade)))
                 }
             }
         }

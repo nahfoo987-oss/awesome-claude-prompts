@@ -76,7 +76,7 @@ final class Verifier {
         await until(20) { model.hardware.history.count >= 8 }
         let h = model.hardware.latest
         check("hardware readings are plausible", (0...1).contains(h.cpu ?? -1) && (h.memoryUsed ?? 0) > 1 << 28 && (h.memoryUsed ?? .max) < h.memoryTotal && h.cores.count == ProcessInfo.processInfo.activeProcessorCount,
-              "cpu \(Format.percent(h.cpu)), mem \(Format.gigabytes(h.memoryUsed)), gpu \(Format.percent(h.gpu)), swap \(Format.gigabytes(h.swapUsed)), pressure \(h.pressure.map { "\($0)" } ?? "n/a")")
+              "cpu \(Format.percent(h.cpu)), mem \(Format.gigabytes(h.memoryUsed)), gpu \(Format.percent(h.gpu)), swap \(Format.gigabytes(h.swapUsed)), pressure \(h.pressure?.name ?? "n/a")")
         if let p = model.projects.first { model.state.projectPath = p.path }
         await shot("genesis")
 

@@ -41,7 +41,7 @@ final class PaneGridView: NSView {
     private var frames: [PaneID: PaneFrameView] = [:]
     private var tab: TabState?
     private var focusToken = -1
-    private var dragging: Divider?
+    private var dragging: PaneDivider?
     var onDrag: ((Double, UUID) -> Void)?
 
     override var isFlipped: Bool { true }
@@ -69,7 +69,7 @@ final class PaneGridView: NSView {
     }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { focusSoon() } }
 
-    private var solved: (panes: [PaneID: LayoutRect], dividers: [Divider]) {
+    private var solved: (panes: [PaneID: LayoutRect], dividers: [PaneDivider]) {
         tab?.layout.frames(in: LayoutRect(x: 0, y: 0, width: bounds.width, height: bounds.height), gap: Self.gap) ?? ([:], [])
     }
     private static func rect(_ r: LayoutRect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }

@@ -67,7 +67,7 @@ struct Dial: View {
         let ready = AgentFamily.allCases.map { model.agentState($0).isReady }
         let text = [
             "HIVE GENESIS", "CPU: \(Format.percent(latest.cpu))", "MEM: \(Format.gigabytes(latest.memoryUsed)) OF \(Format.gigabytes(latest.memoryTotal))",
-            "PRESSURE: \(latest.pressure.map { "\($0)" } ?? "n/a")", "THERMAL: \(latest.thermal.isEmpty ? "n/a" : latest.thermal)",
+            "PRESSURE: \(latest.pressure?.name ?? "n/a")", "THERMAL: \(latest.thermal.isEmpty ? "n/a" : latest.thermal)",
             "AGENTS READY: \(ready.filter { $0 }.count) OF 4", "PROJECTS: \(model.projects.count)", "SESSIONS RUNNING: \(model.runningCount)",
         ].joined(separator: " // ").uppercased() + " // "
         ZStack {
