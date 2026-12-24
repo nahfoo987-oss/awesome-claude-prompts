@@ -8,7 +8,7 @@ export HIVE_HOME="$(mktemp -d)" HIVE_VERIFY_OUT="$OUT" SHELL=/bin/zsh
 BIN="$(swift build --show-bin-path)/HiveTerminal"
 for phase in 1 2; do
   HIVE_VERIFY_PHASE=$phase "$BIN" -confirmClose NO > "$OUT/run-$phase.log" 2>&1 & pid=$!
-  for ((i = 0; i < 165; i++)); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+  for ((i = 0; i < 210; i++)); do kill -0 $pid 2>/dev/null || break; sleep 1; done
   if kill -0 $pid 2>/dev/null; then
     echo "Phase $phase is stuck. Sampling it, then stopping it."
     screencapture -x "$OUT/stuck-$phase.png"

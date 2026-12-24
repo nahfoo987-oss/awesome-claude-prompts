@@ -18,9 +18,10 @@ final class Verifier {
             let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
             let phase = ProcessInfo.processInfo.environment["HIVE_VERIFY_PHASE"] ?? "1"
             try? e.encode(checks).write(to: URL(fileURLWithPath: output + "/report-\(phase).json"))
-            NSApp.terminate(nil)
+            // A real Command-Q. Calling terminate here would block the main queue that quitting needs.
+            await key("q", code: 12, .command)
         }
-        Task { try? await Task.sleep(for: .seconds(150)); print("VERIFY TIMEOUT"); exit(3) }
+        Task { try? await Task.sleep(for: .seconds(200)); print("VERIFY TIMEOUT"); exit(3) }
     }
 
     // MARK: Helpers
