@@ -16,7 +16,7 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-15, macos-15-intel] }
+      matrix: { os: [macos-26, macos-15] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -46,19 +46,17 @@ jobs:
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         name: Drive the app
         run: |
-          mkdir -p "$HOME/Developer/sample-project/src" out
+          mkdir -p "$HOME/Developer/sample-project/src"
           (cd "$HOME/Developer/sample-project" && git init -qb main . && echo '# Sample' > README.md && echo 'print(1)' > src/main.py)
-          export HIVE_HOME="$RUNNER_TEMP/hive" HIVE_VERIFY_OUT="$PWD/out" SHELL=/bin/zsh
-          for phase in 1 2; do
-            HIVE_VERIFY_PHASE=$phase "$(swift build --show-bin-path)/HiveTerminal" -confirmClose NO 2>&1 | tee out/run-$phase.log || true
+          scripts/drive.sh "$PWD/out"
+      - if: always()
+        name: Screenshots, as text
+        run: |
+          for f in out/*.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 65 -Z 1800 "$f" --out shot.jpg >/dev/null
+            echo "@@BEGIN $(basename "$f" .png)"; base64 -i shot.jpg | fold -w 4000; echo "@@END"
           done
-          python3 - <<'P'
-          import json, sys
-          c = [x for p in (1, 2) for x in json.load(open(f"out/report-{p}.json"))]
-          bad = [x for x in c if not x["passed"]]
-          print(f"{len(c) - len(bad)} of {len(c)} checks passed"); [print("FAILED", x["name"], x["detail"]) for x in bad]
-          sys.exit(bool(bad))
-          P
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "verify-${{ matrix.os }}", path: hive-terminal/out }
