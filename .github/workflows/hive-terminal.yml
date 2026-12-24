@@ -25,6 +25,11 @@ jobs:
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Machine
         run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; xcodebuild -version; swift --version
+      - uses: actions/cache@v4
+        with:
+          path: hive-terminal/.build
+          key: debug-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: debug-${{ runner.os }}-${{ runner.arch }}-
       - name: Build
         run: |
           set +e
@@ -61,6 +66,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - uses: actions/cache@v4
+        with:
+          path: hive-terminal/.build
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: release-${{ runner.os }}-${{ runner.arch }}-
       - name: Bundle
         run: scripts/bundle.sh
       - name: Measure

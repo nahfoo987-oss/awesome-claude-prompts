@@ -328,11 +328,12 @@ struct CoreField: View {
         _ = hardware.latest.date
         let rows = Array(Array(hardware.history).suffix(30).reversed())
         return Canvas { g, size in
-            let n = max(rows.first?.cores.count ?? 1, 1), w = size.width / Double(n), h = 5.0
+            let n = max(rows.first?.cores.count ?? 1, 1), w: Double = Double(size.width) / Double(n), h: Double = 5
             for (y, s) in rows.enumerated() {
                 for (x, load) in s.cores.enumerated() {
                     let k: Double = min(max(load, 0), 1), shade: Double = 0.10 + 0.8 * k
-                    let box = CGRect(x: Double(x) * w + 1, y: Double(y) * h, width: max(1.0, (w - 2.0) * (0.15 + 0.85 * k)), height: h - 1.5)
+                    let wide: Double = max(1, (w - 2) * (0.15 + 0.85 * k)), left: Double = Double(x) * w + 1
+                    let box = CGRect(x: left, y: Double(y) * h, width: wide, height: h - 1.5)
                     g.fill(Path(box), with: .color(Theme.ink.opacity(shade)))
                 }
             }
