@@ -36,7 +36,7 @@ local function hillTop(x: number, z: number): number
 	return best
 end
 
-local function land()
+local function land(root: Instance)
 	local terrain = Workspace.Terrain
 	terrain:SetMaterialColor(M.Sand, Color3.fromHex("CDB48A"))
 	terrain:SetMaterialColor(M.Rock, Color3.fromHex("8E8471"))
@@ -49,13 +49,18 @@ local function land()
 	end
 	-- crags on the hillside and sea stacks on the horizon
 	local random = Random.new(7)
-	for _ = 1, 16 do
+	for i = 1, 16 do
 		local x, z = random:NextNumber(-150, 130), random:NextNumber(-150, -102)
-		terrain:FillBall(Vector3.new(x, hillTop(x, z) - 3, z), random:NextNumber(5, 10), M.Limestone)
+		Kit.place(root, ({ "rocka", "craga", "rockb", "rockc" })[i % 4 + 1], at(x, hillTop(x, z) - 3, z, i * 1.7), random:NextNumber(5, 10))
 	end
-	for _, s in { { -210, 330, 26 }, { -178, 372, 17 }, { 190, 400, 30 }, { 232, 350, 18 }, { 150, 460, 16 } } do
-		for i = 0, 3 do
-			terrain:FillBall(Vector3.new(s[1] + i * 2, i * s[3] * 0.6, s[2]), s[3] * (1 - i * 0.2), M.Limestone)
+	for i, s in { { -210, 330, 26 }, { -178, 372, 17 }, { 190, 400, 30 }, { 232, 350, 18 }, { 150, 460, 16 } } do
+		local kind = if i == 3 then "seaarch" elseif i % 2 == 0 then "cragb" else "craga"
+		Kit.place(root, kind, at(s[1], -1, s[2], if i == 3 then 0.45 else i * 1.9), s[3])
+	end
+	-- broken cliffs in front of the two headlands
+	for _, side in { -1, 1 } do
+		for i, c in { { 118, -8, 13 }, { 130, 6, 17 }, { 148, 12, 21 }, { 112, -30, 9 } } do
+			Kit.place(root, if i % 2 == 0 then "cragb" else "craga", at(side * c[1], -1, c[2], i * 2.3 + side), c[3])
 		end
 	end
 end
@@ -160,6 +165,14 @@ local function tower(root: Instance): Model
 	return bell
 end
 
+-- something to bump into that is drawn by a sculpted mesh
+local function hidden(root: Instance, size: Vector3, cf: CFrame): Part
+	local p = part(root, size, cf, C.stone)
+	p.Transparency = 1
+	p.CastShadow = false
+	return p
+end
+
 local function forge(root: Instance): Part
 	local f = at(26, TOP, -15)
 	part(root, Vector3.new(20, 0.5, 14), f * CFrame.new(0, 0.2, 0), C.stoneDark, M.Cobblestone)
@@ -171,44 +184,46 @@ local function forge(root: Instance): Part
 	end
 	part(root, Vector3.new(21, 1.2, 1.2), f * CFrame.new(0, 12, 6), C.timber, M.Wood)
 	Kit.gable(root, f * CFrame.new(0, 12.4, 0), 20, 13, 4.5, C.plaster, C.terracotta)
-	-- hearth with its fire
-	local hearth = part(root, Vector3.new(8, 4, 4.5), f * CFrame.new(-1, 2, -3.6), C.stoneDark, M.Cobblestone)
+	-- the hearth: a copper scallop hood on stone sea-snails. The hidden block keeps its name, sound and light.
+	Kit.place(root, "hearth", f * CFrame.new(-1, 0.45, -3.6), 1)
+	local hearth = hidden(root, Vector3.new(8.7, 4, 4.7), f * CFrame.new(-1, 2.2, -3.5))
 	hearth.Name = "Forge"
-	part(root, Vector3.new(8, 5, 2), f * CFrame.new(-1, 9.4, -4.8), C.stoneDark, M.Cobblestone)
-	part(root, Vector3.new(4, 14, 3.4), f * CFrame.new(-1, 17, -4.4), C.stone, M.Cobblestone)
+	hidden(root, Vector3.new(8.4, 6, 2.6), f * CFrame.new(-1, 8, -4.4))
+	part(root, Vector3.new(4, 11.5, 3.4), f * CFrame.new(-1, 18.2, -4.4), C.stone, M.Cobblestone)
 	part(root, Vector3.new(5, 0.9, 4.4), f * CFrame.new(-1, 24, -4.4), C.terracotta, M.Slate)
-	Kit.arch(root, f * CFrame.new(-1, 4.2, -2.4), 2.9, 1.3, 2, C.stone, M.Limestone)
-	trim(root, Vector3.new(5, 3, 0.4), f * CFrame.new(-1, 5.4, -4), C.ember, M.Neon)
-	for i = -2, 2 do
-		egg(root, Vector3.new(1.4, 1, 1.4), f * CFrame.new(-1 + i, 4.2, -2.6), if i % 2 == 0 then C.ember else "FFC24A", M.Neon)
-	end
 	local fire = Instance.new("PointLight")
 	fire.Color = Color3.fromHex("FF9A4A")
 	fire.Range = 26
 	fire.Brightness = 2.5
-	fire.Parent = hearth
+	local coals = trim(root, Vector3.new(4, 0.4, 2), f * CFrame.new(-1, 5.4, -2.6), C.ember)
+	coals.Transparency = 1
+	fire.Parent = coals
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new(Color3.fromHex("FFB55A"))
+	sparks.Size = NumberSequence.new(0.14)
+	sparks.Rate = 7
+	sparks.Lifetime = NumberRange.new(0.8, 1.6)
+	sparks.Speed = NumberRange.new(2, 4)
+	sparks.LightEmission = 1
+	sparks.Parent = coals
 	local smoke = Instance.new("Smoke")
 	smoke.Color = Color3.fromHex("B9B2A6")
 	smoke.Opacity = 0.08
 	smoke.RiseVelocity = 5
 	smoke.Size = 3
 	smoke.Parent = part(root, Vector3.new(1, 1, 1), f * CFrame.new(-1, 24.2, -4.4), C.iron)
-	-- anvil on a stump, bench, tools
-	cyl(root, 1.4, 2, f * CFrame.new(4.5, 1.2, 1.4), C.timber, M.Wood)
-	part(root, Vector3.new(1.2, 0.8, 1.2), f * CFrame.new(4.5, 2.6, 1.4), C.iron, M.Metal)
-	part(root, Vector3.new(3.4, 0.9, 1.5), f * CFrame.new(4.5, 3.4, 1.4), C.iron, M.Metal)
-	part(root, Vector3.new(1.4, 0.4, 5), f * CFrame.new(7.6, 3.4, -2), C.timberPale, M.WoodPlanks)
-	for i = 0, 3 do
-		trim(root, Vector3.new(0.3, 3, 0.3), f * CFrame.new(3.8 + i * 1.1, 7, -5.4), C.timberPale, M.Wood)
-		trim(root, Vector3.new(0.9, 0.7, 0.5), f * CFrame.new(3.8 + i * 1.1, 8.4, -5.4), C.iron, M.Metal)
-	end
-	-- a brass shell sign, so it reads as the maker's place from the dock
+	-- anvil, then bellows, quench tub, bench and tools. Hidden boxes match `anvil` and `smithy` in art/sculpt.py
+	Kit.place(root, "anvil", f * CFrame.new(4.2, 0.45, 1.8), 1)
+	hidden(root, Vector3.new(2.6, 3.5, 2.6), f * CFrame.new(4.2, 2.2, 1.8))
+	Kit.place(root, "smithy", f * CFrame.new(0, 0.45, 0), 1)
+	hidden(root, Vector3.new(3.4, 4, 2.2), f * CFrame.new(-7.6, 2.4, -3.9))
+	hidden(root, Vector3.new(2.2, 2.4, 2.2), f * CFrame.new(4.75, 1.6, -3.9))
+	hidden(root, Vector3.new(1.7, 3.2, 5.4), f * CFrame.new(7.6, 2, -1.9))
+	-- a scallop sign, so it reads as the maker's place from the dock
 	trim(root, Vector3.new(0.4, 0.4, 3), f * CFrame.new(-9, 9.4, 7.6), C.iron, M.Metal)
-	for i = -2, 2 do
-		trim(root, Vector3.new(0.3, 2.6, 0.7), f * CFrame.new(-9, 7.4, 8.4) * CFrame.Angles(i * 0.33, 0, 0) * CFrame.new(0, 0.5, 0), C.brass, M.Metal)
-	end
+	Kit.place(root, "shellsign", f * CFrame.new(-9, 9.3, 8.5) * CFrame.Angles(0, math.pi / 2, 0), 1)
 	Kit.barrel(root, f * CFrame.new(-8, 0.4, 3))
-	Kit.barrel(root, f * CFrame.new(-7.4, 0.4, 0))
+	Kit.barrel(root, f * CFrame.new(-8.1, 0.4, 0.4))
 	Kit.crate(root, f * CFrame.new(7.4, 0.4, 3.6), 2.4)
 	Kit.lamp(root, f * CFrame.new(9, 9.4, 7), 18)
 	return hearth
@@ -351,7 +366,7 @@ local function dressing(root: Instance)
 end
 
 function Town.build(root: Instance): { bell: Model, forge: BasePart, dock: BasePart }
-	land()
+	land(root)
 	quay(root)
 	homes(root)
 	dressing(root)

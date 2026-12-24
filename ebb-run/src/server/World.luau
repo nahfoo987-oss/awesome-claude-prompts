@@ -267,7 +267,17 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 	local keep = ({ 25, 36, 28 })[number] -- how far boulders stay away
 	local rocks: { Layout.Rock } = {}
 	local function rock(x: number, z: number, r: number)
-		terrain:FillBall(Vector3.new(x, r * 0.15, z), r, if random:NextInteger(1, 3) == 1 then M.Limestone else M.Rock)
+		-- drawn by a sculpted stone, felt as a hidden ball
+		local pale = random:NextInteger(1, 3) == 1
+		local turn = (x * 0.37 + z * 0.61) % 6.28
+		local crag = math.abs(x) > 100
+		local kind = if crag then (if turn > 3 then "craga" else "cragb") else ({ "rocka", "rockb", "rockc" })[math.floor(turn * 10) % 3 + 1]
+		Kit.place(folder, kind, CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0), r, if pale then "FFFFFF" else "DDE0DC")
+		local body = hidden(folder, Vector3.new(r * 2, r * 2, r * 2), CFrame.new(x, r * 0.15, z))
+		body.Shape = Enum.PartType.Ball
+		if crag then
+			hidden(folder, Vector3.new(r * 1.1, r * 2.2, r * 1.1), CFrame.new(x, r * 1.1, z))
+		end
 		table.insert(rocks, { x = x, z = z, size = r * 2 })
 	end
 	for _ = 1, 13 do
@@ -280,7 +290,7 @@ function World.layout(number: number, materials: { string }): (Folder, { Spot })
 		end
 		rock(cf.X, cf.Z, r)
 		rock(cf.X + r * 1.1, cf.Z + random:NextNumber(-3, 3), r * 0.75)
-		Kit.place(folder, "kelp", CFrame.new(cf.X + r * 0.3, r * 0.98, cf.Z - r * 0.3), r * 0.24)
+		Kit.place(folder, "kelp", CFrame.new(cf.X + r * 0.3, r * 0.9, cf.Z - r * 0.3), r * 0.24)
 		coral(folder, CFrame.new(cf.X - r - 1, 0, cf.Z - 1), random:NextNumber(0.6, 1.1), random)
 	end
 	for i = 0, 11 do -- crags close the bay off at both sides

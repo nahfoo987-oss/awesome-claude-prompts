@@ -22,7 +22,8 @@ local DRAFT = 0.8 -- how deep a boat sits
 local NEAR = 110 -- plants further than this stand still
 local SWAY = { cypress = 0.012, bush = 0.03, bloom = 0.03, trail = 0.03, trailbloom = 0.03, posy = 0.04, kelp = 0.03, weed = 0.05 }
 
-type Piece = { model: Model, home: CFrame, sway: number, boat: boolean, lift: number, seed: number }
+type Flame = { part: BasePart, size: Vector3, base: CFrame }
+type Piece = { model: Model, home: CFrame, sway: number, boat: boolean, lift: number, seed: number, flame: Flame? }
 local pieces: { [BasePart]: Piece } = {}
 
 local function draw(item: Instance)
@@ -49,6 +50,7 @@ local function draw(item: Instance)
 	root.CFrame = home
 	root.Parent = model
 	model.PrimaryPart = root
+	local flame: Flame? = nil
 	if from then
 		for _, limb in from do
 			local part = limb.part:Clone() :: BasePart
@@ -59,6 +61,9 @@ local function draw(item: Instance)
 			end
 			part.CFrame = home * CFrame.new(middle)
 			part.Parent = model
+			if limb.name == "flame" then
+				flame = { part = part, size = part.Size, base = part.CFrame * CFrame.new(0, -part.Size.Y / 2, 0) }
+			end
 		end
 	else
 		Kit.simple[kind](model, home, scale, marker.Color:ToHex())
@@ -75,7 +80,7 @@ local function draw(item: Instance)
 		hull.Parent = model
 	end
 	model.Parent = Workspace
-	pieces[marker] = { model = model, home = home, sway = if from then (SWAY :: any)[kind] or 0 else 0, boat = boat, lift = 0, seed = home.X * 0.7 + home.Z * 0.3 }
+	pieces[marker] = { model = model, home = home, sway = if from then (SWAY :: any)[kind] or 0 else 0, boat = boat, lift = 0, seed = home.X * 0.7 + home.Z * 0.3, flame = flame }
 end
 
 local function clear(item: Instance)
@@ -123,6 +128,11 @@ RunService.RenderStepped:Connect(function(dt)
 			local rock = CFrame.Angles(math.sin(t * 0.9 + piece.seed) * 0.03 * afloat, 0, math.sin(t * 1.3 + piece.seed) * 0.05 * afloat)
 			local bob = math.sin(t * 0.8) * 0.12 * afloat
 			piece.model:PivotTo(CFrame.new(0, piece.lift + bob, 0) * home:Lerp(level, afloat) * rock)
+		elseif piece.flame then -- the forge fire leaps and settles
+			local f = piece.flame :: Flame
+			local h = 1 + 0.1 * math.sin(t * 9) + 0.07 * math.sin(t * 14.3 + 1)
+			f.part.Size = Vector3.new(f.size.X * (2 - h), f.size.Y * h, f.size.Z)
+			f.part.CFrame = f.base * CFrame.new(0, f.size.Y * h / 2, 0)
 		elseif piece.sway > 0 and (home.Position - eye).Magnitude < NEAR then
 			local gust = math.sin(t * 1.1 + piece.seed) + 0.5 * math.sin(t * 2.7 + piece.seed * 2)
 			piece.model:PivotTo(home * CFrame.Angles(gust * piece.sway * 0.5, 0, gust * piece.sway))

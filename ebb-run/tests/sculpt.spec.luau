@@ -25,7 +25,7 @@ for _, id in { "skimmer", "bellcrab", "lampfin", "mudpup", "egg" } do
 end
 
 -- boats and plants: leaves are drawn on both sides, so only size and sound data are checked
-for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan", "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "hand", "wreck", "temple", "guardian" } do
+for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "bloom", "posy", "trail", "trailbloom", "kelp", "weed", "coral", "fan", "driftwood", "brass", "saltglass", "rope", "shell", "tidestone", "rocka", "rockb", "rockc", "craga", "cragb", "seaarch", "anvil", "smithy", "shellsign", "hearth", "hand", "wreck", "temple", "guardian" } do
 	local total = 0
 	for _, piece in require("../src/shared/Sculpts/" .. id) do
 		local mesh = Sculpt.unpack(piece)
@@ -36,8 +36,8 @@ for _, id in { "boat", "boatred", "boatsail", "cypress", "cypressfar", "bush", "
 		end
 		total += piece.faces
 	end
-	-- there is only ever one landmark at a time
-	local limit = if id == "wreck" or id == "temple" or id == "guardian" then 24000 else 9000
+	-- there is only one forge, and one landmark at a time; there are dozens of rocks
+	local limit = if string.find(id, "^rock") or string.find(id, "^crag") then 2500 elseif id == "hearth" or id == "wreck" or id == "temple" or id == "guardian" then 24000 else 9000
 	assert(total <= limit, id .. " is too heavy to repeat around the town")
 end
 print("sculpt ok")

@@ -31,7 +31,11 @@ For a person, or a Claude running on the computer that has Roblox Studio open wi
 - The temple (second tide): run up the fallen column, turn along the beam, take the tidestone at the far end.
 - The guardian (third tide): walk up his arm into the palm for the tidestone. His eyes glow sea-green.
 - All sculpted shapes load when a player joins. Watch how long that takes and how much memory it uses on a phone.
-- About 4,200 parts plus 195 sculpted pieces (roughly 400,000 triangles). Measure frame rate on a phone before adding more.
+- The forge: copper scallop hood, fire that moves, sparks, anvil, bellows, tub, bench and tools. The crafting panel should
+  still open near it, and the fire sound should come from it. You should bump into the hearth, anvil and bench, not walk through.
+- Rocks on the sand, crags down both sides, a sea arch far out. You should bump into them about where they look solid.
+- About 4,200 parts plus 278 sculpted pieces (roughly 480,000 to 500,000 triangles, a quarter more than before the rocks). If a phone
+  struggles, remove crags first (`for i = 0, 11` in `World.luau`). Measure frame rate on a phone before adding more.
 
 ## Play-test log (Studio 0.751, one player, unpublished place)
 

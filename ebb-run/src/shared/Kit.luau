@@ -676,6 +676,45 @@ function simple.hand(parent, cf, _, _)
 		part(parent, Vector3.new(1.2, 4.5, 1.2), cf * CFrame.new(i * 1.5, 6.6, 6), "8C9A8E", M.Limestone)
 	end
 end
+function simple.hearth(root, cf, _, _)
+	local f = cf * CFrame.new(1, -0.45, 3.6)
+	part(root, Vector3.new(8, 4, 4.5), f * CFrame.new(-1, 2, -3.6), C.stoneDark, M.Cobblestone)
+	part(root, Vector3.new(8, 5, 2), f * CFrame.new(-1, 9.4, -4.8), C.stoneDark, M.Cobblestone)
+	Kit.arch(root, f * CFrame.new(-1, 4.2, -2.4), 2.9, 1.3, 2, C.stone, M.Limestone)
+	trim(root, Vector3.new(5, 3, 0.4), f * CFrame.new(-1, 5.4, -4), C.ember, M.Neon)
+	for i = -2, 2 do
+		egg(root, Vector3.new(1.4, 1, 1.4), f * CFrame.new(-1 + i, 4.2, -2.6), if i % 2 == 0 then C.ember else "FFC24A", M.Neon)
+	end
+end
+function simple.anvil(root, cf, _, _)
+	local f = cf * CFrame.new(-4.5, -0.45, -1.4)
+	cyl(root, 1.4, 2, f * CFrame.new(4.5, 1.2, 1.4), C.timber, M.Wood)
+	part(root, Vector3.new(1.2, 0.8, 1.2), f * CFrame.new(4.5, 2.6, 1.4), C.iron, M.Metal)
+	part(root, Vector3.new(3.4, 0.9, 1.5), f * CFrame.new(4.5, 3.4, 1.4), C.iron, M.Metal)
+end
+function simple.smithy(root, cf, _, _)
+	local f = cf * CFrame.new(0, -0.45, 0)
+	part(root, Vector3.new(1.4, 0.4, 5), f * CFrame.new(7.6, 3.4, -2), C.timberPale, M.WoodPlanks)
+	for i = 0, 3 do
+		trim(root, Vector3.new(0.3, 3, 0.3), f * CFrame.new(3.8 + i * 1.1, 7, -5.4), C.timberPale, M.Wood)
+		trim(root, Vector3.new(0.9, 0.7, 0.5), f * CFrame.new(3.8 + i * 1.1, 8.4, -5.4), C.iron, M.Metal)
+	end
+end
+function simple.shellsign(root, cf, _, _)
+	local f = cf * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.new(9, -9.3, -8.5)
+	for i = -2, 2 do
+		trim(root, Vector3.new(0.3, 2.6, 0.7), f * CFrame.new(-9, 7.4, 8.4) * CFrame.Angles(i * 0.33, 0, 0) * CFrame.new(0, 0.5, 0), C.brass, M.Metal)
+	end
+end
+-- plain stones, piled up for the taller ones
+local PILES: { [string]: number } = { rocka = 0, rockb = 0, rockc = 0, craga = 2, cragb = 2, seaarch = 3 }
+for kind, tall in PILES do
+	simple[kind] = function(parent: Instance, cf: CFrame, r: number, _: string)
+		for i = 0, tall do
+			egg(parent, Vector3.new(2, 2, 2) * r * (1 - i * 0.2), cf * CFrame.new(0, r * (0.15 + i * 0.6), 0), "B7A98B", M.Limestone)
+		end
+	end
+end
 Kit.simple = simple
 
 return Kit

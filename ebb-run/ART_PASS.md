@@ -103,4 +103,7 @@ The special helper abilities above are ideas for later. In this pass give looks,
   `World.luau` (`wreck`) and follow the same curves: change both together.
 - The temple, the guardian and his hand are sculpted too. Their hidden walls are `temple` and `guardian` in `World.luau`.
   To check hidden walls against the art: `HIDDEN=1 python tools/preview.py <luau> out.png 2 beam`.
-- Not redone yet: the anvil and rocks.
+- The forge (`hearth`, `anvil`, `smithy`, `shellsign`) and the rocks (`rocka` to `rockc`, `craga`, `cragb`, `seaarch`) are
+  sculpted. Rocks are drawn one stud in radius and scaled where they stand; a hidden ball does the bumping. More pieces with
+  one job: `ember` and `flame` (neon); `Scenery.client.luau` makes the flame leap.
+- Not redone yet: the big headlands and hills are still smooth terrain.

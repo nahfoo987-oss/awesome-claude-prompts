@@ -862,9 +862,193 @@ def hand():
         out.append(torus(A(0, -.75, -3.85) + A(0, 2.05, 3.15) * t, A(1, 0, 0), u, r, .085, lambda i: c, 28, 7))
     return {"body": (grow(m, 3), (0, 0, 0)), "metal": (grow(join(*out), 3), (0, 0, 0))}
 
+# ---- rocks: layered sea stone. Drawn one stud in radius, then scaled where they stand ----
+SAND_R, OCHRE, SHADE, BLEACH = map(hexa, ("CDBB97", "CB9A62", "968A75", "F0E4C6"))
+def chunk(c, r, seed, sides=11, flat=.0):
+    """a block split along flat faces"""
+    rng = np.random.default_rng(seed); c, r = A(*c), A(*r); q = np.arange(sides) * GR + seed; y = np.linspace(-.75, .8, sides); N = np.stack([np.cos(q) * np.sqrt(1 - y * y), y, np.sin(q) * np.sqrt(1 - y * y)], 1)
+    N = np.vstack([N, [(.08, 1, .05), (0, -1, 0)]]); N /= np.linalg.norm(N, axis=1, keepdims=True); D = np.r_[rng.uniform(.74, .95, sides), .9 - flat, 1]
+    def f(p):
+        q = (p - c) / r; d = np.full(q.shape[:-1], -9.)
+        for n, k in zip(N, D):
+            e = q @ n - k; h = np.clip(.5 + .5 * (e - d) / .05, 0, 1); d = d * (1 - h) + e * h + .05 * h * (1 - h)
+        return d * r.min()
+    return f
+def bed(p, seed, layers):  # the slightly tilted height that the layers follow
+    return (p[..., 1] + .13 * p[..., 0] - .07 * p[..., 2] + .035 * noise(p, 2.2, seed)) * layers
+def stone(chunks, lo, hi, faces, step, seed, layers=4.2, shells=15, top=1.2, holes=()):
+    s = Sculpt()
+    for i, (c, r, *fl) in enumerate(chunks): s.add(chunk(c, r, seed * 10 + i, 11, *fl), SAND_R, .05)
+    for h in holes: s.carve(h, SAND_R * .8)
+    def bump(p):
+        b = bed(p, seed, layers); k = b - np.floor(b); n = np.floor(b)
+        fade = np.clip((max(c[1] + r[1] * .75 for c, r, *_ in chunks) - p[..., 1]) / .3, 0, 1)
+        return fade * (.045 * np.exp(-((k - .5) / .09) ** 2) * np.clip(noise(p, 1.6, seed + 6) * 1.3 + .35, 0, 1) + .035 * np.sin(n * 12.9 + seed)) + .02 * noise(p, 4, seed + 1)
+    s.bump = bump
+    def paint(v, n, c):
+        b = bed(v, seed, layers); k = np.floor(b); g = b - k; C = mix(np.tile(SAND_R, (len(v), 1)), OCHRE, (np.sin(k * 7.7 + seed) > .35) * .55); C = mix(C, SHADE, (np.sin(k * 5.1 + seed * 2) > .55) * .5)
+        C = mix(C, SHADE * .8, np.exp(-((g - .5) / .1) ** 2) * .6 * np.clip(noise(v, 1.6, seed + 6) * 1.3 + .35, 0, 1)); C = mix(C, BLEACH, np.clip(n[:, 1] - .3, 0, 1) * 1.1)
+        C = mix(C, MOSS * .9, np.clip(n[:, 1] - .55, 0, 1) * 1.7 * np.clip(noise(v, 2.4, seed + 4) + .05, 0, 1)); C = mix(C, hexa("4B5540"), (.26 + .1 * noise(v, 5, 2) - v[:, 1]) * 2.6)
+        return C * (.95 + .07 * noise(v, 13, 8))[:, None]
+    s.paint = paint; m = s.mesh(lo, hi, faces, step); rng = np.random.default_rng(seed); V, F, N, C = m; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    tag = connected_components(coo_matrix((np.ones(len(F) * 2), (F[:, [0, 1]].T.ravel(), F[:, [1, 2]].T.ravel())), (len(V),) * 2), False)[1]; F = F[tag[F[:, 0]] == np.bincount(tag).argmax()]  # drop loose chips
+    T = V[F]; fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
+    n3 = np.repeat(fn, 3, 0) * .8 + N[F].reshape(-1, 3) * .2; c3 = C[F].reshape(-1, 3) * .45 + np.repeat(C[F].mean(1), 3, 0) * .55  # chiselled: every face keeps its own light
+    c3 = c3 * (.94 + .16 * np.clip(np.repeat(fn[:, 1:2], 3, 0), -.6, 1)); out = [(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3), n3 / np.linalg.norm(n3, axis=1, keepdims=True), c3)]
+    low = np.flatnonzero((V[:, 1] > .08) & (V[:, 1] < .62) & (N[:, 1] < .7) & np.isin(np.arange(len(V)), F)); homes = V[rng.choice(low, 5)] if shells else []
+    for i in range(shells):  # barnacles live in crowds
+        d = np.linalg.norm(V[low] - homes[i % 5], axis=1); j = low[np.argsort(d)[min(len(low) - 1, int(rng.exponential(5)))]]; p, q = V[j] + rng.normal(size=3) * .015, N[j]; r = rng.uniform(.022, .045)
+        out.append(lambda_mesh(p - q * .02, p + q * r * 1.1, r, r * .45, BLEACH * rng.uniform(.95, 1.1), 5))
+    m = join(*out); return {"body": ((m[0], m[1], m[2], np.clip(m[3], 0, 1)), (0, 0, 0))}
+def rocka(): return stone([((0, .28, 0), (.98, .92, .92)), ((-.42, .1, .38), (.6, .62, .55), .1), ((.5, .05, .35), (.5, .5, .5))], (-1.35, -.35, -1.25), (1.35, 1.4, 1.25), 560, .05, 3, 2.6)
+def rockb(): return stone([((-.12, .2, -.05), (.95, .95, .9)), ((.5, .1, -.2), (.6, .72, .7), .1), ((.1, 0, .62), (.55, .42, .45))], (-1.35, -.35, -1.25), (1.35, 1.4, 1.25), 560, .05, 8, 2.2)
+def rockc(): return stone([((0, .1, 0), (1.12, .74, .95), .12), ((.15, .55, -.1), (.68, .56, .62), .05), ((-.62, 0, .3), (.52, .5, .6))], (-1.4, -.35, -1.25), (1.4, 1.4, 1.25), 560, .05, 14, 3)
+def craga(): return stone([((0, .3, 0), (1.1, 1.0, 1.0)), ((-.05, 1.1, -.05), (.82, .95, .78)), ((.12, 1.85, 0), (.6, .8, .56), .1), ((-.6, .3, .5), (.6, .9, .55), .15), ((.72, .1, .4), (.5, .6, .5))], (-1.6, -.35, -1.4), (1.6, 2.85, 1.4), 900, .06, 5, 2, 9)
+def cragb(): return stone([((0, .3, 0), (1.15, .9, .98)), ((.3, .95, 0), (.72, 1.0, .7), .1), ((-.45, .75, -.1), (.66, 1.5, .66), .16), ((-.2, .1, .7), (.7, .55, .45), .1)], (-1.6, -.35, -1.4), (1.6, 2.5, 1.4), 900, .06, 11, 1.8, 9)
+def seaarch(): return stone([((-1.25, .7, 0), (.72, 1.6, .8)), ((1.3, .5, 0), (.62, 1.5, .7)), ((-.5, 2.05, 0), (1.35, .62, .72), .05), ((.7, 1.95, 0), (1.15, .6, .66), .1), ((-1.35, 2.5, -.05), (.62, .6, .55), .1), ((-1.7, .1, .4), (.7, .6, .6)), ((1.8, .1, -.3), (.6, .5, .6))], (-2.7, -.35, -1.3), (2.7, 3.3, 1.3), 1500, .07, 21, 1.9, 0, holes=[ball((.05, .55, 0), (.78, 1.15, 3))])
+ROCKS = {"rocka": rocka, "rockb": rockb, "rockc": rockc, "craga": craga, "cragb": cragb, "seaarch": seaarch}
+
+# ---- the maker's forge ----
+IRON, COPPER, LEATHER, OAK = map(hexa, ("474C52", "C27A48", "8A4A36", "8A6A4C"))
+def loft(rings, cols, cap=True):
+    """a skin over a stack of loops, each an array of points running the same way"""
+    m = len(rings[0]); V = np.vstack(rings); C = np.vstack([np.tile(c, (m, 1)) for c in cols]); a = np.arange((len(rings) - 1) * m).reshape(-1, m); b = np.roll(a, -1, 1)
+    F = np.concatenate([np.stack([a, b, b + m], -1), np.stack([a, b + m, a + m], -1)]).reshape(-1, 3); mid = V[F].mean(1) - np.repeat([r.mean(0) for r in rings], m, 0)[F].mean(1)
+    if np.sum(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]) * mid) < 0: F = F[:, ::-1]
+    out = [(V, F, trimesh.Trimesh(V, F, process=False).vertex_normals.copy(), C)]
+    if cap:
+        for r, o, c in ((rings[0], rings[1], cols[0]), (rings[-1], rings[-2], cols[-1])):
+            W = np.vstack([r, r.mean(0)]); n = r.mean(0) - o.mean(0); n = n / np.linalg.norm(n); f = np.array([(m, k, (k + 1) % m) for k in range(m)])
+            if np.cross(W[0] - W[m], W[1] - W[m]) @ n < 0: f = f[:, ::-1]
+            out.append((W, f, np.tile(n, (m + 1, 1)), np.tile(c * 1.04, (m + 1, 1))))
+    return join(*out)
+def slab(c, a, b, u, v, m=20, k=5):  # a loop: a rounded rectangle, half-sizes a and b along u and v
+    q = np.arange(m) / m * 2 * np.pi + .01; x, y = np.cos(q), np.sin(q); s = (np.abs(x) ** k + np.abs(y) ** k) ** (-1 / k); return A(*c) + (x * s * a)[:, None] * A(*u) + (y * s * b)[:, None] * A(*v)
+def tube(P, r, cols, m=8):  # one unbroken round moulding along points
+    P = A(*P); r = np.broadcast_to(r, len(P)); d = np.gradient(P, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); x = np.cross(d[0], A(.05, .1, 1)); q = np.arange(m) / m * 2 * np.pi; R = []
+    for p, e, k in zip(P, d, r): x = x - e * (x @ e); x = x / np.linalg.norm(x); y = np.cross(e, x); R.append(p + k * (np.cos(q)[:, None] * x + np.sin(q)[:, None] * y))
+    return loft(R, cols if np.ndim(cols) > 1 else [cols] * len(P))
+def scallop(n, bulge, R, half, back, hot=False, seg=6):
+    """a fan shell: apex at 0, opening down, belly toward +Z. Returns shell and gilded lip"""
+    a = np.linspace(-half, half, n * seg + 1); t = np.linspace(.09, 1, 11); G = np.cos(np.linspace(-n, n, len(a)) * np.pi); lobe = np.abs(np.cos(np.linspace(-n, n, len(a)) * np.pi / 2)); P = np.zeros((len(t), len(a), 3)); C = np.zeros_like(P)
+    for i, u in enumerate(t):
+        r = R * u * (1 + .05 * lobe * u ** 3); side = np.cos(a / half * np.pi / 2) ** .55; P[i] = np.stack([np.sin(a) * r, -np.cos(a) * r, back + bulge * np.sin(u ** .8 * np.pi * .56) * side + .075 * R / 2.4 * u * G * side ** .3], 1)
+        c = mix(np.tile(VERD * 1.05, (len(a), 1)), COPPER * 1.1, np.full(len(a), .25 + .75 * u if hot else .15 + .4 * u) + .3 * np.sin(a * 9 + u * 7)); c = mix(c, GOLD * 1.05, (G * .5 + .5) ** 3 * .75); C[i] = c * (.62 + .38 * (G * .5 + .5))[:, None] * (.93 + .09 * np.sin(u * 40))
+        if hot: C[i] = mix(C[i], hexa("4A3B38"), np.full(len(a), (u - .86) * 3.2) * (.7 + .3 * np.sin(a * 13)))
+    m = len(a); V, C = P.reshape(-1, 3), C.reshape(-1, 3); g = np.arange((len(t) - 1) * m).reshape(-1, m)[:, :-1]; F = np.concatenate([np.stack([g, g + m, g + m + 1], -1), np.stack([g, g + m + 1, g + 1], -1)]).reshape(-1, 3)
+    if np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])[:, 2].sum() < 0: F = F[:, ::-1]
+    N = trimesh.Trimesh(V, F, process=False).vertex_normals.copy(); inner = (V - N * .07, F[:, ::-1], -N, C * (.55 if hot else .9)); e = P[-1]
+    lip = tube(e, .019 * R + .02, GOLD, 6); return join((V, F, N, np.clip(C, 0, 1)), inner, lip)
+def flame(c, h, r, lean, seed):
+    y = np.linspace(0, 1, 7); w = np.sin(np.pi * np.clip(y * .8 + .2, 0, 1)) ** .8 * r + .015; q = np.arange(7) / 7 * 2 * np.pi
+    return loft([A(c[0] + lean * u * u + .12 * np.sin(u * 5 + seed) * u, c[1] + u * h, c[2] + .1 * np.cos(u * 4 + seed) * u) + k * np.stack([np.cos(q + u), 0 * q, np.sin(q + u)], 1) for u, k in zip(y, w)], [A(1, 1, 1)] * 7, False)
+def lump(c, r, col, seed):
+    b = trimesh.creation.icosphere(subdivisions=1); k = np.random.default_rng(seed).uniform(.75, 1.15, len(b.vertices))[:, None]; V = b.vertices * k * r; T = V[b.faces]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True)
+    return T.reshape(-1, 3) + A(*c), np.arange(len(T) * 3).reshape(-1, 3), np.repeat(n, 3, 0), np.tile(col, (len(T) * 3, 1))
+def brick(c, size, col, seed, yaw=0.):  # a dressed stone with worn edges
+    rng = np.random.default_rng(seed); R = rot(0, yaw, 0); h = A(*size) / 2; z = min(h) * .22; f = lambda k, y: A(*c) + (slab((0, y, 0), h[0] - k, h[2] - k, (1, 0, 0), (0, 0, 1), 16, 9)) @ R.T
+    col = col * rng.uniform(.84, 1.1); return loft([f(z, -h[1]), f(0, -h[1] + z), f(0, h[1] - z), f(z, h[1])], [col * .74, col * .96, col, col * 1.08])
+def tidy(d): return {k: ((m[0], m[1], m[2], np.clip(m[3], 0, 1)), (0, 0, 0)) for k, m in d.items()}
+
+def hearth():
+    rng = np.random.default_rng(4); out, metal, ember, fire = [], [], [], []; n = 0
+    for row in range(3):  # stone table with an arched wood store in front
+        y = .48 + row * .88; w = 8.2 - row * .16; k = 6 if row % 2 else 5
+        for i in range(k):
+            x = (i + .5) / k * w - w / 2; n += 1
+            if abs(x) < 1.6 and row < 2: continue
+            out.append(brick((x, y, 1.72 - row * .05), (w / k - .07, .82, 1.0), STONE * .92, n))
+        for sx in (-1, 1):
+            for j in range(3): n += 1; out.append(brick((sx * (w / 2 - .5), y, .72 - j * 1.02), (1.0, .82, .96), STONE * .88, n))
+    for i in range(7):  # arch stones
+        a = np.pi * (i + .5) / 7; R = rot(0, 0, a - np.pi / 2); b = brick((0, 0, 0), (.72, .62, 1.1), STONE * 1.04, 60 + i); out.append((b[0] @ R.T + A(np.cos(a) * 1.55, .55 + np.sin(a) * 1.32, 1.76), b[1], b[2] @ R.T, b[3]))
+    out.append(box((0, 1.2, .45), (6.4, 2.3, .3), hexa("2B2521")))
+    for x, y, r in ((-.75, .42, .36), (0, .4, .38), (.74, .42, .34), (-.38, .98, .33), (.36, 1.0, .35)):
+        z = np.linspace(.62, 1.95, 3); out.append(loft([slab((x, y, q), r, r, (1, 0, 0), (0, 1, 0), 9, 2) for q in z], [hexa("8C735B")] * 3)); out.append(loft([slab((x, y, q), r * .72, r * .72, (1, 0, 0), (0, 1, 0), 9, 2) for q in (1.93, 1.97)], [PALE * .85] * 2))
+    out.append(loft([slab((0, y, .1), 4.35 - k, 2.32 - k, (1, 0, 0), (0, 0, 1), 28, 9) for y, k in ((2.88, .1), (2.98, 0), (3.2, 0), (3.3, .1))], [STONE * .8, STONE, STONE * 1.05, STONE * 1.1]))
+    for sx in (-1, 1):  # cheeks: two stone sea-snails carry the hood
+        for j in range(3): n += 1; out.append(brick((sx * 3.55, 3.75 + j * .86, -.55), (1.15 - j * .08, .82, 2.3 - j * .2), STONE * .94, 90 + n))
+        q = np.linspace(0, 11.5, 46); r = .92 * np.exp(-q * .15); P = np.stack([sx * 3.55 + sx * np.cos(q) * r * .9, 4.35 + np.sin(q) * r * .9, np.full(46, .68) + q * .018], 1); out.append(tube(P, .3 * r / .92 + .03, [mix(np.array([STONE * 1.12]), CORAL * .9, np.array([i / 60]))[0] * (.82 if i % 3 == 0 else 1.04) for i in range(46)], 9))
+    out.append(box((0, 5.2, -1.86), (6.6, 4.2, .25), hexa("3A2C27")))  # sooty back
+    b = scallop(9, 3.35, 6.9, .72, -1.75, True); metal.append((b[0] + A(0, 11.55, 0), *b[1:]))
+    metal.append(lathe([(1.02, 10.55), (.98, 10.9), (.78, 11.15), (.76, 12.6)], (0, 0, -1.0), col=COPPER * .9, m=16)); metal += [torus(A(0, y, -1.0), A(1, 0, 0), A(0, 0, -1), r, .11, lambda i: GOLD, 18, 6) for y, r in ((10.6, 1.0), (11.2, .8), (11.95, .78))]
+    metal.append(loft([slab((0, y, .15), 2.95 - k, 1.75 - k, (1, 0, 0), (0, 0, 1), 24, 4) for y, k in ((3.25, .25), (3.75, 0), (3.85, .06))], [IRON, IRON * 1.2, GOLD * .8]))  # fire pan
+    for i in range(46):
+        a, r = i * GR, np.sqrt((i + .5) / 46); p = (np.cos(a) * r * 2.6, 3.8 + .55 * (1 - r) + rng.uniform(0, .12), .15 + np.sin(a) * r * 1.4); (ember if i % 3 else out).append(lump(p, rng.uniform(.28, .46), A(1, 1, 1) if i % 3 else hexa("2A2322"), i))
+    for i, (x, z, h) in enumerate(((0, .1, 2.5), (-.85, .2, 1.9), (.9, .05, 2.0), (-1.6, 0, 1.2), (1.65, .2, 1.3), (.35, .8, 1.2), (-.45, .85, 1.35))): fire.append(flame((x, 4.0, z), h, .2 + h * .13, -.25 * x, i * 2.1))
+    return tidy({"body": join(*out), "metal": join(*metal), "ember": join(*ember), "flame": join(*fire)})
+
+def anvil():
+    rng = np.random.default_rng(9); out, metal = [], []; q = np.arange(44) / 44 * 2 * np.pi
+    def ringy(y, r, w): return A(0, y, 0) + (r * (1 + w * np.sin(q * 5 + 1) + w * .3 * np.sin(q * 11)))[:, None] * np.stack([np.cos(q), 0 * q, np.sin(q)], 1)
+    out.append(loft([ringy(y, r, w) for y, r, w in ((-.05, 1.75, .14), (.25, 1.45, .08), (.7, 1.3, .035), (1.75, 1.26, .03), (1.95, 1.2, .02))], [WOOD * .7, WOOD * .85, OAK * .95, OAK, OAK * 1.1]))
+    for r, c in ((1.08, PALE * .82), (.8, OAK * 1.15), (.55, PALE * .82), (.3, OAK * 1.15)): out.append(loft([ringy(y, r, .02) for y in (1.94, 1.96 + (1.1 - r) * .02)], [c, c]))
+    for y in (.72, 1.5): metal.append(torus(A(0, y, 0), A(1, 0, 0), A(0, 0, -1), 1.32, .1, lambda i: IRON * .9, 26, 6))
+    t = np.linspace(0, 4 * np.pi, 40); out.append(twine(np.stack([np.cos(t) * 1.36, .95 + t * .028, np.sin(t) * 1.36], 1), .1, 110, 9, 6))
+    S = lambda y, a, b, x=0.: slab((x, y, 0), a, b, (1, 0, 0), (0, 0, 1), 24, 7); I = IRON
+    metal.append(loft([S(1.97, 1.25, .8), S(2.2, 1.22, .78), S(2.36, .85, .58), S(2.62, .62, .46), S(2.85, .72, .5), S(3.02, 1.28, .62, -.1), S(3.12, 1.42, .66, -.15), S(3.46, 1.42, .66, -.15), S(3.5, 1.38, .62, -.15)], [I * .75, I * .85, I * .85, I * .8, I * .9, I, I * 1.1, I * 1.3, hexa("A9B0B4")]))
+    x = np.linspace(0, 1, 9); metal.append(loft([slab((1.2 + u * 1.75, 3.24 + .2 * u, 0), .24 * (1 - u ** 1.7) + .035, .5 * (1 - u ** 1.5) + .035, (0, 1, 0), (0, 0, 1), 16, 2.3) for u in x], [mix(np.array([I * 1.15]), hexa("A9B0B4"), np.array([.2 + u * .5]))[0] for u in x]))
+    metal.append(box((-1.2, 3.51, .2), (.24, .02, .24), INK)); b = scallop(5, .12, .52, .75, 0, False, 4); metal.append((b[0] + A(-.1, 3.36, .66), *b[1:]))  # maker's mark on the side
+    # hammer resting on the face, and a blade still hot
+    R = rot(0, .7, 0); T = lambda m, o: (m[0] @ R.T + A(*o), m[1], m[2] @ R.T, m[3]); out.append(T(rod([(-.1, 0, 0), (1.0, -.02, 0), (2.0, .02, 0)], (.075, .07, .095), OAK * 1.2, 7), (-.95, 3.78, .3)))
+    metal.append(T(loft([slab((0, 0, z), a, a, (1, 0, 0), (0, 1, 0), 12, 4) for z, a in ((-.52, .2), (-.42, .26), (-.2, .2), (.2, .2), (.42, .26), (.52, .22))], [hexa("A9B0B4"), I * 1.2, I, I, I * 1.2, hexa("A9B0B4")]), (-.95, 3.78, .3)))
+    z = np.linspace(-1.5, 1.15, 9); hot = loft([slab((.55 + .1 * np.sin(k * 2), 3.55, k), .19 * min(1, (1.25 - k) * 1.6) + .01, .045, (1, 0, 0), (0, 1, 0), 8, 2) for k in z], [A(1, 1, 1)] * 9); metal.append(loft([slab((.55 + .1 * np.sin(k * 2), 3.55, k), .1, .07, (1, 0, 0), (0, 1, 0), 8, 2) for k in (-2.4, -1.45)], [I, I * 1.1]))
+    return tidy({"body": join(*out), "metal": join(*metal), "ember": hot})
+
+def smithy():
+    """bellows, quench tub, bench and tool rack; measured from the middle of the forge floor"""
+    rng = np.random.default_rng(6); out, metal = [], []
+    # bellows, blowing into the hearth
+    c = A(-7.6, 2.5, -3.9)
+    for y, dy in ((-.9, 0), (.95, .32)):  # two paddle boards
+        q = np.linspace(-1.45, 1.75, 9); w = .95 * np.sqrt(np.clip(1 - ((q + .35) / 2.2) ** 2, .02, 1)); lo = np.r_[np.stack([q, 0 * q, w], 1), np.stack([q, 0 * q, -w], 1)[::-1]]; up = A(0, 1, 0); tilt = rot(0, 0, -dy * .8); out.append(loft([lo @ tilt.T + c + A(0, y + k, 0) for k in (-.08, .08)], [OAK * .85, OAK * 1.1]))
+    rings = []
+    for i, y in enumerate(np.linspace(-.85, .85, 11)):
+        q = np.arange(24) / 24 * 2 * np.pi; r = (.92 if i % 2 else 1.08); k = (y + .85) / 1.7; rings.append(np.stack([c[0] + np.cos(q) * 1.45 * r + .05, c[1] + y - np.cos(q) * .26 * k, c[2] + np.sin(q) * .84 * r], 1))
+    out.append(loft(rings, [LEATHER * (.7 if i % 2 else 1.12) for i in range(11)], False)); metal.append(rod([(-5.95, 2.55, -3.9), (-5.3, 2.75, -3.9), (-4.7, 3.3, -3.8)], (.3, .2, .14), COPPER, 7, 8)); metal.append(rod([(-9.0, 3.7, -3.9), (-9.1, 4.9, -3.4), (-8.6, 5.6, -2.4)], (.06, .06, .06), IRON, 8)); out.append(rod([(-8.6, 5.6, -2.4), (-7.7, 5.75, -1.9)], (.13, .13), OAK, 2, 8))
+    for x in (-8.6, -6.7):
+        for z in (-4.55, -3.25): out.append(box((x, .75, z), (.28, 1.55, .28), WOOD))
+        out.append(box((x, 1.45, -3.9), (.3, .22, 1.7), WOOD * 1.1))
+    # quench tub
+    o = A(4.75, 0, -3.9); k = 16; tone = [rng.uniform(.82, 1.12) for _ in range(k)]
+    for i in range(k):
+        a, b = i / k * 2 * np.pi + .02, (i + 1) / k * 2 * np.pi - .02; r = [(0, 1.0), (1.1, 1.16), (2.3, 1.06)]
+        for (y0, r0), (y1, r1) in zip(r, r[1:]): out.append(quad(*[o + A(np.cos(t) * q, y, np.sin(t) * q) for t, q, y in ((a, r0, y0), (a, r1, y1), (b, r1, y1), (b, r0, y0))], OAK * tone[i])); out.append(quad(*[o + A(np.cos(t) * (q - .12), y, np.sin(t) * (q - .12)) for t, q, y in ((b, r0, y0), (b, r1, y1), (a, r1, y1), (a, r0, y0))], OAK * tone[i] * .6))
+        out.append(quad(*[o + A(np.cos(t) * q, 2.3, np.sin(t) * q) for t, q in ((a, 1.06), (a, .94), (b, .94), (b, 1.06))], OAK * tone[i] * 1.15))
+    metal += [torus(o + A(0, y, 0), A(1, 0, 0), A(0, 0, -1), r, .07, lambda i: IRON, 24, 6) for y, r in ((.45, 1.1), (1.85, 1.13))]; out.append(loft([slab(o + A(0, y, 0), .98, .98, (1, 0, 0), (0, 0, 1), 20, 2) for y in (1.9, 1.95)], [TIDE_T] * 2)); metal.append(rod([o + A(.1, 1.3, .1), o + A(.75, 3.3, .3)], (.07, .06), IRON * 1.1, 2)); metal.append(rod([o + A(.2, 1.3, .2), o + A(.6, 3.35, .55)], (.07, .06), IRON * 1.1, 2))
+    # bench along the side wall
+    for i in range(3): out.append(brick((7.08 + i * .54, 3.02, -1.9), (.52, .26, 5.4 + .15 * np.sin(i * 4)), OAK * 1.12, 200 + i))
+    for x in (6.95, 8.2):
+        for z in (-4.2, .4): out.append(box((x, 1.45, z), (.34, 2.9, .34), WOOD))
+    out += [box((7.6, .8, -1.9), (1.5, .16, 4.8), OAK * .8), box((6.95, 2.6, -1.9), (.18, .4, 4.6), WOOD * 1.05)]
+    def gear(c, R, teeth, col, tilt=0.):
+        M = rot(tilt, .3, 0); m = teeth * 4; q = np.arange(m) / m * 2 * np.pi; r = np.where(np.arange(m) % 4 < 2, R, R * .8); L = lambda y: A(*c) + (np.stack([np.cos(q) * r, 0 * q + y, np.sin(q) * r], 1)) @ M.T
+        g = [loft([L(-.07), L(.07)], [col * .8, col])]; g.append(loft([A(*c) + slab((0, y, 0), R * .3, R * .3, (1, 0, 0), (0, 0, 1), 10, 2) @ M.T for y in (.06, .12)], [col * .7, col * 1.1])); return join(*g)
+    metal += [gear((7.45, 3.24, -3.6), .62, 10, GOLD), gear((8.0, 3.4, -3.2), .42, 8, VERD * 1.1, .25), gear((7.7, 1.0, -3.4), .7, 11, COPPER)]
+    for i, (x, z, h) in enumerate(((8.05, -1.9, .85), (7.75, -1.45, .6), (8.1, -1.2, .7))): out.append(lathe([(.2, 0), (.3, h * .35), (.26, h * .7), (.13, h * .85), (.17, h)], (x, 3.15, z), col=(TIDE_T, RUST, CREAM)[i], m=12))
+    for i in range(5): metal.append(loft([slab((7.35 + .26 * (i % 3) - .1 * (i > 2), 3.24 + .2 * (i > 2), .1), (.11 - .02 * k), .55 - .03 * k, (1, 0, 0), (0, 0, 1), 8, 8) + A(0, y, 0) for y, k in ((-.08, 0), (.1, 1))], [GOLD * .85, GOLD * 1.05]))  # ingots
+    metal.append(loft([slab((6.75, y, -.6), a, b, (1, 0, 0), (0, 0, 1), 12, 6) for y, a, b in ((2.6, .16, .2), (3.0, .2, .3), (3.5, .24, .42), (3.62, .22, .4))], [IRON * .8, IRON, IRON * 1.1, IRON * 1.4])); metal.append(rod([(6.45, 3.15, -1.1), (6.45, 3.15, -.1)], (.05, .05), IRON * 1.4, 2))
+    # tool rack on the back wall
+    z = -5.4; out += [box((5.6, 8.6, z), (4.6, .42, .22), OAK), box((5.6, 5.6, z), (4.6, .3, .2), OAK * .85)]
+    for i, x in enumerate((3.8, 4.7, 5.6, 6.5, 7.4)):
+        metal.append(rod([(x, 8.6, z + .1), (x, 8.62, z + .42), (x, 8.8, z + .46)], (.05, .05, .05), GOLD * .8, 5)); zz = z + .32
+        if i in (0, 3):  # hammers, one broad and one crossed
+            out.append(rod([(x, 5.7, zz), (x, 8.3, zz)], (.09, .07), OAK * 1.25, 2)); s = 1.25 if i else .95; metal.append(loft([slab((x + u * s, 8.45, zz), k * s, k * s, (0, 1, 0), (0, 0, 1), 10, 4) for u, k in ((-.5, .2), (-.38, .27), (-.12, .2), (.15, .2), (.55, .05 if i == 0 else .24))], [IRON * 1.5, IRON * 1.2, IRON, IRON, IRON * 1.5]))
+        elif i in (1, 4):  # tongs
+            for s in (1, -1): metal.append(rod([(x + s * .26, 5.8, zz), (x + s * .13, 7.2, zz), (x, 7.9, zz), (x - s * .22, 8.35, zz), (x - s * .04, 8.8, zz)], (.05, .055, .08, .055, .05), IRON * (1.25 if i == 1 else .95), 10))
+        else:  # a finished tide-blade, the thing you came for
+            Y = np.linspace(5.7, 8.05, 9); metal.append(loft([slab((x + .16 * np.sin((8 - y) * 1.3), y, zz), .24 * min(1, (y - 5.62) * 1.6) + .01, .05, (1, 0, 0), (0, 0, 1), 8, 2) for y in Y], [mix(np.array([hexa("C9D4D4")]), TIDE_T, np.array([(y - 5.7) / 3]))[0] for y in Y])); metal.append(rod([(x - .42, 8.02, zz), (x, 8.12, zz), (x + .42, 8.02, zz)], (.05, .1, .05), GOLD, 7)); out.append(rod([(x, 8.1, zz), (x, 8.75, zz)], (.09, .09), LEATHER, 2)); metal.append(lump((x, 8.86, zz), .15, GOLD, 3))
+    return tidy({"body": join(*out), "metal": join(*metal)})
+
+def shellsign():
+    """the maker's sign, hung from its top"""
+    b = scallop(7, .42, 2.5, .8, -.1, False, 4); f = (b[0] * A(1, 1, -1), b[1][:, ::-1], b[2] * A(1, 1, -1), b[3]); metal = [(m[0] - A(0, .55, 0), *m[1:]) for m in (b, f)]; metal += [torus(A(0, -.3, 0), A(1, 0, 0), A(0, 1, 0), .3, .07, lambda i: IRON, 14, 6), box((0, -.62, 0), (.75, .3, .3), GOLD)]
+    return tidy({"metal": join(*metal)})
+FORGE = {"hearth": hearth, "anvil": anvil, "smithy": smithy, "shellsign": shellsign}
+
 LANDMARKS = {"temple": temple, "guardian": guardian, "hand": hand}
 FINDS = {"driftwood": driftwood, "brass": brass, "saltglass": saltglass, "rope": rope, "shell": shell, "tidestone": tidestone, "wreck": wreck}
-ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS, **FINDS, **LANDMARKS}
+ALL = {"skimmer": skimmer, "bellcrab": bellcrab, "lampfin": lampfin, "mudpup": mudpup, "egg": egg, **PLANTS, **FINDS, **LANDMARKS, **ROCKS, **FORGE}
 
 def pack(m):
     v, f, n, c = m; lo, hi = v.min(0), v.max(0); assert len(v) < 65536

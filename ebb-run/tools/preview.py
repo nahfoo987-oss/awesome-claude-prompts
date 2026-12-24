@@ -93,7 +93,7 @@ for _, o in OUT do
 	if o.CFrame and o.Size and (o.Transparency < 1 or SHOW_HIDDEN and o.CanCollide ~= false and o.Size.Y < 40) then
 		if o.Transparency >= 1 then o.Transparency, o.Color, o.Material = 0.45, "FF2020", "SmoothPlastic" end
 		local r, p, s = o.CFrame.r, o.CFrame.p, o.Size
-		local shape = if o.ball then "ball" elseif o.ClassName == "WedgePart" then "wedge" elseif o.Shape == "Cylinder" then "cyl" else "box"
+		local shape = if o.ball or o.Shape == "Ball" then "ball" elseif o.ClassName == "WedgePart" then "wedge" elseif o.Shape == "Cylinder" then "cyl" else "box"
 		local t = { shape, o.Color, o.Material or "SmoothPlastic", o.Transparency, o.Name or "" }
 		for _, v in { p[1],p[2],p[3], s.X,s.Y,s.Z } do table.insert(t, n(v)) end
 		for _, v in r do table.insert(t, n(v)) end
@@ -207,8 +207,8 @@ def tinted(h, piece):
     if (h, piece) not in SM:
         m = bpy.data.materials.new("sculpt" + h); m.use_nodes = True; nt = m.node_tree; pb = nt.nodes["Principled BSDF"]
         pb.inputs["Roughness"].default_value = {"metal": .35, "gem": .1}.get(piece, .7); pb.inputs["Metallic"].default_value = .5 if piece == "metal" else 0
-        if piece in ("glow", "runes", "tideglow"):
-            pb.inputs["Emission Color"].default_value = rgb({"glow": "FFC45E", "tideglow": "7BF0DC"}.get(piece, "B08CFF")); pb.inputs["Emission Strength"].default_value = 3
+        if piece in ("glow", "runes", "tideglow", "ember", "flame"):
+            pb.inputs["Emission Color"].default_value = rgb({"glow": "FFC45E", "tideglow": "7BF0DC", "ember": "FF6A1E", "flame": "FFB53D"}.get(piece, "B08CFF")); pb.inputs["Emission Strength"].default_value = 3
         a = nt.nodes.new("ShaderNodeVertexColor"); mu = nt.nodes.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1
         mu.inputs["B"].default_value = rgb(h); nt.links.new(a.outputs[0], mu.inputs["A"]); nt.links.new(mu.outputs["Result"], pb.inputs["Base Color"]); SM[h, piece] = m
     return SM[h, piece]
@@ -241,6 +241,9 @@ for r in rows:
     me = bpy.data.meshes.new("t"); bm.to_mesh(me); bm.free()
     me.materials.append(mat({"Grass": "7C8F4C", "Limestone": "B7A98B"}.get(r[5], "8E8471"), "Grass", 0.0))
     o = bpy.data.objects.new("t", me); scene.collection.objects.link(o); o.matrix_world = SWAP @ Matrix.Translation((x, y, z))
+if view in ("forge", "smith"):
+    l = bpy.data.lights.new("l", "POINT"); l.color = (1, .35, .1); l.energy = 2600; l.shadow_soft_size = .8
+    o = bpy.data.objects.new("l", l); o.location = (25, 16.2, 17.9); scene.collection.objects.link(o)
 if view == "inside":  # stands in for Roblox's lamps and its indoor base light
     for r in rows:
         if r[0] == "L" and abs(float(r[2]) + 60) < 12 and abs(float(r[4]) + 24) < 9:
@@ -255,7 +258,7 @@ if view != "beasts":
 else: plane(200, (0, 0, 0), mat("EFE6D2", "Plaster", 0.0))
 
 VIEWS = {  # camera, target, lens; in Roblox coordinates
-    "flat": ((26, 6, 96), (-6, 21, -20), 26), "square": ((-2, 19, -6), (-26, 26, -50), 20), "forge": ((8, 17, 6), (27, 17, -20), 26),
+    "flat": ((26, 6, 96), (-6, 21, -20), 26), "square": ((-2, 19, -6), (-26, 26, -50), 20), "forge": ((20.5, 18, -3), (26, 16.6, -19), 17), "smith": ((31.5, 17.2, -4.5), (27, 14.6, -18), 15), "rocks": ((84, 7, 62), (112, 7, 100), 22), "stacks": ((40, 24, 20), (190, 40, 400), 40),
     "dock": ((-34, 7, 46), (4, 15, -8), 24), "sea": ((0, 22, -30), (0, 8, 60), 24), "wide": ((70, 70, 170), (0, 12, -20), 28),
     "high": ((40, 24, 80), (-4, 20, -30), 26), "landmark": ((0, 8, 62), (({1: -48, 2: 44, 3: 0})[layout], 8, 112), 24),
     "boats": ((-6, 15, 44), (-48, 9, 4), 24), "beach": ((-34, 7, 40), (-60, 5, 8), 24), "seabed": ((-4, 6, 52), (-30, 2, 90), 24), "terrace": ((-30, 20, -22), (-62, 20, -52), 24),
