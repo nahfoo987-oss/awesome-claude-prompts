@@ -1,4 +1,4 @@
-# Checkpoint: Project Abundance and the Swarm picture
+# Checkpoint: visual system, Observatory, Atlas and Laboratory
 
 Last updated 2026-12-24. Start here to continue without repeating discovery.
 
@@ -140,11 +140,30 @@ Benchmarks and the task queue are still not connected to a screen.
 
 `SwarmField.swift` places agents and paths from stored events only. `SwarmFieldView.swift` draws them with Metal: another body for each agent, light along a path when a message really passed, and a direct path between agents. It moves only while something works or has just arrived. Clicking an agent or path filters the exchange below. **Compiled, driven and seen on CI's Mac with stand-in agents. Not yet on the M5, and not measured there.** The first screenshots showed names cut off and notes over each other in a small window. Sizes and places are now computed in the core and tested at four window sizes.
 
+## Visual system
+
+The owner approved a reference sheet for all workspaces, then changed the agent colours to Claude orange, Codex blue, Gemini purple and Ollama white (`AgentFamily.tint`, the only place they're set).
+
+- `Season.swift` decides what a season may change, and `Atmosphere` in `Theme.swift` holds today's look. Text, status, agent colours and layout never change with it.
+- `ProviderMark.swift` holds the makers' marks, `ProviderLogo` draws them: white, unmodified, no effects. Rules and open permission questions: [NOTICES.md](NOTICES.md). They have their own switch.
+- Four corners are the one selection sign (`corners`).
+- One moving picture for each window at most. Observatory, Atlas and Laboratory are still pictures, redrawn only when something changes.
+
+| Workspace | Data | Limits |
+| --- | --- | --- |
+| Observatory | `UsageLog`: tokens that agents reported in review runs, reviewer tests and trials | Sessions typed into a terminal report nothing, so they're missing, and the screen says so |
+| Atlas | `ProjectMap`: Git's file list, counted lines, import lines that lead to a file in the project | At most 6,000 files and 8 folders. Path aliases and unusual imports are left out, not guessed. The token figure is marked as rough. |
+| Laboratory | `LabGrid`: the stored known-case results | One set of nine versions with plain bugs |
+
+## M5 on commit 5d3f1b9, battery, macOS 27.2
+
+103 of 103 core tests, 71 of 73 driven checks. Both failures were faults in the checks, fixed since. Installed on the owner's Mac. The orb was still at 60.0 fps with no gap over 25 ms while still, typing and resizing. Switching workspaces had gaps up to 385 ms. Idle: Swarm 1.17% of one core and 79 MB, Abundance 0.04% and 61 MB, Genesis 4.60% and 146 MB, Shell 0.69% and 69 MB.
+
 ## Not done or not known
 
-- The Swarm picture's frame pacing on the M5.
+- The Swarm picture's frame pacing on the M5 while agents work. `-frameTest` now has cases for it, with an invented run on screen.
+- Seasons, logos, Observatory, Atlas and Laboratory on the M5.
 - Until this commit the command palette could keep showing old rows after typing, so Return could run something other than the highlighted row. Seen in a CI screenshot. The driven check read only the typed text, so it had passed.
-- The owner's installed app was built from cf978a4 and still has the faulty orb shader. The fix is in the source since 5ed72cf.
 - Secret masking knows common key formats and names. It can miss others, and it doesn't cover what an agent stores itself.
 - The interface was compared with the concept illustrations from CI screenshots. The target Mac's Genesis and Shell screenshots never reached the development session.
 - Hardware readings against macOS tools on the M5: not in the owner's message.
@@ -154,7 +173,7 @@ Benchmarks and the task queue are still not connected to a screen.
 ## Continue
 
 1. Read the latest workflow run. Fix what the Apple Silicon jobs show and look at the `swarm-*` and `abundance-*` screenshots.
-2. On the M5, on power: build, run the core tests, replace the installed app, check with `strings` that its shader has the fix, and measure the Swarm picture: frames, memory, idle.
+2. On the M5, on power, after the owner approves the commit: build, run the core tests and driven checks, run `scripts/genesis-perf.sh`, and replace the installed app.
 3. After Codex's limit resets, run Claude Code with Codex, which is the II.1 milestone.
 4. Council and Collaborative Engineering wait for the owner's illustrations.
 5. The four finished runs on the M5 wait for the owner's approval. Don't merge them.

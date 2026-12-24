@@ -1,13 +1,18 @@
 # Hive Terminal
 
-A native macOS terminal for working with coding agents. Four workspaces exist today:
+A native macOS terminal for working with coding agents. Seven workspaces exist today:
 
 - **Genesis**: pick a project, see which agents and local models are installed, launch one, or run a command.
 - **Shell**: real terminal sessions in tabs and split panes, with project files, Git state and live instruments.
 - **Abundance**: see what fills an agent's context before it starts, open a session with only what the task needs, and see which reviewers have earned trust. See [docs/CONTEXT-OVERHEAD.md](docs/CONTEXT-OVERHEAD.md).
 - **Swarm**: give one agent a task, have it checked by tests another agent wrote and by an optional reviewer, and read their conversation, the diff and the test result. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
+- **Observatory**: one day as a clock, with the output tokens each agent reported. It covers what Hive started: review runs, reviewer tests and profile trials. It has no estimates.
+- **Atlas**: the open project as a map. One point is one file, and lines show which folders import from which. Open a session in a folder, or take the folder to Abundance as a task.
+- **Laboratory**: how each reviewer did on code whose right answer is known, version by version.
 
-Observatory, Laboratory, Canvas, Atlas, Compute and Inspector appear in the rail but are switched off until they're built.
+Canvas, Compute and Inspector appear in the rail but are switched off until they're built.
+
+The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white. The provider logos belong to their owners: see [docs/NOTICES.md](docs/NOTICES.md).
 
 ## Build and run
 
@@ -37,7 +42,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌘1 to ⌘9 | Go to a tab |
 | ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
 | ⌃⌥⌘1, ⌃⌥⌘2 | The same with the lean Engineering profile, suggested for coding |
-| ⌥⌘1 to ⌥⌘4 | Genesis, Shell, Swarm, Abundance |
+| ⌥⌘1 to ⌥⌘7 | Genesis, Shell, Swarm, Abundance, Observatory, Atlas, Laboratory |
 | ⌘B, ⌘I | Show files, show instruments |
 | ⌘F, ⇧⌘K | Find, clear scrollback |
 
