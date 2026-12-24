@@ -13,6 +13,8 @@ Three short Luau tasks, run through Relay's runner in its sandbox. The worker ne
 - The other five Hermes runs were not completed: they were stopped, not failed by the model.
 - The models differ, so this doesn't compare one harness with another. The tasks are too easy to separate sonnet from haiku.
 
+To check an answer, put it in `<any folder>/merge.luau` here and run `LUAU=/path/to/luau python3 check.py merge`.
+
 ## Tasks
 
 `{f}` is the worker's own folder.
