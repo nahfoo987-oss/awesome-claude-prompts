@@ -11,6 +11,8 @@ A native macOS terminal for working with coding agents. Seven workspaces exist t
 - **Atlas**: the open project as a map. One point is one file, and lines show which folders import from which. Open a session in a folder, or take the folder to Abundance as a task.
 - **Laboratory**: how each reviewer did on code whose right answer is known, version by version.
 
+**Gemini** can be used through its API as a chat, a Swarm reviewer or test author, and a study arm. For now this is command line only (`hive gemini`, `hive chat`): [docs/GEMINI.md](docs/GEMINI.md).
+
 Canvas, Compute and Inspector appear in the rail but are switched off until they're built.
 
 The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white, Antigravity green. The small symbols on the agents are Hive's own, not company logos: [docs/NOTICES.md](docs/NOTICES.md) says why.
@@ -54,7 +56,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 - Closing a pane sends a hang-up, then a terminate, then a kill signal. Programs you detached on purpose are left alone.
 - Every number on screen is measured. A value the system won't give is shown as `n/a`. GPU load comes from a driver figure Apple doesn't document.
 - Monitoring stops while the window is hidden.
-- Everything is stored in `~/Library/Application Support/Hive Terminal`, readable only by you. That includes the last 2,000 lines of each pane, so secrets printed in a terminal are saved there until the pane is closed. Hive itself talks only to Ollama on this Mac. Agents you start, in a pane or in a review run, send what they read to their own providers.
+- Everything is stored in `~/Library/Application Support/Hive Terminal`, readable only by you. That includes the last 2,000 lines of each pane, so secrets printed in a terminal are saved there until the pane is closed. Hive itself talks only to Ollama on this Mac, and to Google's Gemini API once you connect a key and approve tokens for it ([docs/GEMINI.md](docs/GEMINI.md)). Agents you start, in a pane or in a review run, send what they read to their own providers.
 
 ## Instruments
 

@@ -328,7 +328,7 @@ public enum Calibration {
                 case .started(_, let m, _): model = m
                 case .usage(let u): used = u
                 case .finished(let d): reply = try? JSONDecoder().decode(ReviewerReply.self, from: d)
-                case .failed(let f): if [.usageLimit, .signIn, .notStarted].contains(f.kind) { limit = f }
+                case .failed(let f): if [.usageLimit, .signIn, .notStarted, .needsApproval].contains(f.kind) { limit = f }
                 default: break
                 }
             }

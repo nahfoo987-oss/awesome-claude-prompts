@@ -19,8 +19,12 @@ public struct LimitReading: Codable, Equatable, Sendable {
     public init(window: String, used: Double?, resets: Date? = nil) { self.window = window; self.used = used; self.resets = resets }
 }
 
-public struct AgentFailure: Error, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case usageLimit, signIn, notStarted, timedOut, cancelled, badReply, tooLarge, other }
+public struct AgentFailure: LocalizedError, Equatable, Sendable {
+    public var errorDescription: String? { message }
+    public enum Kind: String, Codable, Sendable { case usageLimit, signIn, notStarted, timedOut, cancelled, badReply, tooLarge, other
+        /// It could be billed and you haven't approved enough for it.
+        case needsApproval
+    }
     public var kind: Kind, message: String, until: Date?
     public init(_ kind: Kind, _ message: String, until: Date? = nil) { self.kind = kind; self.message = message; self.until = until }
 }
@@ -29,6 +33,10 @@ public struct AgentFailure: Error, Equatable, Sendable {
 public enum AgentEvent: Equatable, Sendable {
     case started(session: String?, model: String?, version: String?)
     case activity(String)
+    /// A piece of an answer in a conversation, as it arrives.
+    case text(String)
+    /// A picture or sound that an agent made.
+    case media(mime: String, Data)
     case usage(TurnUsage)
     case limits([LimitReading])
     case finished(reply: Data)

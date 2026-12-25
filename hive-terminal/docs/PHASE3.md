@@ -24,7 +24,7 @@ Goal: the most verified useful work per token, dollar and hour. Written on 25 De
 | Local models work in fixed steps: context, one edit, test, at most three tries | Published work favours fixed steps for weaker models. The open loop is built too, so this can be tested | An open loop with tools | The open loop solving more tasks in AB-02 |
 | The cascade escalates when the visible test fails | The only signal we have that isn't a model's opinion | The model's own confidence | False acceptances above the frontier-only arm |
 | Gemini CLI and Antigravity are two agents | Different programs, sign-ins and terms. They can still share one allowance, and the registry says so | One entry with two programs | Google merging them again |
-| Hive drives neither Gemini nor Antigravity by itself yet | Not tested on a real machine. `agy` ends with exit code 0 even when a tool was refused, so a naive adapter would report false success | Build it from the documentation | One supervised run with both programs installed |
+| Hive drives neither the Gemini CLI nor Antigravity by itself yet. Gemini itself goes through its [API](GEMINI.md) | Not tested on a real machine. `agy` ends with exit code 0 even when a tool was refused, so a naive adapter would report false success | Build it from the documentation | One supervised run with both programs installed |
 | Skills are suggested, never switched on | Matching by words makes mistakes | Automatic selection | A labelled test with few wrong suggestions |
 
 ## Order of work

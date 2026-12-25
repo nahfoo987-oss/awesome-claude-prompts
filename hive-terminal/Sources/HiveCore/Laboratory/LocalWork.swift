@@ -8,7 +8,7 @@ public struct LocalReply: Sendable, Equatable {
     /// As Ollama timed them. Nil when it didn't say.
     public var loadSeconds: Double?, promptPerSecond: Double?, outputPerSecond: Double?
 }
-/// One question to one model on this computer.
+/// One question to one model, on this computer unless it says it's hosted.
 public protocol LocalModel: Sendable {
     var name: String { get }
     /// Everything about it that changes answers.
@@ -17,7 +17,10 @@ public protocol LocalModel: Sendable {
     func refusal() async -> String?
     func ask(_ prompt: String, schema: String?, maxTokens: Int, seed: Int, timeout: Double) async throws -> LocalReply
     func unload() async
+    /// Whether its tokens are used on someone else's computer.
+    var isHosted: Bool { get }
 }
+extension LocalModel { public var isHosted: Bool { false } }
 
 public struct OllamaChat: LocalModel {
     public let name: String, context: Int, port: Int, digest: String, bytes: Int64
@@ -94,11 +97,14 @@ public struct TextEdit: Equatable, Sendable {
 private struct Tally {
     var tokens = StudyTokens(), seconds = 0.0, asked = 0
     mutating func add(_ r: LocalReply) { tokens = tokens + r.tokens; seconds += r.seconds; asked += 1 }
-    func write(_ r: inout ArmResult, _ m: any LocalModel) { r.local = tokens; r.hosted = StudyTokens(); r.listPriceUSD = 0; r.modelSeconds = seconds; r.turns = asked; r.models = [m.name] }
+    func write(_ r: inout ArmResult, _ m: any LocalModel) {
+        // No price is reported for a hosted one, and that isn't the same as free.
+        r.local = m.isHosted ? StudyTokens() : tokens; r.hosted = m.isHosted ? tokens : StudyTokens(); r.listPriceUSD = m.isHosted ? nil : 0; r.modelSeconds = seconds; r.turns = asked; r.models = [m.name]
+    }
 }
 private func failure(_ e: Error) -> (StudyFailure, String) {
     guard let f = e as? AgentFailure else { return (.badReply, e.localizedDescription) }
-    return (f.kind == .timedOut ? .timedOut : f.kind == .tooLarge ? .badReply : f.kind == .cancelled ? .cancelled : .notStarted, f.message)
+    return (f.kind == .timedOut ? .timedOut : f.kind == .tooLarge ? .badReply : f.kind == .cancelled ? .cancelled : [.usageLimit, .needsApproval].contains(f.kind) ? .usageLimit : .notStarted, f.message)
 }
 
 /// Fixed steps: find the code, ask for one edit, run the test, and try again a few times with the test's own words. The model never chooses what happens next.

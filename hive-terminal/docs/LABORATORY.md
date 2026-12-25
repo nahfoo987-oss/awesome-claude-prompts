@@ -100,6 +100,6 @@ Only the pilot has run. Each needs its own approval, because it uses quota or ho
 | AB-05 | Does each program report starts, limits and refusals truthfully? | codex, gemini, antigravity | Scripted cases | A failure looks like success |
 | AB-06 | Can another agent continue after an interruption? | with and without a handover | 20 interruptions | No gain over the repository alone |
 
-AB-04 to AB-06 still need their task sets, and the harness can't run Codex, Gemini or Antigravity as arms yet.
+AB-04 to AB-06 still need their task sets, and the harness can't run Codex or Antigravity as arms yet. A `gemini` arm exists (Gemini API in the same fixed steps as a local model) but has only run against a stand-in.
 
 **What 25 tasks can show:** only large differences, around 30 points. Seeing 20 points takes about 75 tasks. No false acceptance in 25 attempts still allows a true rate of about 11%.

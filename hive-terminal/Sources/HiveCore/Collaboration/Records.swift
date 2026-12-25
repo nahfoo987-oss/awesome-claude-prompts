@@ -7,6 +7,8 @@ public struct Participant: RawRepresentable, Codable, Hashable, Sendable {
     public static let you = Participant(rawValue: "you"), hive = Participant(rawValue: "hive")
     public static let nobody = Participant(rawValue: "none")
     public static let claude = Participant(rawValue: "claude"), codex = Participant(rawValue: "codex")
+    /// Two agents, also when both belong to Google.
+    public static let gemini = Participant(rawValue: "gemini"), antigravity = Participant(rawValue: "antigravity")
     public static func local(_ model: String) -> Participant { Participant(rawValue: "ollama:" + model) }
 
     public init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
@@ -20,6 +22,8 @@ public struct Participant: RawRepresentable, Codable, Hashable, Sendable {
         case .hive: "Hive"
         case .claude: "Claude Code"
         case .codex: "Codex"
+        case .gemini: "Gemini"
+        case .antigravity: "Antigravity"
         case .nobody: "Nobody"
         default: localModel ?? rawValue
         }
@@ -152,6 +156,7 @@ public enum CollabError: Error, Equatable, LocalizedError {
 
 /// Runs, messages and evidence as plain files that survive a crash. Events are only ever appended.
 ///     collaboration/<run>/run.json, events.jsonl, evidence/<id>.txt
+///     collaboration/<conversation>/conversation.json, events.jsonl, files/<id>
 public actor CollabStore {
     public static let maximumEvents = 4000, maximumText = 16_000, maximumEvidence = 400_000
     public let directory: URL
@@ -235,6 +240,7 @@ public actor CollabStore {
     public func prune(olderThan age: TimeInterval) {
         let cutoff = Date().addingTimeInterval(-age)
         for r in runs() where !r.status.isOpen && r.created < cutoff { try? FileManager.default.removeItem(at: folder(r.id)) }
+        for c in conversations() where c.updated < cutoff { try? FileManager.default.removeItem(at: folder(c.id)) }
     }
     public func setMasking(_ on: Bool) { masks = on }
 
@@ -254,5 +260,71 @@ public actor CollabStore {
         let safe = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0 == "\n" || $0 == "\t" || !($0.value < 0x20 || (0x7F...0x9F).contains($0.value)) }))
         let masked = masks ? SecretMask.apply(safe) : safe
         return masked.count > limit ? (String(masked.prefix(limit)), true) : (masked, false)
+    }
+}
+
+/// A lasting talk between you and one agent. It has no worktree, no check and no rounds.
+public struct Conversation: Codable, Equatable, Sendable, Identifiable {
+    public var version = 1
+    public var id = UUID(), created = Date(), updated = Date()
+    public var agent: Participant, title = ""
+    /// Nil follows the provider's settings.
+    public var model: String?, project: String?
+    public init(agent: Participant, model: String? = nil, project: String? = nil) { self.agent = agent; self.model = model; self.project = project }
+}
+
+extension CollabStore {
+    public func save(_ c: Conversation) throws {
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try PrivateFile.write(e.encode(c), to: folder(c.id).appendingPathComponent("conversation.json"))
+        notify(c.id)
+    }
+    public func conversation(_ id: UUID) throws -> Conversation {
+        guard let data = try? Data(contentsOf: folder(id).appendingPathComponent("conversation.json")), let c = try? JSONDecoder().decode(Conversation.self, from: data) else { throw CollabError.notFound }
+        return c
+    }
+    /// The one used last comes first.
+    public func conversations() -> [Conversation] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).compactMap(UUID.init(uuidString:)).compactMap { try? conversation($0) }.sorted { $0.updated > $1.updated }
+    }
+    public func delete(conversation id: UUID) throws { _ = try conversation(id); try FileManager.default.removeItem(at: folder(id)) }
+
+    /// Stores a message with its files. A long text is kept whole beside the record, because an event holds only its beginning.
+    @discardableResult
+    func say(_ text: String, from: Participant, to: Participant, replyTo: UUID? = nil, attachments: [Attachment] = [], in id: UUID) throws -> CollabEvent {
+        var e = CollabEvent(.note, from: from, to: to, text, replyTo: replyTo)
+        let whole = clean(text, limit: .max).0
+        if whole.count > Self.maximumText { e.facts["whole"] = try keep(Data(whole.utf8), "Whole message", id).id.uuidString }
+        for a in attachments {
+            let data = a.mime.hasPrefix("text/") ? Data(clean(String(decoding: a.data, as: UTF8.self), limit: .max).0.utf8) : a.data
+            let ref = try keep(data, a.name, id)
+            e.evidence.append(ref); e.facts["mime." + ref.id.uuidString] = a.mime
+        }
+        return try append(e, to: id)
+    }
+    private func keep(_ data: Data, _ title: String, _ id: UUID) throws -> EvidenceRef {
+        let ref = EvidenceRef(id: UUID(), kind: .file, title: title, bytes: data.count, truncated: false)
+        try PrivateFile.write(data, to: folder(id).appendingPathComponent("files/" + ref.id.uuidString))
+        return ref
+    }
+    private func file(_ name: String, _ id: UUID) -> Data? {
+        // The name comes out of a file, so it must be nothing but an identifier.
+        UUID(uuidString: name).flatMap { try? Data(contentsOf: folder(id).appendingPathComponent("files/" + $0.uuidString)) }
+    }
+    public func wholeText(_ e: CollabEvent, of id: UUID) -> String { e.facts["whole"].flatMap { file($0, id) }.map { String(decoding: $0, as: UTF8.self) } ?? e.text }
+
+    func turn(_ e: CollabEvent, of id: UUID) -> ChatTurn {
+        var parts: [ChatPart] = e.evidence.map { ref in
+            guard let mime = e.facts["mime." + ref.id.uuidString], let data = file(ref.id.uuidString, id) else { return .text("[\(ref.title) is no longer stored]") }
+            return mime.hasPrefix("text/") ? .text("File \(ref.title):\n" + String(decoding: data, as: UTF8.self)) : .data(mime: mime, data)
+        }
+        let text = wholeText(e, of: id)
+        if !text.isEmpty { parts.append(.text(text)) }
+        return ChatTurn(e.from == .you ? .person : .agent, parts)
+    }
+    /// What an agent needs to go on. A message that never got its answer is left out, so speakers always take turns.
+    func turns(_ id: UUID) -> [ChatTurn] {
+        let log = events(id), answered = Set(log.filter { $0.kind == .answered }.compactMap(\.replyTo))
+        return log.filter { $0.kind == .note && answered.contains($0.from == .you ? $0.id : $0.replyTo ?? $0.id) }.map { turn($0, of: id) }
     }
 }

@@ -15,6 +15,8 @@ public struct AgentCapabilities: Codable, Equatable, Sendable {
     public var resumesSessions: Bool, reportsTokens: Bool, reportsLimits: Bool, structuredReplies: Bool
     /// Whether prompts leave this Mac.
     public var isRemote: Bool
+    public var features: Set<AgentFeature> = []
+    public var billing = AgentBilling.ownSignIn
 }
 
 public struct TurnRequest: Sendable {
@@ -113,7 +115,7 @@ public struct OllamaAdapter: AgentAdapter {
     }
     public var participant: Participant { .local(model) }
     public var capabilities: AgentCapabilities {
-        AgentCapabilities(roles: [.reviewer], resumesSessions: false, reportsTokens: true, reportsLimits: false, structuredReplies: true, isRemote: false)
+        AgentCapabilities(roles: [.reviewer], resumesSessions: false, reportsTokens: true, reportsLimits: false, structuredReplies: true, isRemote: false, billing: .free)
     }
 
     public func turn(_ request: TurnRequest) -> AsyncStream<AgentEvent> {

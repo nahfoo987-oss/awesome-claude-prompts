@@ -65,6 +65,7 @@ Checked with real calls on the target Mac on 24 December 2026, except where note
 | Session continues | Yes | Possible, not used | No | Unknown |
 | Structured reply | Yes | Yes | Yes | Unknown |
 
+- The Gemini API is a separate adapter that needs no program: reviewer and test author, metered. It was written from Google's API description and hasn't made a real call yet. See [GEMINI.md](GEMINI.md).
 - Codex has no structured code for a usage limit. Hive recognises the wording of `turn.failed`, which can change.
 - With its default features on, Codex sent 264,923 tokens for one tiny request to a local model. With the features a reviewer doesn't need switched off, the same request took 1,624. Both are Ollama's counts. That saving applies to local models only: with its hosted model Codex loads tools on demand. See [CONTEXT-OVERHEAD.md](CONTEXT-OVERHEAD.md).
 

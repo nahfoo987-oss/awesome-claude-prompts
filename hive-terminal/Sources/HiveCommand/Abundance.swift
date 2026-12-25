@@ -28,7 +28,7 @@ hive study check SET             Do a task set's tests tell right from wrong, an
 hive study run SET --arms A,B [--name TEXT] [--question TEXT] [--tasks T,T] [--repeats N] [--seed N] [--model M] [--local MODEL]
                [--budget-usd N] [--max-tokens N] [--minutes N] [--context N] [--copy PROJECT=DIR] [--resume ID] [--yes]
                                  Paired attempts in random order, scored by hidden tests
-                                 Arms: full, claude (engineering), claude-context, local, local-loop, cascade
+                                 Arms: full, claude (engineering), claude-context, local, local-loop, cascade, gemini
 hive study list | show ID        Every attempt is kept, bad ones too
 """
 

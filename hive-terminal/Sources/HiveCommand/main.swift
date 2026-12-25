@@ -12,8 +12,9 @@ hive review --task TEXT [options]
     --check COMMAND              Test command. Hive runs it itself, on a separate copy
     --protect PATH               File the check always takes from the original version (repeatable)
     --implementer claude         Who writes the change
-    --reviewer R             claude, codex, ollama:MODEL, none, or auto: whoever did well on known bugs (default)
-    --verifier claude|none   Writes tests from the task alone, unseen by the implementer (default claude)
+    --reviewer R             claude, codex, gemini, ollama:MODEL, none, or auto: whoever did well on known bugs (default)
+    --verifier claude|gemini|none
+                             Writes tests from the task alone, unseen by the implementer (default claude)
     --rounds N                   At most N rounds (default 3)
 hive list                        Runs, newest first
 hive show ID [--full]            Conversation, checks and diff
@@ -80,6 +81,7 @@ func run(_ text: String?) async -> ReviewRun {
 }
 let searchPath = (environment["PATH"] ?? "").split(separator: ":").map(String.init) + ToolDiscovery.fallbackDirectories(home: NSHomeDirectory())
 let abundance = Abundance(home: home, environment: environment, directories: searchPath)
+let providers = ProviderCommands(home: home, environment: environment, store: store, keeps: privacy.saveHistory)
 func short(_ r: ReviewRun) -> String { r.id.uuidString.prefix(8).lowercased() }
 
 func engine() async -> ReviewEngine {
@@ -111,7 +113,7 @@ do {
     case "agents":
         for a in await engine().available() {
             let c = a.capabilities
-            print("\(a.participant.title): \(c.roles.map(\.rawValue).joined(separator: ", ")); \(c.isRemote ? "prompts leave this Mac" : "runs on this Mac"); tokens \(c.reportsTokens ? "reported" : "unavailable"); limits \(c.reportsLimits ? "reported" : "only seen when reached")")
+            print("\(a.participant.title): \(c.roles.map(\.rawValue).joined(separator: ", ")); \(c.isRemote ? "prompts leave this Mac" : "runs on this Mac"); tokens \(c.reportsTokens ? "reported" : "unavailable"); limits \(c.reportsLimits ? "reported" : "only seen when reached"); \(c.billing.title)")
         }
         if words.contains("--details") {
             let monitor = LocalProviderMonitor(tools: await ToolDiscovery.discover(ToolDiscovery.agents, in: searchPath))
@@ -176,6 +178,10 @@ do {
         let c = await AgentCheckpoint(r, events: await store.events(r.id), git: git, environment: environment)
         try await CheckpointFiles(directory: home).save(c); print(c.brief)
     case "study": try await abundance.study()
-    default: print(usage + "\n" + abundanceUsage)
+    case "gemini": try await providers.provider()
+    case "chat": try await providers.chat()
+    case "chats": try await providers.chats()
+    case "route": await providers.route(await engine())
+    default: print(usage + "\n" + abundanceUsage + "\n" + providerUsage)
     }
 } catch { fail(error.localizedDescription) }

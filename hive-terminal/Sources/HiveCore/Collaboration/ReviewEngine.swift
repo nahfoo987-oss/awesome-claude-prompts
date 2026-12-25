@@ -395,6 +395,7 @@ public actor ReviewEngine {
                     spent = max(0, total - earlier); facts["listPriceUSD"] = String(format: "%.6f", spent)
                 }
                 try await store.append(CollabEvent(.usage, from: who, "", facts: facts), to: id)
+            case .text, .media: break  // conversations only
             case .finished(let data): reply = data
             case .failed(let f): failure = f
             }
@@ -408,6 +409,7 @@ public actor ReviewEngine {
         if let f = failure {
             switch f.kind {
             case .usageLimit: throw Stop(status: .limited, detail: f.message + (f.until.map { " Resets \(ISO8601DateFormatter().string(from: $0))." } ?? ""))
+            case .needsApproval: throw Stop(status: .limited, detail: f.message + " Approve more tokens, then continue the run.")
             case .cancelled: throw CancellationError()
             default: throw Stop(status: .failed, detail: f.message)
             }
@@ -533,6 +535,7 @@ extension ReviewEngine {
         if let p = ToolDiscovery.locate("claude", in: directories) { adapters.append(CommandAdapter(.claude, path: p, environment: env)) }
         if let p = ToolDiscovery.locate("codex", in: directories) { adapters.append(CommandAdapter(.codex, path: p, environment: env)) }
         for m in await OllamaClient(port: ollamaPort).models() ?? [] where m.isLocal { adapters.append(OllamaAdapter(model: m.name, port: ollamaPort)) }
+        if let g = GeminiAdapter.connected(home: home, environment: environment) { adapters.append(g) }
         let engine = ReviewEngine(store: store, home: home, git: git, environment: env, adapters: adapters)
         if environment["HIVE_SIMULATED_AGENTS"] != nil { await engine.markSimulated() }
         return engine

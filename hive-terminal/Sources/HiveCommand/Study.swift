@@ -88,6 +88,9 @@ extension Abundance {
         func hostedArm(_ name: String, _ plan: ProfilePlan, _ context: Int?) -> ClaudeArm { ClaudeArm(name: name, path: claude, model: model, plan: plan, allow: allow, context: context, environment: environment) }
         func engineering() -> ProfilePlan { .make(LaunchProfile(.engineering), for: .claude, inventory: have!) }
         let here: OllamaChat? = names.contains { $0.hasPrefix("local") || $0 == "cascade" } ? try await OllamaChat(local ?? { fail("--local MODEL is needed for these arms.") }()) : nil
+        let google = GeminiAdapter.connected(home: home, environment: environment)
+        // The model's name is fixed here, so changing the setting later can't mix two models in one study.
+        let gemini = names.contains("gemini") ? HostedModel(google ?? { fail("Gemini isn’t connected. See `hive gemini`.") }(), model: google!.account.settings.model!) : nil
         let arms: [any StudyArm] = names.map { a in
             switch a {
             case "full": hostedArm(a, .full, nil)
@@ -95,6 +98,7 @@ extension Abundance {
             case "claude-context": hostedArm(a, engineering(), room)
             case "local": FixedWorkflowArm(name: a, model: here!, contextTokens: min(room, 4000))
             case "local-loop": OpenLoopArm(name: a, model: here!)
+            case "gemini": FixedWorkflowArm(name: a, model: gemini!, contextTokens: room)
             case "cascade": CascadeArm(name: a, first: FixedWorkflowArm(model: here!, contextTokens: min(room, 4000)), second: hostedArm("claude", engineering(), nil))
             default: fail("There is no arm called \(a).")
             }
@@ -105,6 +109,7 @@ extension Abundance {
         let study = try resume ?? runner.plan(name: name, question: question, tasks: picked, repeats: repeats, seed: seed, limits: .init(seconds: minutes * 60, usdPerAttempt: usd, hostedTokens: tokens ?? ceiling), hive: Self.build, command: "hive " + all.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " "))
         print("\(study.schedule.count) attempts: \(study.tasks.count) tasks, \(study.arms.count) ways of working, \(study.repeats) time\(study.repeats == 1 ? "" : "s"). At most \(Int(study.limits.seconds / 60)) minutes each.")
         if hosted { print("The hosted ones use your quota: at most $\(study.limits.usdPerAttempt) list price each, and none starts once \(number(study.limits.hostedTokens)) tokens are used.") }
+        if gemini != nil { print("Gemini may be billed by token. \(number(google!.account.settings.allowance)) approved tokens are left, and it stops when they’re used.") }
         if !yes { print("Go on? [y/N] ", terminator: ""); fflush(stdout); guard readLine()?.lowercased() == "y" else { exit(0) } }
         let stopped = try await runner.run(study) { a in
             print("  \(a.order). \(a.task), \(a.arm): \(a.isSolved ? "solved" : a.failure?.rawValue ?? "not solved"), \(a.hosted.map { "\($0.input + $0.output)" } ?? "unknown") hosted and \(a.local.map { "\($0.input + $0.output)" } ?? "unknown") local tokens, \(Int(a.seconds)) s")

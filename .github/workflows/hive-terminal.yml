@@ -1,7 +1,7 @@
 name: Hive Terminal
 on:
   push:
-    branches: ["claude/elegant-gauss-xovy80"]
+    branches: ["claude/elegant-gauss-xovy80", "claude/admiring-brown-b1bdhy"]
     paths: ["hive-terminal/**", "!hive-terminal/**.md", ".github/workflows/hive-terminal.yml"]
   workflow_dispatch:
 permissions:

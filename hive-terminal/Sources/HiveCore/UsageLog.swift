@@ -3,8 +3,8 @@ import Foundation
 /// One reading of tokens, with where it came from. Only what a program reported: there are no estimates in here.
 public struct UsageEntry: Equatable, Sendable {
     public enum Source: String, CaseIterable, Sendable {
-        case run, test, trial
-        public var title: String { switch self { case .run: "review runs"; case .test: "known-bug tests"; case .trial: "profile trials" } }
+        case run, test, trial, chat
+        public var title: String { switch self { case .run: "review runs"; case .test: "known-bug tests"; case .trial: "profile trials"; case .chat: "conversations" } }
     }
     public var at: Date, who: Participant, source: Source, spend: Spend
     public init(at: Date, who: Participant, source: Source, spend: Spend) { self.at = at; self.who = who; self.source = source; self.spend = spend }
@@ -14,11 +14,12 @@ public struct UsageEntry: Equatable, Sendable {
 public enum UsageLog {
     public static func read(home: URL, collab: CollabStore) async -> [UsageEntry] {
         var out: [UsageEntry] = []
-        for run in await collab.runs() where run.simulated != true {
-            for e in await collab.events(run.id) where e.kind == .usage {
+        let places = await collab.runs().filter { $0.simulated != true }.map { ($0.id, UsageEntry.Source.run) } + collab.conversations().map { ($0.id, .chat) }
+        for (id, source) in places {
+            for e in await collab.events(id) where e.kind == .usage {
                 var s = Spend(); s.input = Int(e.facts["input"] ?? "") ?? 0; s.output = Int(e.facts["output"] ?? "") ?? 0
                 s.cachedInput = e.facts["cachedInput"].flatMap(Int.init); s.listPriceUSD = e.facts["listPriceUSD"].flatMap(Double.init)
-                out.append(UsageEntry(at: e.at, who: e.from, source: .run, spend: s))
+                out.append(UsageEntry(at: e.at, who: e.from, source: source, spend: s))
             }
         }
         out += tests(await EvidenceStore(home: home).cases()) + trials(AbundanceStore(home: home).trials())
