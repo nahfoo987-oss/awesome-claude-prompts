@@ -42,6 +42,10 @@ enum Theme {
     /// Genesis. The orb's own particle colours are in OrbView's shader.
     static let champagne = c(0xE8CFA6)
 
+    /// Folders in Atlas, the largest first. Without amber, which means changed.
+    private static let clusters = [c(0x8FD9B4), c(0xA69BF0), c(0x7CC7E8), c(0xE8CFA6), c(0xE39BB8), c(0x9FB4C8)]
+    static func cluster(_ i: Int) -> SwiftUI.Color { clusters[i % clusters.count] }
+
     /// One colour family for each workspace.
     static func accent(_ workspace: WorkspaceKind) -> SwiftUI.Color {
         switch workspace {

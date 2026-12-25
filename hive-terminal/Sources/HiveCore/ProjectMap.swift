@@ -140,7 +140,7 @@ public struct ProjectMap: Equatable, Sendable {
     public func places(_ g: Int) -> [SIMD2<Float>] {
         var rng = SplitMix(seed: UInt64(17 + g * 31))
         return groups[g].files.map { _ in
-            let z = Float(rng.unit()) * 2 - 1, a = Float(rng.unit()) * 2 * .pi, r = pow(Float(rng.unit()), 0.5) * 0.74, w = max(1 - z * z, 0).squareRoot()
+            let z = Float(rng.unit()) * 2 - 1, a = Float(rng.unit()) * 2 * .pi, r = pow(Float(rng.unit()), 0.75) * 0.8, w = max(1 - z * z, 0).squareRoot()
             return SIMD2(r * w * cos(a), r * (z * 0.94 - w * sin(a) * 0.34))
         }
     }

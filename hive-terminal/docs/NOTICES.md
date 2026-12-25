@@ -19,5 +19,9 @@ Earlier commits had outlines of the four companies' logos. They were taken out o
 
 The outlines are still in this repository's older commits. Removing them there means rewriting public history, which only the owner can decide.
 
-A logo comes back only with written permission, using the file its owner supplies.
+A logo comes back into this repository only with written permission, using the file its owner supplies.
+
+### Showing them on your own Mac
+
+`scripts/logos.sh` fetches the five logos from [@lobehub/icons-static-svg](https://www.npmjs.com/package/@lobehub/icons-static-svg) 1.107.0 (MIT) into `logos` in Hive's data folder, and Hive shows them unmodified in white instead of its own symbols. They still belong to their owners. Nothing in this repository or in a built app contains them. Delete the folder to go back.
 

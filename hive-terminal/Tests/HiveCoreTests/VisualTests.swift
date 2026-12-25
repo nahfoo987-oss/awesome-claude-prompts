@@ -58,6 +58,15 @@ import Testing
             #expect(e.map(\.x).max()! - e.map(\.x).min()! > 14, "\(f)")
         }
     }
+    @Test func ownLogosAreReadAndBrokenOnesIgnored() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("logos-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: d) }
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        func put(_ n: String, _ t: String) throws { try t.write(to: d.appendingPathComponent(n + ".svg"), atomically: true, encoding: .utf8) }
+        try put("claude", #"<svg viewBox="0 0 24 24"><title>x</title><path clip-rule="evenodd" d="M1 1L5 1L5 5z"></path><path d="M9 9L12 9z"/></svg>"#)
+        try put("codex", #"<svg viewBox="0 0 100 100"><path d="M1 1L5 1z"/></svg>"#); try put("gemini", #"<svg viewBox="0 0 24 24"><path d="M1 oops"/></svg>"#)
+        #expect(ProviderMark.own(.claude, in: d)?.count == 7)
+        #expect(ProviderMark.own(.codex, in: d) == nil && ProviderMark.own(.gemini, in: d) == nil && ProviderMark.own(.local, in: d) == nil)
+    }
     @Test func bodiesAreRepeatableAndRound() {
         for f in AgentFamily.allCases {
             let a = AgentBody.points(f, count: 500); #expect(a == AgentBody.points(f, count: 500) && a.count == 500)

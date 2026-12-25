@@ -299,6 +299,13 @@ private let report = """
         } } }
     }
 
+    @Test func pathsWithTheSameTimeKeepTheLogsOrder() {
+        var run = ReviewRun(project: "/p", objective: "x", check: "c", implementer: .claude, reviewer: .codex, verifier: .claude); run.phase = .verify
+        var log = [CollabEvent(.report, from: .claude, to: .codex, "a"), CollabEvent(.check, from: .hive, "b", facts: ["role": "verifier", "independent": "true", "passed": "true"]),
+                   CollabEvent(.reviewRequest, from: .hive, to: .codex, "c"), CollabEvent(.review, from: .codex, to: .claude, "d", facts: ["verdict": "approve"])]
+        for i in log.indices { log[i].at = Date(timeIntervalSince1970: 1) }
+        for _ in 0..<50 { #expect(SwarmField(run, log).paths.map(\.name) == ["report", "independent tests", "review request", "approval"]) }
+    }
     @Test func namesAndNotesStayApart() {
         var run = ReviewRun(project: "/p", objective: "x", check: "c", implementer: .claude, reviewer: .codex, verifier: .claude); run.phase = .verify
         let log = [CollabEvent(.report, from: .claude, to: .codex, "a"), CollabEvent(.check, from: .hive, "b", facts: ["role": "verifier", "independent": "true", "passed": "true"]),

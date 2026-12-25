@@ -21,16 +21,17 @@ public struct SwarmField: Equatable, Sendable {
     init(nodes: [Node], paths: [Path]) { self.nodes = nodes; self.paths = paths }
 
     public init(_ run: ReviewRun, _ events: [CollabEvent]) {
-        var paths: [Int: Path] = [:]
+        var paths: [Int: Path] = [:], order: [Int: Int] = [:], place = 0
         func add(_ from: Seat, _ to: Seat, _ tone: Tone, _ name: String, _ e: CollabEvent) {
             let key = from.rawValue * 10 + to.rawValue
             var p = paths[key] ?? Path(from: from, to: to, tone: tone, name: name, events: [], last: e.at)
-            p.tone = tone; p.name = name; p.events.append(e.id); p.last = e.at; paths[key] = p
+            p.tone = tone; p.name = name; p.events.append(e.id); p.last = e.at; paths[key] = p; order[key] = place
         }
         // An earlier reviewer that was replaced keeps its messages, on the same seat.
         func seat(_ p: Participant) -> Seat { p == .you ? .you : p == .hive ? .hive : p == run.implementer ? .implementer : .reviewer }
         var working: Set<Seat> = [], turns: [Seat: Int] = [:], ended: [Seat: String] = [:]
-        for e in events {
+        for (i, e) in events.enumerated() {
+            place = i
             let from = e.facts["role"] == AgentRole.verifier.rawValue ? Seat.verifier : seat(e.from)
             switch e.kind {
             case .agentStarted: working.insert(from); ended[from] = nil
@@ -62,7 +63,8 @@ public struct SwarmField: Equatable, Sendable {
         // Hive's own work is the check, and it's working while nobody else is.
         let checking = run.status == .running && working.isEmpty && [.check, .verify].contains(run.phase)
         nodes += [Node(seat: .hive, who: .hive, state: checking ? .working : .idle, turns: 0), Node(seat: .you, who: .you, state: .idle, turns: 0)]
-        self.paths = paths.values.sorted { $0.last < $1.last }
+        // By place in the log, not by time: two events can carry the same time, and then the order would change from one drawing to the next.
+        self.paths = paths.sorted { order[$0.key]! < order[$1.key]! }.map(\.value)
     }
 
     /// Where a seat is, from 0 to 1, y downwards. Those who judge the work sit opposite the one who did it.
