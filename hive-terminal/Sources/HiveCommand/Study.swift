@@ -27,7 +27,7 @@ extension Abundance {
         let r = try await FileFinding.run(project: project, commits: commits, budget: budget, git: program("git"), environment: environment)
         guard let r else { fail("No commit here changed one to eight existing source files.") }
         func p(_ x: LabStatistics.Range?) -> String { x.map { "\(Int(($0.value * 100).rounded()))%" + ($0.low.isFinite ? " (\(Int(($0.low * 100).rounded())) to \(Int(($0.high * 100).rounded())))" : "") } ?? "n/a" }
-        print("\(r.commits) commits, each looked for by its subject line in the files as they were before it\n")
+        print("\(r.commits) commits, each looked for by its subject line in the files as they were before it" + (r.skipped > 0 ? ". \(r.skipped) more left out: their message is used three times or more" : "") + "\n")
         print("  changed files shown in full or in part   " + p(r.shown) + "\n  shown at least as an outline             " + p(r.outlined) + "\n  at least one changed file shown          " + p(r.any))
         print("  a plain word count, same number of files " + p(r.plain))
         print("\nAverage size: \(number(Int(r.tokens))) of \(number(Int(r.projectTokens))) estimated tokens. Subject lines are written afterwards, so this flatters every method alike.")
@@ -76,10 +76,10 @@ extension Abundance {
         let resume = options("--resume").last.map { find($0) }
         let name = options("--name").last ?? "study", question = options("--question").last ?? "", picked = options("--tasks").last?.split(separator: ",").map(String.init)
         func n(_ o: String, _ d: Double) -> Double { options(o).last.map { Double($0) ?? { fail("\(o) is a number") }() } ?? d }
-        let repeats = Int(n("--repeats", 1)), seed = UInt64(n("--seed", 1)), usd = n("--budget-usd", 0.5), tokens = Int(n("--max-tokens", 500_000)), minutes = n("--minutes", 10), room = Int(n("--context", 4000))
+        let repeats = Int(n("--repeats", 1)), seed = UInt64(n("--seed", 1)), usd = n("--budget-usd", 0.5), tokens = options("--max-tokens").last.map { Int($0) ?? 0 }, minutes = n("--minutes", 10), room = Int(n("--context", 4000))
         let model = options("--model").last ?? "sonnet", local = options("--local").last, yes = words.contains("--yes"); words.removeAll { $0 == "--yes" }
         let set = try await set(copies)
-        guard words.isEmpty, !names.isEmpty, repeats > 0, repeats <= 10, usd > 0, minutes > 0, tokens > 0, room > 0 else { fail("Unknown or missing option. --arms is needed. \(words.joined(separator: " "))") }
+        guard words.isEmpty, !names.isEmpty, repeats > 0, repeats <= 10, usd > 0, minutes > 0, tokens ?? 1 > 0, room > 0 else { fail("Unknown or missing option. --arms is needed. \(words.joined(separator: " "))") }
 
         let hosted = names.contains { ["full", "claude", "claude-context", "cascade"].contains($0) }
         let have = hosted ? try await inventory(.claude, in: project) : nil, claude = hosted ? program("claude") : ""
@@ -100,7 +100,9 @@ extension Abundance {
             }
         }
         let runner = StudyRunner(set: set, arms: arms, home: home, environment: environment)
-        let study = try resume ?? runner.plan(name: name, question: question, tasks: picked, repeats: repeats, seed: seed, limits: .init(seconds: minutes * 60, usdPerAttempt: usd, hostedTokens: tokens), hive: Self.build, command: "hive " + all.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " "))
+        // Enough for every attempt: in the first pilot an ordinary setup took up to 822,000 tokens for one small task.
+        let ceiling = max(1, (picked?.count ?? set.tasks.count) * names.count * repeats) * 1_000_000
+        let study = try resume ?? runner.plan(name: name, question: question, tasks: picked, repeats: repeats, seed: seed, limits: .init(seconds: minutes * 60, usdPerAttempt: usd, hostedTokens: tokens ?? ceiling), hive: Self.build, command: "hive " + all.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " "))
         print("\(study.schedule.count) attempts: \(study.tasks.count) tasks, \(study.arms.count) ways of working, \(study.repeats) time\(study.repeats == 1 ? "" : "s"). At most \(Int(study.limits.seconds / 60)) minutes each.")
         if hosted { print("The hosted ones use your quota: at most $\(study.limits.usdPerAttempt) list price each, and none starts once \(number(study.limits.hostedTokens)) tokens are used.") }
         if !yes { print("Go on? [y/N] ", terminator: ""); fflush(stdout); guard readLine()?.lowercased() == "y" else { exit(0) } }

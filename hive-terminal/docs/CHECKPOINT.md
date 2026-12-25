@@ -6,9 +6,11 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 
 Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
 
-- **Built, tested on Linux only (156 of 156 core tests):** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
-- **Not done:** no compile or run on a Mac, no study with a real model, and no measured gain of any kind.
-- **Next:** build a candidate on the M5 beside the installed app, run the checks there, then the four-task pilot.
+- **M5, commit `66bad52`:** compiles, 159 of 159 core tests, all 19 known versions judged correctly, eight pilot runs correct. The driven checks haven't run, because the Mac was in use.
+- **Built:** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
+- **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments and doesn't prove a gain. See LABORATORY.md.
+- **Not installed.** Installing needs the owner's approval.
+- **Next:** driven checks on the M5, then the free local study on the pilot's four tasks. After that, AB-01 with three arms, with approval.
 - **Fixed on the way:** reading imports crashed on Linux for folders with a one-letter name. Apple's Foundation is different code, so the app most likely never had this.
 
 ## Works today

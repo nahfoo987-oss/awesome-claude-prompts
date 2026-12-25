@@ -67,6 +67,15 @@ private func edit(_ old: String, _ new: String, _ file: String = "answer") -> St
         #expect(rows.count == 8 && rows.allSatisfy(\.isRight), "\(rows.filter { !$0.isRight })")
         #expect(rows.contains { $0.got == .falseAcceptance } && rows.contains { $0.got == nil })
     }
+    @Test func paidExtraUsageStopsTheStudy() async throws {
+        let (set, root) = try await small(), home = scratch(), d = scratch(); defer { for u in [root, home, d] { try? FileManager.default.removeItem(at: u) } }
+        try write(["claude": "#!/bin/sh\ncat > /dev/null\nprintf '42\\n' > answer\necho '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"isUsingOverage\":true}}'\necho '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done\"}'\n"], to: d)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path + "/claude")
+        let arm = ClaudeArm(name: "a", path: d.path + "/claude", model: "m", plan: .full, allow: [], context: nil, environment: environment)
+        let r = StudyRunner(set: set, arms: [arm], home: home, environment: environment, measure: false), s = try r.plan(name: "", question: "", repeats: 3, seed: 1, limits: .init(hostedTokens: 1000), hive: "", command: "")
+        #expect(try await r.run(s)?.contains("paid extra") == true && StudyStore(home: home).attempts(s.id).all.count == 1)
+        #expect(try await r.run(s)?.contains("paid extra") == true && StudyStore(home: home).attempts(s.id).all.count == 1, "nor does going on start another")
+    }
     @Test func theOrderIsRandomButRepeatable() {
         func s(_ seed: UInt64) -> [Study.Slot] {
             Study(name: "", question: "", set: "", setVersion: 1, digest: "", tasks: (1...10).map { "t\($0)" }, arms: ["a": [], "b": []], repeats: 2, seed: seed, limits: .init(hostedTokens: 1), hive: "", system: "", simulated: true, command: "").schedule

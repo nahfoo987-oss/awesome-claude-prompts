@@ -21,6 +21,20 @@ Looked up on 24 December 2026. **Read** means the maker's own page was read. **R
 
 The terms allow another interface to start the unchanged program. They don't allow reusing its sign-in tokens or pooling accounts.
 
+## Minimum ages
+
+| Service | Rule | Seen in |
+| --- | --- | --- |
+| Claude, personal plans | 18 | Anthropic's consumer terms, read |
+| Gemini API and AI Studio | 18, also for apps likely to be used by minors | Search excerpt of Google's terms |
+| Antigravity | 18 | Search excerpt of its FAQ |
+| Google AI Pro student offer | 18 and in higher education | Search excerpt of Google One help |
+| Gemini app | 13, or the local age | Search excerpt of Google One help |
+| ChatGPT | 13, with a parent's permission under 18. Codex isn't named | Search excerpt of OpenAI's terms |
+| GitHub Copilot Student | 13, high school counts | GitHub's community answers |
+
+Hive has no way around these checks and won't get one.
+
 ## Free or cheap, for later
 
 | Offer | What | Condition | Source |

@@ -29,6 +29,8 @@ public struct ArmResult: Sendable, Equatable {
     /// Waiting for a model to answer. The rest of the time went to tools, tests and starting up.
     public var modelSeconds: Double?
     public var contextFiles: [String]?, contextBytes: Int?
+    /// The provider said this used paid extra usage on top of the plan. Nil when it said nothing.
+    public var usedPaidExtra: Bool?
     public init() {}
 }
 
@@ -42,7 +44,7 @@ public struct StudyAttempt: Codable, Equatable, Sendable, Identifiable {
     public var humanInterventions = 0
     public var finished: Bool, visiblePassed: Bool? = nil, hiddenPassed: Bool? = nil, failure: StudyFailure?, detail: String
     public var filesChanged: Int, contextFiles: [String]? = nil, contextBytes: Int? = nil, contextRecall: Double? = nil
-    public var hardware: HardwareSummary? = nil, simulated: Bool
+    public var hardware: HardwareSummary? = nil, simulated: Bool, usedPaidExtra: Bool? = nil
 
     public var isSolved: Bool { hiddenPassed == true }
     /// It would have been let through.

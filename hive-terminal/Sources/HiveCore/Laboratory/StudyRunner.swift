@@ -45,9 +45,12 @@ public struct StudyRunner: Sendable {
             let so = store.attempts(study.id).all
             if so.contains(where: { $0.task == slot.task && $0.arm == slot.arm && $0.block == slot.block && $0.isFair }) { continue }
             let spent = so.reduce(0) { $0 + ($1.hosted.map { $0.input + $0.output } ?? 0) }
+            // Checked again on every start, so going on with a stopped study can't slip past it.
+            guard !so.contains(where: { $0.usedPaidExtra == true }) else { return "Stopped: an earlier attempt used paid extra usage." }
             guard spent < study.limits.hostedTokens else { return "Stopped at the study’s limit of \(study.limits.hostedTokens) hosted tokens." }
             let a = try await attempt(study, slot)
             try store.add(a, to: study.id); progress(a)
+            if a.usedPaidExtra == true { return "Stopped: the provider reported paid extra usage. Nothing more was started." }
             if let f = a.failure, f.isOutside { return "Stopped: \(a.detail) Run it again later and it goes on from here." }
         }
         return nil
@@ -72,7 +75,7 @@ public struct StudyRunner: Sendable {
         let after = Self.contents(work), changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
         var a = StudyAttempt(task: task.id, arm: arm.name, block: slot.block, order: slot.order, seconds: seconds, modelSeconds: r.modelSeconds, hosted: r.hosted, local: r.local, listPriceUSD: r.listPriceUSD, models: r.models,
                              version: r.version, arguments: r.arguments, turns: r.turns, toolCalls: r.toolCalls, retries: r.retries, escalated: r.escalated, finished: r.finished, failure: r.failure, detail: String(r.detail.prefix(600)),
-                             filesChanged: changed.count, contextFiles: r.contextFiles, contextBytes: r.contextBytes, hardware: hardware, simulated: arm.isSimulated)
+                             filesChanged: changed.count, contextFiles: r.contextFiles, contextBytes: r.contextBytes, hardware: hardware, simulated: arm.isSimulated, usedPaidExtra: r.usedPaidExtra)
         if let f = r.contextFiles, !task.relevant.isEmpty { a.contextRecall = Double(Set(f).intersection(task.relevant).count) / Double(task.relevant.count) }
         if r.failure?.isOutside == true { return a }
         // Scored whatever the method says, so work that was right but never finished is on record too.

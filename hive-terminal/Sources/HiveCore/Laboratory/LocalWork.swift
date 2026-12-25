@@ -220,15 +220,16 @@ public struct ClaudeArm: StudyArm {
     }
 
     private final class Box: @unchecked Sendable {
-        private let lock = NSLock(); private var reader = ClaudeReader(), result: [String: Any]?, version: String?, tools = 0
+        private let lock = NSLock(); private var reader = ClaudeReader(), result: [String: Any]?, version: String?, tools = 0, paid: Bool?
         func read(_ line: String) { lock.withLock {
             for e in reader.read(line) { if case .started(_, _, let v) = e { version = v } }
             guard line.first == "{", let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { return }
             if o["type"] as? String == "result" { result = o }
+            if o["type"] as? String == "rate_limit_event", let p = (o["rate_limit_info"] as? [String: Any])?["isUsingOverage"] as? Bool { paid = paid == true || p }
             if o["type"] as? String == "assistant" { tools += ((o["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "tool_use" }.count }
         } }
         func finish(_ r: inout ArmResult, _ o: LineProcess.Outcome) { lock.withLock {
-            r.version = version; r.toolCalls = tools
+            r.version = version; r.toolCalls = tools; r.usedPaidExtra = paid
             if let x = result {
                 let models = x["modelUsage"] as? [String: [String: Any]] ?? [:]
                 func n(_ k: String) -> Int { models.values.reduce(0) { $0 + ($1[k] as? Int ?? 0) } }
@@ -267,6 +268,7 @@ public struct CascadeArm: StudyArm {
         b.detail = "Moved up: \(a.detail.prefix(200)) Then: \(b.detail)"; b.escalated = true
         b.hosted = sum(a.hosted, b.hosted); b.local = sum(a.local, b.local); b.models = a.models + b.models; b.retries += a.retries
         b.modelSeconds = a.modelSeconds.flatMap { x in b.modelSeconds.map { x + $0 } }; b.toolCalls = a.toolCalls.flatMap { x in b.toolCalls.map { x + $0 } }; b.turns = a.turns.flatMap { x in b.turns.map { x + $0 } }
+        b.usedPaidExtra = a.usedPaidExtra ?? b.usedPaidExtra
         b.listPriceUSD = a.listPriceUSD.flatMap { x in b.listPriceUSD.map { x + $0 } }
         return b
     }

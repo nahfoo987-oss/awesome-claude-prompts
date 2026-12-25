@@ -2,7 +2,7 @@ import Foundation
 
 /// Tests file finding on real history: does the commit's subject line lead to the files that the commit changed?
 public struct FileFinding: Sendable {
-    public let commits: Int, shown: LabStatistics.Range?, outlined: LabStatistics.Range?, any: LabStatistics.Range?, plain: LabStatistics.Range?, tokens: Double, projectTokens: Double
+    public let commits: Int, skipped: Int, shown: LabStatistics.Range?, outlined: LabStatistics.Range?, any: LabStatistics.Range?, plain: LabStatistics.Range?, tokens: Double, projectTokens: Double
 
     static let sources: Set<String> = ["swift", "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "go", "rs", "c", "h", "cc", "cpp", "java", "kt", "rb", "sh", "css", "html"]
     public static func run(project: String, commits: Int, budget: Int, git: String, environment: [String: String]) async throws -> FileFinding? {
@@ -10,11 +10,15 @@ public struct FileFinding: Sendable {
         let log = try await TaskSet.run(git, ["-C", project, "log", "--no-merges", "--format=%H%x09%s", "-n", "\(commits * 4)", "--", "."], env)
         let top = try await TaskSet.run(git, ["-C", project, "rev-parse", "--show-toplevel"], env).trimmingCharacters(in: .newlines)
         var shown: [Double] = [], outlined: [Double] = [], any: [Double] = [], plain: [Double] = [], tokens = 0.0, whole = 0.0
+        // A message used again and again, like "autosync", says nothing about any one commit.
+        var skipped = 0
+        let uses = Dictionary(grouping: log.split(separator: "\n").compactMap { $0.split(separator: "\t", maxSplits: 1).last.map { $0.lowercased() } }) { $0 }.mapValues(\.count)
         for line in log.split(separator: "\n") where shown.count < commits {
             let p = line.split(separator: "\t", maxSplits: 1).map(String.init)
             guard p.count == 2, let changes = try? await TaskSet.run(git, ["-C", project, "diff-tree", "-r", "--relative", "--no-commit-id", "--name-status", "--no-renames", p[0]], env) else { continue }
             let changed = Set(changes.split(separator: "\n").compactMap { l -> String? in let c = l.split(separator: "\t"); return c.count == 2 && c[0] == "M" && sources.contains((String(c[1]) as NSString).pathExtension.lowercased()) ? String(c[1]) : nil })
             guard (1...8).contains(changed.count) else { continue }
+            guard uses[p[1].lowercased(), default: 0] < 3 else { skipped += 1; continue }
             let work = FileManager.default.temporaryDirectory.appendingPathComponent("hive-find-" + UUID().uuidString), index = work.path + ".index"
             defer { try? FileManager.default.removeItem(at: work); try? FileManager.default.removeItem(atPath: index) }
             let at = env.merging(["GIT_INDEX_FILE": index]) { $1 }, folder = try await TaskSet.run(git, ["-C", project, "rev-parse", "--show-prefix"], env).trimmingCharacters(in: .newlines)
@@ -33,7 +37,7 @@ public struct FileFinding: Sendable {
         }
         guard !shown.isEmpty else { return nil }
         func r(_ x: [Double]) -> LabStatistics.Range? { LabStatistics.mean(x.map { [$0] }, seed: 1) }
-        return FileFinding(commits: shown.count, shown: r(shown), outlined: r(outlined), any: r(any), plain: r(plain), tokens: tokens / Double(shown.count), projectTokens: whole / Double(shown.count))
+        return FileFinding(commits: shown.count, skipped: skipped, shown: r(shown), outlined: r(outlined), any: r(any), plain: r(plain), tokens: tokens / Double(shown.count), projectTokens: whole / Double(shown.count))
     }
 }
 

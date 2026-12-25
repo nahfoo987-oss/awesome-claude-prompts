@@ -6,7 +6,7 @@ Goal: the most verified useful work per token, dollar and hour. Written on 25 De
 
 | Area | State | What it means |
 | --- | --- | --- |
-| Hive on the M5 | `cae4f8a` was validated: 124 core tests, 84 driven checks. Changes after it haven't run there | Validate the next candidate first |
+| Hive on the M5 | `cae4f8a` was validated: 124 core tests, 84 driven checks. `66bad52` compiles there and passes 159 core tests, without driven checks | Run the driven checks when the Mac is free |
 | Mac CI | The runs for `08a5c71` and `66bad52` never started. GitHub had no free Mac and gave up after 15 minutes | The app needs a compile on a Mac before anything else |
 | Earlier comparison | One task, 6 of 6 correct on both sides, 54% less input with a lean profile | Promising, but one task proves nothing in general |
 | Collaboration | One real run took two agents, a verifier and a reviewer, 53 seconds and about $0.09 at list price | No single-agent baseline, so no claim about efficiency |
@@ -20,7 +20,7 @@ Goal: the most verified useful work per token, dollar and hour. Written on 25 De
 | --- | --- | --- | --- |
 | Hidden tests decide, never a model | On the pilot set the visible tests let 10 of 11 wrong versions through. The local reviewer missed all six known bugs | A model as judge, a vote | A judge that passes calibration on enough known-wrong work |
 | Every task set is checked with right and wrong versions before a study starts | A blind test would make every number meaningless | Trust the tests | Nothing |
-| Files are found by words, names and imports, without embeddings | Runs anywhere, always gives the same answer, costs no memory next to a local model | Embeddings, a language server | A held-out check where embeddings find at least 10 points more |
+| Files are found by words, names and imports, without embeddings | Runs anywhere, always gives the same answer, costs no memory next to a local model | Embeddings, a language server | Embeddings finding at least 10 points more on the same unseen projects |
 | Local models work in fixed steps: context, one edit, test, at most three tries | Published work favours fixed steps for weaker models. The open loop is built too, so this can be tested | An open loop with tools | The open loop solving more tasks in AB-02 |
 | The cascade escalates when the visible test fails | The only signal we have that isn't a model's opinion | The model's own confidence | False acceptances above the frontier-only arm |
 | Gemini CLI and Antigravity are two agents | Different programs, sign-ins and terms. They can still share one allowance, and the registry says so | One entry with two programs | Google merging them again |
@@ -43,8 +43,8 @@ Steps 1 to 4 need the Mac. Steps 5 and 6 can run side by side.
 | Part | State |
 | --- | --- |
 | Provider registry, `hive agents --details` | Built and tested. The app doesn't show it yet |
-| Laboratory harness | Built and tested on pretended agents. No real study yet |
-| Context Compiler, `hive pack` | Built. Tuned on this repository only |
+| Laboratory harness | Built. Eight real runs recorded correctly in the pilot |
+| Context Compiler, `hive pack` | Built. Beats a plain word count on three unseen projects, but finds only 22% on one of them |
 | Skill suggestions, `hive skills` | Built. Quality not measured |
 | Local fixed steps, open loop, cascade | Built and tested with scripted models. No real model yet |
 | Continuity, `hive handoff` | Saves goal, repository state, done, open, test results and why it stopped. Recovery rate not measured |

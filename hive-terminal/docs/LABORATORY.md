@@ -48,16 +48,52 @@ On Linux, without any model:
 | Harness on pretended agents: correct, idle, false claims, emptied tests, faulty, too slow, at a limit | All recorded for what they are |
 | File finder on 26 commits of this repository, in 2% of its text | 63% of changed files (50 to 76). A plain word count finds 49% |
 
-The file finder was tuned on those same commits: it found 40% before. So 63% is too good, and only a project it has never seen can tell the real number.
+The file finder was tuned on those same commits, so 63% is too good. With the settings frozen, on three public projects it had never seen, 40 commits each:
+
+| Project | Changed files found | Plain word count |
+| --- | --- | --- |
+| SwiftTerm | 74% (66 to 82) | 54% (46 to 62) |
+| swift-argument-parser | 57% (45 to 69) | 24% (15 to 35) |
+| swift-png | 22% (12 to 34) | 12% (4 to 21) |
+
+Most commit messages in swift-png are just "[autosync]", which says nothing about any file. Messages used three times or more are now left out, but swift-png hasn't been measured again since. All three projects are Swift, so other languages are still untested.
+
+## Pilot 1: eight real runs on the M5
+
+Commit `66bad52`, Claude Code 2.1.352 with Sonnet 5.5, 24 December 2026 local time. *Ordinary* is the owner's full setup. *Optimized* is the Engineering profile with compiled context.
+
+| Task | Setup | Correct | Input tokens (cached) | Output | List price, estimated | Seconds | Tool calls |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bracket-limit | ordinary | yes | 649,441 (554,570) | 2,204 | $0.457 | 28.7 | 10 |
+| | optimized | yes | 49,082 (41,559) | 995 | $0.044 | 10.0 | 4 |
+| holiday-after-weekend | ordinary | yes | 649,979 (570,498) | 2,218 | $0.397 | 27.1 | 9 |
+| | optimized | yes | 24,769 (17,263) | 858 | $0.040 | 7.3 | 2 |
+| latest-event | ordinary | yes | 817,933 (739,880) | 4,195 | $0.428 | 33.3 | 10 |
+| | optimized | yes | 58,973 (47,824) | 2,991 | $0.079 | 21.2 | 5 |
+| split-discount | ordinary | yes | 536,781 (460,543) | 2,939 | $0.380 | 30.3 | 7 |
+| | optimized | yes | 54,585 (45,050) | 1,914 | $0.062 | 13.6 | 4 |
+| **Total** | ordinary | 4 of 4 | 2,654,134 | 11,556 | $1.66 | 119 | 36 |
+| | optimized | 4 of 4 | 187,409 | 6,758 | $0.23 | 52 | 15 |
+
+No false acceptance, no failed attempt and no harness retry. Memory pressure stayed normal and swap didn't grow. CPU and GPU figures cover the whole Mac, which was in use, so they say little about the runs.
+
+**What it doesn't show:**
+
+- **Which part helped.** The profile and the compiled context changed together. Earlier runs suggest the profile does most of it.
+- **Anything about correctness.** Both sides solved everything, so the tasks are too easy to tell them apart.
+- **A general saving.** It's four small tasks, and the ordinary setup has an unusually large number of tools.
+- **Subscription savings.** Tokens and list price are known. How the plan counts them isn't.
+
+**What went wrong:** the study's own ceiling of 2,000,000 tokens was too low and stopped it after five attempts. The other three ran as two more studies, so the pair for latest-event didn't run back to back. The ceiling now grows with the size of the study. A study also stops if Claude Code reports paid extra usage.
 
 ## Prepared studies
 
-None has run. Each needs its own approval, because it uses quota or hours of the Mac.
+Only the pilot has run. Each needs its own approval, because it uses quota or hours of the Mac.
 
 | Study | Question | Arms | Size | Stop or revise when |
 | --- | --- | --- | --- | --- |
-| Pilot | Do the instruments work on real agents? | claude, local, cascade | 4 tasks | Any attempt is recorded wrongly |
-| AB-01 | Does compiled context save input without losing correctness? | claude, claude-context | 25 paired tasks from larger projects | It solves fewer tasks, or saves under 10% |
+| Pilot | Do the instruments work on real agents? | full, claude-context | 4 tasks | Done, see above |
+| AB-01 | Does compiled context save input without losing correctness? | full, claude, claude-context, to separate the profile from the context | 25 paired tasks from larger projects | It solves fewer tasks, or saves under 10% |
 | AB-02 | What can a local model do, and do fixed steps beat an open loop? | local, local-loop | 25 routine tasks | Under 20% solved |
 | AB-03 | Does local first cost less per solved task? | claude, cascade | The tasks of AB-02 | More false acceptances, or no saving once failed tries are counted |
 | AB-04 | Can a local model extract fields reliably? | constrained output, plain prompt, simple rules | 50 labelled examples | Simple rules do as well |
