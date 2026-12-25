@@ -69,8 +69,14 @@ import Testing
         #expect(ProjectMap.roughTokens(bytes: 296_000) == "very roughly 74k tokens")
     }
     @Test func thisProjectCanBeRead() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
-        guard let git = ToolDiscovery.locate("git", in: ["/usr/bin", "/opt/homebrew/bin"]), let m = await ProjectMap.read(root, git: git) else { return }
+        // The code only, in a repository of its own: what else lies in this one changes the groups.
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hive-map-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: root) }
+        for n in ["Package.swift", "Sources", "Tests"] { try FileManager.default.copyItem(at: here.appendingPathComponent(n), to: root.appendingPathComponent(n)) }
+        guard let git = ToolDiscovery.locate("git", in: ["/usr/bin", "/opt/homebrew/bin"]) else { return }
+        #expect(await Subprocess.run(git, ["init", "-q", root.path], timeout: 20)?.status == 0)
+        let m = try #require(await ProjectMap.read(root.path, git: git))
         let app = m.groups.firstIndex { $0.path == "Sources/HiveTerminal" }, core = m.groups.firstIndex { $0.path.hasPrefix("Sources/HiveCore") }
         #expect(m.files.count > 40 && app != nil && core != nil, "\(m.groups.map(\.path))")
         if let app { #expect(m.links.contains { $0.from == app && m.groups[$0.to].path.hasPrefix("Sources/HiveCore") }) }

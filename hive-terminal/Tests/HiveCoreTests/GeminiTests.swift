@@ -120,9 +120,14 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
                 if 'elsewhere' in self.path: open(sys.argv[1] + '.followed', 'w').close()
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
                 for t, end in (('one ', None), ('two', 'STOP')):
+                    # The second piece waits until the first has been read. A client that collects everything first never gets it.
+                    for _ in range(400 if end and 'elsewhere' not in self.path else 0):
+                        if os.path.exists(sys.argv[1] + '.read'): break
+                        time.sleep(0.05)
+                    else: t = t if not end else 'too late'
                     c = {'content': {'parts': [{'text': t}]}}
                     if end: c['finishReason'] = end
-                    self.wfile.write(('data: ' + json.dumps({'candidates': [c], 'usageMetadata': {'promptTokenCount': 3, 'candidatesTokenCount': 2}}) + '\r\n\r\n').encode()); self.wfile.flush(); time.sleep(0.6)
+                    self.wfile.write(('data: ' + json.dumps({'candidates': [c], 'usageMetadata': {'promptTokenCount': 3, 'candidatesTokenCount': 2}}) + '\r\n\r\n').encode()); self.wfile.flush()
         s = socketserver.ThreadingTCPServer(('127.0.0.1', 0), H)  # HTTPServer would look up this computer's name first, which can take long
         open(sys.argv[1] + '.new', 'w').write(str(s.server_address[1])); os.rename(sys.argv[1] + '.new', sys.argv[1])
         s.serve_forever()
@@ -133,9 +138,9 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
         try p.run(); defer { kill(p.processIdentifier, SIGKILL) }
         for _ in 0..<600 where !FileManager.default.fileExists(atPath: port.path) { try await Task.sleep(for: .milliseconds(50)) }
         let n = try String(contentsOf: port, encoding: .utf8)
-        var at: [Date] = [], text = ""
-        for await e in try make(WebStream(), base: URL(string: "http://127.0.0.1:\(n)/")!).converse(ConversationRequest(turns: [ChatTurn(.person, [.text("x")])])) { if case .text(let t) = e { text += t; at.append(Date()) } }
-        #expect(text == "one two" && at.count == 2 && at[1].timeIntervalSince(at[0]) > 0.3, "it has to arrive in pieces")
+        var text = ""
+        for await e in try make(WebStream(), base: URL(string: "http://127.0.0.1:\(n)/")!).converse(ConversationRequest(turns: [ChatTurn(.person, [.text("x")])])) { if case .text(let t) = e { text += t; FileManager.default.createFile(atPath: port.path + ".read", contents: nil) } }
+        #expect(text == "one two", "it has to arrive in pieces")
         let moved = await ask(try make(WebStream(), base: URL(string: "http://127.0.0.1:\(n)/moved/")!))
         #expect(failure(moved)?.message.contains("302") == true && !FileManager.default.fileExists(atPath: port.path + ".followed"))
     }

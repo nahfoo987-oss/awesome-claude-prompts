@@ -10,7 +10,7 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 - **M5, commit `66bad52`:** compiles, 159 of 159 core tests, all 19 known versions judged correctly, eight pilot runs correct. The driven checks haven't run, because the Mac was in use.
 - **Built:** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
 - **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments. No part of it is credited to the compiler.
-- **Phase III-B, free batch: done.** Cache writes and single requests are recorded, six new study arms exist, six draft tasks wait for review, and three ideas were tested without a model. Results in PHASE3B.md. To take over: [HANDOFF.md](HANDOFF.md).
+- **Phase III-B, free batch: done.** Cache writes and single requests are recorded, five new study arms exist, six draft tasks wait for review, and three ideas were tested without a model. Results in PHASE3B.md. To take over: [HANDOFF.md](HANDOFF.md).
 - **Not installed.** Installing needs the owner's approval.
 - **Gemini API adapter:** built on its own branch, tested with a stand-in only. No request with a real key yet. The Chat workspace (Option-Command-8) has lasting chats, files, streaming, Stop, and settings for key, model and approval. See [GEMINI.md](GEMINI.md).
 - **Next:** Codex reviews `studies/ab-01`. Then the driven checks and the free local study on the M5, on power. AB-01 stage 1 needs approval.
