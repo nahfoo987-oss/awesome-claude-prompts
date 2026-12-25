@@ -364,7 +364,7 @@ private struct Decision: View {
     }
 }
 
-private struct ActionButton: View {
+struct ActionButton: View {
     let title: String, color: Color, action: () -> Void
     init(_ title: String, _ color: Color = Theme.dim, _ action: @escaping () -> Void) { self.title = title; self.color = color; self.action = action }
     var body: some View {

@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu("View", [
             item("Command Palette…", #selector(palette), "k"), sep(),
             item("Genesis", #selector(goGenesis), "1", [.command, .option]), item("Shell", #selector(goShell), "2", [.command, .option]), item("Swarm", #selector(goSwarm), "3", [.command, .option]), item("Abundance", #selector(goAbundance), "4", [.command, .option]),
-            item("Observatory", #selector(goObservatory), "5", [.command, .option]), item("Atlas", #selector(goAtlas), "6", [.command, .option]), item("Laboratory", #selector(goLaboratory), "7", [.command, .option]), sep(),
+            item("Observatory", #selector(goObservatory), "5", [.command, .option]), item("Atlas", #selector(goAtlas), "6", [.command, .option]), item("Laboratory", #selector(goLaboratory), "7", [.command, .option]), item("Chat", #selector(goChat), "8", [.command, .option]), sep(),
             item("Show Files", #selector(toggleFiles), "b"), item("Show Instruments", #selector(toggleInstruments), "i"), sep(),
             item("Bigger", #selector(bigger), "+"), item("Smaller", #selector(smaller), "-"), item("Actual Size", #selector(actualSize), "0"), sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], system: true),
@@ -268,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func goObservatory() { model.show(.observatory) }
     @objc private func goAtlas() { model.show(.atlas) }
     @objc private func goLaboratory() { model.show(.laboratory) }
+    @objc private func goChat() { model.show(.chat) }
     @objc private func toggleFiles() { model.state.filesVisible.toggle() }
     @objc private func toggleInstruments() { model.toggleInstruments() }
     @objc private func bigger() { model.changeFont(1) }

@@ -12,7 +12,7 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 - **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments. No part of it is credited to the compiler.
 - **Phase III-B, free batch: done.** Cache writes and single requests are recorded, six new study arms exist, six draft tasks wait for review, and three ideas were tested without a model. Results in PHASE3B.md. To take over: [HANDOFF.md](HANDOFF.md).
 - **Not installed.** Installing needs the owner's approval.
-- **Gemini API adapter:** built on its own branch, tested on Linux with a stand-in server only. No request with a real key yet, and no chat tab or settings sheet. See [GEMINI.md](GEMINI.md).
+- **Gemini API adapter:** built on its own branch, tested with a stand-in only. No request with a real key yet. The Chat workspace (Option-Command-8) has lasting chats, files, streaming, Stop, and settings for key, model and approval. See [GEMINI.md](GEMINI.md).
 - **Next:** Codex reviews `studies/ab-01`. Then the driven checks and the free local study on the M5, on power. AB-01 stage 1 needs approval.
 - **Fixed on the way:** reading imports crashed on Linux for folders with a one-letter name. Apple's Foundation is different code, so the app most likely never had this.
 

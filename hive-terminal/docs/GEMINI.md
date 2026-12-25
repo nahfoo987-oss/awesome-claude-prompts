@@ -2,9 +2,11 @@
 
 One adapter, `GeminiAdapter`, talks to Google's Gemini API. Every workspace uses that one. It starts no program and is separate from Antigravity.
 
-**State on 25 December 2026:** the core and the commands work against a stand-in server on Linux. No request with a real key has been made. The app has no chat tab or connection settings for it yet.
+**State on 25 December 2026:** the core and the commands work against a stand-in server on Linux. No request with a real key has been made. The app has a Chat workspace with connection settings. Its driven checks replace the network and the Keychain.
 
 ## Connect
+
+In the app: Chat, Option-Command-8, then Connection. Or in a terminal, with the same key, approval and chats:
 
 ```bash
 hive gemini connect
@@ -41,11 +43,13 @@ The key is typed without being shown and goes to the macOS Keychain, never to a 
 
 | Area | Today | Missing |
 | --- | --- | --- |
-| Chat | `hive chat`: lasting conversations, streaming, files up to 14 MB, stored in `CollabStore` | The tab in the app |
+| Chat | `hive chat`: lasting conversations, streaming, files up to 14 MB, stored in `CollabStore` | Chats with other agents, formatted headings and lists. An answer that you stop isn't kept |
 | Swarm | Reviewer, and author of the independent tests | Writing changes (it has no file tools), discussions among several agents |
 | Laboratory | Study arm `gemini`, and `hive calibrate gemini` | A run with a real model |
 | Abundance | Tokens in the usage log, facts in the registry, `hive route` | `hive route` only advises. Nothing is handed out by itself |
 | Research | Pictures, PDF, sound and long text as attachments | Google Search as a source |
+
+Chats are kept as long as Hive's other records: 30 days without use, unless you change that in the Privacy menu.
 
 ## Adding images later
 

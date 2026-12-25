@@ -89,7 +89,7 @@ public struct GeminiAdapter: ConversationAdapter {
     /// One request, never repeated by itself, because each try can cost money.
     private func exchange(_ r: ConversationRequest, schema: Any?, _ yield: (AgentEvent) -> Void) async {
         guard let model = r.model ?? account.settings.model, GeminiModel.isValidName(model) else {
-            return yield(.failed(AgentFailure(.notStarted, "Pick a Gemini model first: `hive gemini models`, then `hive gemini model NAME`.")))
+            return yield(.failed(AgentFailure(.notStarted, "Pick a Gemini model first: in Chat under Connection, or with `hive gemini model NAME`.")))
         }
         let reserved = Self.estimate(r) + r.maxOutput
         var request: URLRequest
@@ -125,7 +125,7 @@ public struct GeminiAdapter: ConversationAdapter {
     private func signed(_ url: URL, query: String? = nil, key given: String? = nil) throws -> URLRequest {
         var u = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         if let query { u.query = query }
-        guard let key = try given ?? account.key() else { throw AgentFailure(.signIn, "Gemini isn’t connected. Add a key with `hive gemini connect`.") }
+        guard let key = try given ?? account.key() else { throw AgentFailure(.signIn, "Gemini isn’t connected. Add a key in Chat under Connection, or with `hive gemini connect`.") }
         var r = URLRequest(url: u.url!)
         r.setValue(key, forHTTPHeaderField: "x-goog-api-key")  // never in the address, which ends up in logs
         return r

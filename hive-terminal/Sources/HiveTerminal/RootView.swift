@@ -16,6 +16,7 @@ struct RootView: View {
             case .observatory: ObservatoryView(model: model)
             case .atlas: AtlasView(model: model)
             case .laboratory: LaboratoryView(model: model)
+            case .chat: ChatView(model: model)
             default: GenesisView(model: model)
             }
             if model.palette != nil {

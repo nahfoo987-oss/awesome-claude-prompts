@@ -56,6 +56,7 @@ final class AppModel {
     @ObservationIgnored let collab: CollabModel
     @ObservationIgnored let abundance: AbundanceModel
     @ObservationIgnored let survey: SurveyModel
+    @ObservationIgnored let chat: ChatModel
     @ObservationIgnored private var monitor: HardwareMonitor!
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let transcripts: TranscriptStore
@@ -75,6 +76,7 @@ final class AppModel {
         collab = CollabModel(home: home, maskSecrets: (loaded?.privacy ?? PrivacySettings()).maskSecrets)
         abundance = AbundanceModel(home: home, collab: collab.store)
         survey = SurveyModel(home: home, collab: collab.store)
+        chat = ChatModel(home: home, store: collab.store)
         historyRecords = history.records
         boot.append(BootLine(ok: true, text: "Hive Terminal \(version), \(ProcessInfo.processInfo.activeProcessorCount) cores, \(Format.gigabytes(ProcessInfo.processInfo.physicalMemory))"))
         for tab in state.tabs { for pane in tab.panes { restored.insert(pane.id) } }
@@ -227,6 +229,7 @@ final class AppModel {
         if state.workspace == .observatory { return "Hive Terminal — Observatory // Agent Usage" }
         if state.workspace == .atlas { return "Hive Terminal — Atlas // \(projectName ?? "No Project")" }
         if state.workspace == .laboratory { return "Hive Terminal — Laboratory // Known Cases" }
+        if state.workspace == .chat { return "Hive Terminal — Chat // \(chat.talk.map { $0.title.isEmpty ? $0.agent.title : $0.title } ?? "New")" }
         guard state.workspace == .shell else { return "Hive Terminal — Startup // Genesis" }
         guard let s = focusedSession else { return "Hive Terminal — Shell" }
         return "Hive Terminal — Shell // session 0x\(s.id.uuidString.prefix(4)) // \(s.title ?? s.label)"
@@ -476,6 +479,8 @@ final class AppModel {
             PaletteItem(id: "goobservatory", title: "Go to Observatory", detail: "⌥⌘5") { self.show(.observatory) },
             PaletteItem(id: "goatlas", title: "Go to Atlas", detail: "⌥⌘6") { self.show(.atlas) },
             PaletteItem(id: "golaboratory", title: "Go to Laboratory", detail: "⌥⌘7") { self.show(.laboratory) },
+            PaletteItem(id: "gochat", title: "Go to Chat", detail: "⌥⌘8") { self.show(.chat) },
+            PaletteItem(id: "newchat", title: "New Chat", detail: "Gemini") { self.chat.select(nil); self.show(.chat) },
             PaletteItem(id: "newreview", title: "New Review Run", detail: projectName ?? "") { self.collab.composing = true; self.show(.swarm) },
             PaletteItem(id: "files", title: "Show or Hide Files", detail: "⌘B") { self.state.filesVisible.toggle() },
             PaletteItem(id: "instruments", title: "Show or Hide Instruments", detail: "⌘I") { self.toggleInstruments() },
@@ -574,14 +579,15 @@ final class AppModel {
     }
     /// Removes saved scrollback and history. Open panes keep what they show, and nothing in them is saved until they print again.
     func eraseSavedData() {
-        guard confirm("Erase saved scrollback, session history and closed agent runs?", "This can’t be undone. Agent runs that are still open are kept. Open panes stay open, and output they print later is saved again unless you turn saving off.", "Erase") else { return }
+        guard confirm("Erase saved scrollback, session history, chats and closed agent runs?", "This can’t be undone. Agent runs that are still open are kept. Open panes stay open, and output they print later is saved again unless you turn saving off.", "Erase") else { return }
         history.eraseAll(); historyRecords = []
         for s in sessions.values { savedOutput[s.id] = s.activity.total; s.recordID = nil }
         restored = []
         let store = transcripts, previous = transcriptTask
         transcriptTask = Task { await previous?.value; store.eraseAll() }
         // Open runs stay: their worktrees may hold work that isn't committed anywhere.
-        Task { await collab.store.prune(olderThan: -60); await collab.reload() }
+        chat.stopAll()
+        Task { await collab.store.prune(olderThan: -60); await collab.reload(); await chat.reload() }
     }
     private var privacyItems: [PaletteItem] {
         let p = privacy
@@ -609,6 +615,7 @@ final class AppModel {
         saveTask?.cancel()
         monitor.setActive(false)
         await transcriptTask?.value
+        chat.stopAll()
         await collab.shutDown()
         let all = Array(sessions.values) + Array(closing.values)
         for s in all { s.closing = true }

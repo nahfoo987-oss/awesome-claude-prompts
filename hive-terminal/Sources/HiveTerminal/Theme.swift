@@ -52,6 +52,7 @@ enum Theme {
         case .observatory: c(0x7CC7E8)
         case .laboratory: c(0x86C9A4)
         case .atlas: c(0xAEB8E6)
+        case .chat: accent(AgentFamily.gemini)
         default: ink
         }
     }

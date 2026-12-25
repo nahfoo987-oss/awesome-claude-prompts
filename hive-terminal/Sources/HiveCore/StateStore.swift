@@ -35,13 +35,17 @@ public struct StateStore: Sendable {
     public func save(_ state: WorkspaceState) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try PrivateFile.write(try encoder.encode(state), to: url)
+        var s = state
+        if s.workspace == .chat { s.workspace = .genesis; s.chatOpen = true }
+        try PrivateFile.write(try encoder.encode(s), to: url)
     }
 
     public func load() -> WorkspaceState? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        if let state = try? JSONDecoder().decode(WorkspaceState.self, from: data),
+        if var state = try? JSONDecoder().decode(WorkspaceState.self, from: data),
            state.version <= WorkspaceState.currentVersion {
+            if state.chatOpen == true { state.workspace = .chat }
+            state.chatOpen = nil
             return state.sanitized()
         }
         let aside = url.deletingPathExtension()

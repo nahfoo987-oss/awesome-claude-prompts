@@ -87,6 +87,7 @@ struct WorkspaceGlyph: View, Equatable {
             case .atlas: for i in 0..<7 { dot(0.1 + Double(i) * 0.13, 0.85 - Double((i * 5) % 7) * 0.12) }
             case .compute: p.addRect(CGRect(x: 0.25 * s, y: 0.25 * s, width: 0.5 * s, height: 0.5 * s)); for k in [0.38, 0.62] { line(k, 0, k, 0.25); line(k, 0.75, k, 1); line(0, k, 0.25, k); line(0.75, k, 1, k) }
             case .inspector: p.addEllipse(in: CGRect(x: 0.08 * s, y: 0.08 * s, width: 0.56 * s, height: 0.56 * s)); line(0.56, 0.56, 0.92, 0.92)
+            case .chat: line(0.08, 0.15, 0.92, 0.15); line(0.92, 0.15, 0.92, 0.7); line(0.92, 0.7, 0.45, 0.7); line(0.45, 0.7, 0.22, 0.92); line(0.22, 0.92, 0.22, 0.7); line(0.22, 0.7, 0.08, 0.7); line(0.08, 0.7, 0.08, 0.15)
             }
             g.stroke(p, with: .color(color), lineWidth: 1.1); g.fill(f, with: .color(color))
         }

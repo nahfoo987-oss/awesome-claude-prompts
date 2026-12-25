@@ -245,3 +245,35 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
         #expect(Participant.gemini.family?.tint == 0xB08AF0 && AgentFacts.sharing(.gemini, .antigravity).count == 1)
     }
 }
+
+@Suite struct ChatTabTests {
+    @Test func aChatShowsAnswersWithTheirTokensAndSaysWhatFailed() async throws {
+        let home = place(), store = CollabStore(home: home), long = String(repeating: "word ", count: 9000)
+        let g = try make(Wire([(200, [piece(long, end: "STOP", input: 12, output: 7)]), (429, ["{}"]), (200, [piece("Again", end: "STOP")])]), home: home)
+        let chat = ConversationEngine(store: store, adapters: [g]), talk = try await chat.start(with: .gemini)
+        for t in ["One", "Two", "Three"] { _ = await all(try await chat.send(t, attachments: t == "One" ? [Attachment(name: "a.txt", mime: "text/plain", data: Data("x".utf8))] : [], in: talk.id)) }
+        let l = await store.lines(talk.id)
+        #expect(l.map(\.from) == [.you, .gemini, .you, .you, .gemini])
+        #expect(l[0].files == ["a.txt"] && l[0].problem == nil)
+        #expect(l[1].text == long && l[1].input == 12 && l[1].output == 7 && l[1].model == "test-model", "a long answer is shown whole")
+        #expect(l[2].problem?.isEmpty == false && l[3].problem == nil)
+    }
+    @Test func codeIsSetApart() {
+        let t = ChatPassage.split("Try:\n\n```swift\nlet a = 1\n\nlet b = 2\n```\n\nDone, or `inline`.")
+        #expect(t == [.init(code: false, text: "Try:"), .init(code: true, text: "let a = 1\n\nlet b = 2"), .init(code: false, text: "Done, or `inline`.")])
+        #expect(ChatPassage.split("```\nhalf") == [.init(code: true, text: "half")], "an answer that is still arriving")
+        #expect(ChatPassage.split("````\n```\nx\n```\n````").map(\.text) == ["```\nx\n```"])
+        #expect(ChatPassage.split("```one line```") == [.init(code: false, text: "```one line```")])
+        #expect(ChatPassage.split("").isEmpty)
+    }
+    @Test func anOlderVersionCanStillReadTheLayout() throws {
+        let home = place(), store = StateStore(directory: home)
+        var s = WorkspaceState(); s.workspace = .chat; s.projectPath = "/tmp/x"
+        try store.save(s)
+        let o = try JSONSerialization.jsonObject(with: Data(contentsOf: store.url)) as? [String: Any]
+        #expect(o?["workspace"] as? String == "genesis", "a name that older versions know")
+        #expect(store.load() == s)
+        s.workspace = .shell; try store.save(s)
+        #expect(store.load()?.workspace == .shell)
+    }
+}

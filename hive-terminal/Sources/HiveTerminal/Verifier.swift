@@ -489,6 +489,65 @@ final class Verifier {
         await key("2", code: 19, [.command, .option]); await until(3) { model.state.workspace == .shell }
     }
 
+    /// The real adapter, engine and store. Only the network and the Keychain are replaced, so no key is read and nothing is sent.
+    func chatChecks() async {
+        final class Vault: SecretStore, @unchecked Sendable {
+            let lock = NSLock(); var kept: [String: String] = [:]
+            func has(_ n: String) -> Bool { lock.withLock { kept[n] != nil } }
+            func read(_ n: String) -> String? { lock.withLock { kept[n] } }
+            func write(_ v: String, for n: String) { lock.withLock { kept[n] = v } }
+            func delete(_ n: String) { lock.withLock { kept[n] = nil } }
+        }
+        struct Wire: HTTPStreaming {
+            func open(_ r: URLRequest, total: TimeInterval) -> AsyncThrowingStream<HTTPPart, any Error> {
+                let list = r.httpMethod != "POST"
+                let slow = r.httpBody.map { String(decoding: $0, as: UTF8.self).contains("never ends") } ?? false
+                return AsyncThrowingStream { c in
+                    let t = Task {
+                        c.yield(.head(status: 200))
+                        if list { c.yield(.body(Data(#"{"models":[{"name":"models/stand-in","displayName":"Stand-in","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1000,"outputTokenLimit":100}]}"#.utf8))) }
+                        else {
+                            for (i, p) in [#"This is a **simulated** answer.\n\n```swift\n"#, #"let bees = 6\n```\n"#, "No model was asked."].enumerated() {
+                                let end = i == 2 ? #","finishReason":"STOP""# : ""
+                                let piece = #"data: {"candidates":[{"content":{"parts":[{"text":""# + p + #""}]}"# + end + #"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":20}}"#
+                                c.yield(.body(Data((piece + "\n\n").utf8)))
+                                try? await Task.sleep(for: .seconds(slow ? 30 : 0.3))
+                                if Task.isCancelled { break }
+                            }
+                        }
+                        c.finish()
+                    }
+                    c.onTermination = { _ in t.cancel() }
+                }
+            }
+        }
+        let c = model.chat
+        c.use(GeminiAdapter(account: GeminiAdapter.account(home: HivePaths.home(), environment: [:], secrets: Vault()), http: Wire()))
+        await key("8", code: 28, [.command, .option])
+        check("Option-Command-8 shows Chat, not ready without a key", await until(3) { model.state.workspace == .chat } && !c.isReady)
+        await pause(0.4); await shot("chat-empty")
+        let saved = await c.check(key: "stand-in-key-0123456789abcdef")
+        check("chat: a key is checked, then saved", saved && c.source == .keychain && c.models.map(\.id) == ["stand-in"], c.problem ?? "")
+        c.setDefault(model: "stand-in"); c.connecting = true; await pause(0.3); await shot("chat-connection"); c.connecting = false
+        c.draft = "Hello"; c.send()
+        check("chat: nothing is sent without approval", await until(4) { c.lines.last?.problem?.contains("approved") == true && !c.isWorking }, c.lines.last?.problem ?? "no line")
+        c.approve(100_000); c.select(nil); _ = await until(2) { c.talk == nil }; await pause(0.5)
+        await type("How many bees?")
+        check("chat: Return sends what was typed", await until(4) { c.lines.first?.text == "How many bees?" }, "draft \(c.draft.debugDescription), \(c.lines.count) lines")
+        check("chat: the answer arrives with its tokens", await until(8) { c.lines.last?.from == .gemini && c.lines.last?.input == 40 && !c.isWorking }, "\(c.lines.count) lines")
+        check("chat: approved tokens go down by what was used", c.settings.allowance == 99_940, "\(c.settings.allowance)")
+        await pause(0.4); await shot("chat")
+        c.draft = "One that never ends"; c.send()
+        _ = await until(4) { c.talk.flatMap { c.arriving[$0.id] }?.isEmpty == false }
+        c.stop()
+        check("chat: Stop ends an answer and says so", await until(4) { !c.isWorking && c.lines.last?.problem != nil }, c.lines.last?.problem ?? "none")
+        let two = c.talks.count, id = c.talk?.id
+        await c.reload()
+        check("chat: chats are kept", two == 2 && c.talks.count == 2 && c.talk?.id == id)
+        if let id { c.delete(id) }
+        check("chat: a deleted chat is gone", await until(3) { c.talks.count == 1 })
+    }
+
     /// Observatory, Laboratory and Atlas against invented records in this test's own data folder, and the sample project's real files.
     func surveyChecks() async {
         let s = model.survey, home = HivePaths.home(), evidence = EvidenceStore(home: home), store = model.collab.store
@@ -587,6 +646,7 @@ final class Verifier {
         await swarmChecks()
         await abundanceChecks()
         await surveyChecks()
+        await chatChecks()
 
         let stopped = model.open(.gemini)
         await until(6) { stopped.status != .running }

@@ -1,11 +1,11 @@
 import Foundation
 
 public enum WorkspaceKind: String, Codable, CaseIterable, Sendable {
-    case genesis, shell, swarm, abundance, observatory, laboratory, canvas, atlas, compute, inspector
+    case genesis, shell, swarm, abundance, observatory, laboratory, canvas, atlas, compute, inspector, chat
 
     public var title: String { rawValue.capitalized }
     /// Only these have a working implementation. The rest stay visibly unavailable.
-    public var isBuilt: Bool { [.genesis, .shell, .swarm, .abundance, .observatory, .atlas, .laboratory].contains(self) }
+    public var isBuilt: Bool { [.genesis, .shell, .swarm, .abundance, .observatory, .atlas, .laboratory, .chat].contains(self) }
 }
 
 public struct PaneState: Codable, Equatable, Sendable, Identifiable {
@@ -94,6 +94,8 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public static let currentVersion = 1
     public var version = Self.currentVersion
     public var workspace: WorkspaceKind = .genesis
+    /// Set only in the file. An older version takes a workspace it doesn't know for damage and puts the whole layout aside.
+    var chatOpen: Bool?
     public var tabs: [TabState] = []
     public var selectedTab: UUID?
     public var projectPath: String?
