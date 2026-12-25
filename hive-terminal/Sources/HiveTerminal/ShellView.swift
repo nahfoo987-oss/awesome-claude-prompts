@@ -383,17 +383,17 @@ struct AgentMatrix: View {
         }
         VStack(alignment: .leading, spacing: 0) {
             Canvas { g, size in
-                let left = 52.0, step = (size.width - left - 8) / Double(max(columns - 1, 1)), row = 21.0
+                let left = 52.0, step = (size.width - left - 8) / Double(max(columns - 1, 1)), row = 16.0, last = AgentFamily.allCases.count - 1
                 func at(_ r: Int, _ c: Int) -> CGPoint { CGPoint(x: left + Double(c) * step, y: 24 + Double(r) * row) }
                 var grid = Path()
-                for r in 0..<4 { grid.move(to: at(r, 0)); grid.addLine(to: at(r, columns - 1)) }
-                for c in 0..<columns { grid.move(to: at(0, c)); grid.addLine(to: at(3, c)) }
+                for r in 0...last { grid.move(to: at(r, 0)); grid.addLine(to: at(r, columns - 1)) }
+                for c in 0..<columns { grid.move(to: at(0, c)); grid.addLine(to: at(last, c)) }
                 g.stroke(grid, with: .color(Theme.border), lineWidth: 1)
                 for c in 0..<columns {
                     g.draw(Text(c < tabs.count ? "\(c + 1)" : "·").font(Theme.mono(11)).foregroundColor(Theme.faint), at: CGPoint(x: at(0, c).x, y: 7))
                 }
                 for (r, f) in AgentFamily.allCases.enumerated() {
-                    g.draw(Text(f.title).font(Theme.mono(12)).foregroundColor(Theme.dim), at: CGPoint(x: left - 12, y: at(r, 0).y), anchor: .trailing)
+                    g.draw(Text(f == .antigravity ? "Agy" : f.title).font(Theme.mono(12)).foregroundColor(Theme.dim), at: CGPoint(x: left - 12, y: at(r, 0).y), anchor: .trailing)
                     for c in 0..<columns {
                         let p = at(r, c), v = cells[r][c], s = v == 0 ? 2.5 : 5.0
                         let box = CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2)

@@ -159,7 +159,7 @@ struct CanvasDial: View {
         let text = [
             "HIVE GENESIS", "WINDOW: \(window) S", "CPU: \(cpu)", "MEM: \(memory) OF \(Format.gigabytes(latest.memoryTotal))",
             "PRESSURE: \(latest.pressure?.name ?? "n/a")", "THERMAL: \(latest.thermal.isEmpty ? "n/a" : latest.thermal)",
-            "AGENTS READY: \(ready.filter { $0 }.count) OF 4", "PROJECTS: \(model.projects.count)", "SESSIONS RUNNING: \(model.runningCount)",
+            "AGENTS READY: \(ready.filter { $0 }.count) OF \(ready.count)", "PROJECTS: \(model.projects.count)", "SESSIONS RUNNING: \(model.runningCount)",
         ].joined(separator: " // ").uppercased() + " // "
         ZStack {
             DialGrid().equatable()
@@ -310,7 +310,9 @@ struct AgentsPanel: View {
                 Spacer()
                 Text("\(AgentFamily.allCases.filter { model.agentState($0).isReady }.count)/\(AgentFamily.allCases.count)").font(Theme.mono(11.5)).foregroundStyle(Theme.faint)
             }.padding(.horizontal, 12).frame(height: 27).background(Theme.panelHead.opacity(0.55)).panelStyle()
-            ForEach(AgentFamily.allCases, id: \.self) { AgentCard(model: model, family: $0, compact: compact) }
+            // All five installed are taller than the column, so then they're drawn small.
+            let all = AgentFamily.allCases.allSatisfy { model.agentState($0) != .missing }
+            ForEach(AgentFamily.allCases, id: \.self) { AgentCard(model: model, family: $0, compact: compact || all) }
         }
     }
 }
@@ -320,18 +322,19 @@ struct AgentCard: View {
     let family: AgentFamily
     let compact: Bool
 
-    private var name: String { switch family { case .claude: "CLAUDE CODE"; case .codex: "CODEX"; case .gemini: "GEMINI"; case .local: "LOCAL MODELS" } }
+    /// What isn't installed takes less room, so five fit where four did.
+    private var glyph: Double { model.agentState(family) == .missing ? 42 : compact ? 58 : 76 }
+    private var name: String { switch family { case .claude: "CLAUDE CODE"; case .codex: "CODEX"; case .gemini: "GEMINI CLI"; case .antigravity: "ANTIGRAVITY"; case .local: "LOCAL MODELS" } }
     private var facts: [String] {
         switch model.agentState(family) {
         case .checking: return ["Checking…"]
-        case .missing: return family == .gemini ? ["Not found on this Mac", "Looked for agy and gemini"] : ["Not found on this Mac"]
+        case .missing: return ["Not found on this Mac"]
         case .ready(let t):
             if family == .local {
                 guard model.models != nil else { return ["Ollama \(t.version ?? "")", "Server not running"] }
                 return ["\(model.localModels.count) installed", "In memory: " + (model.loadedModels.isEmpty ? "none" : model.loadedModels.map(\.name).joined(separator: ", "))]
             }
-            let program = t.name == "agy" ? "Antigravity CLI " : t.name == "gemini" ? "Gemini CLI " : "Version "
-            return [program + (t.version ?? "unknown"), Format.home(t.path)]
+            return ["Version " + (t.version ?? "unknown"), Format.home(t.path)]
         }
     }
 
@@ -340,7 +343,7 @@ struct AgentCard: View {
         let ready = model.agentState(family).isReady && (family != .local || !model.localModels.isEmpty)
         Panel {
             HStack(spacing: 12) {
-                AgentGlyph(family: family, active: ready).equatable().frame(width: compact ? 58 : 76, height: compact ? 58 : 76)
+                AgentGlyph(family: family, active: ready).equatable().frame(width: glyph, height: glyph)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 12.5, weight: .semibold)).tracking(0.7).foregroundStyle(ready ? Theme.ink : Theme.dim)
                     ForEach(facts, id: \.self) { Text($0).font(Theme.mono(12)).foregroundStyle(Theme.dim).lineLimit(1).truncationMode(.middle) }
@@ -362,7 +365,8 @@ struct AgentCard: View {
         let page = switch family {
         case .claude: "https://code.claude.com/docs/en/setup"
         case .codex: "https://developers.openai.com/codex/cli"
-        case .gemini: "https://antigravity.google/product/antigravity-cli"
+        case .gemini: "https://github.com/google-gemini/gemini-cli"
+        case .antigravity: "https://antigravity.google/product/antigravity-cli"
         case .local: "https://ollama.com/download"
         }
         return Button { NSWorkspace.shared.open(URL(string: page)!) } label: { Badge(text: "SETUP GUIDE") }
@@ -378,11 +382,12 @@ struct AgentCard: View {
             }.menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
         } else {
             let id = LauncherID(rawValue: family.rawValue)!
-            if family != .gemini {
+            let hasProfiles = family == .claude || family == .codex
+            if hasProfiles {
                 Button { model.open(id, in: model.state.projectPath, profile: LaunchProfile(.suggested)) } label: { Badge(text: compact ? "ENG" : "ENGINEERING", good: true) }
                     .buttonStyle(.plain).help("Suggested for coding: files and shell only, for this session. Your settings aren’t touched.").accessibilityLabel("Launch \(name) with the Engineering profile")
             }
-            Button { model.open(id, in: model.state.projectPath) } label: { Badge(text: family == .gemini ? "LAUNCH" : "FULL", good: family == .gemini) }
+            Button { model.open(id, in: model.state.projectPath) } label: { Badge(text: hasProfiles ? "FULL" : "LAUNCH", good: !hasProfiles) }
                 .buttonStyle(.plain).help("Everything you have set up").accessibilityLabel("Launch \(name)")
         }
     }

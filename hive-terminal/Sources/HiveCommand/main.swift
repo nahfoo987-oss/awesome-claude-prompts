@@ -6,7 +6,7 @@ import HiveCore
 setvbuf(stdout, nil, _IOLBF, 0)  // a long comparison shows each result as it comes, also in a file
 
 let usage = """
-hive agents                      Which agents this Mac has and what Hive can rely on from each
+hive agents [--details]          Which agents this Mac has and what Hive can rely on from each
 hive review --task TEXT [options]
     --project DIR                Git repository to work on (default: this folder)
     --check COMMAND              Test command. Hive runs it itself, on a separate copy
@@ -37,7 +37,7 @@ func options(_ name: String) -> [String] {
 
 let color = isatty(1) == 1 && ProcessInfo.processInfo.environment["NO_COLOR"] == nil
 func tint(_ p: Participant, _ s: String) -> String {
-    let code = switch p.family { case .claude: "32"; case .codex: "35"; case .gemini: "33"; case .local: "36"; case nil: "1" }
+    let code = switch p.family { case .claude: "38;5;208"; case .codex: "34"; case .gemini: "35"; case .antigravity: "32"; case .local: "37"; case nil: "1" }
     return color ? "\u{1b}[\(code)m\(s)\u{1b}[0m" : s
 }
 let clock: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
@@ -113,6 +113,15 @@ do {
             let c = a.capabilities
             print("\(a.participant.title): \(c.roles.map(\.rawValue).joined(separator: ", ")); \(c.isRemote ? "prompts leave this Mac" : "runs on this Mac"); tokens \(c.reportsTokens ? "reported" : "unavailable"); limits \(c.reportsLimits ? "reported" : "only seen when reached")")
         }
+        if words.contains("--details") {
+            let monitor = LocalProviderMonitor(tools: await ToolDiscovery.discover(ToolDiscovery.agents, in: searchPath))
+            for f in AgentFacts.all {
+                print("\n\(f.family.title) (\(f.program)), by \(f.provider): \(await monitor.availability(of: f.family))\n  Runs on \(f.place.rawValue). \(f.driving.rawValue.prefix(1).uppercased() + f.driving.rawValue.dropFirst()).\n  Suited to: \(f.strengths)\n  Permissions: \(f.permissions)\n  Reports: \(f.reports)")
+                for w in f.signIn { print("  Sign-in: \(w.way). Allowance: \(w.pool.about)") }
+                print("  \(f.checked): \(f.sources.joined(separator: ", "))")
+            }
+            print("\nWhich sign-in you use isn’t read. Gemini CLI and Antigravity share one allowance if both use a key of the same Google project.")
+        }
     case "review":
         guard let task = options("--task").last else { fail("--task is needed\n\n" + usage) }
         let project = URL(fileURLWithPath: options("--project").last ?? FileManager.default.currentDirectoryPath).standardizedFileURL.path
@@ -159,6 +168,14 @@ do {
     case "reviewers": await abundance.reviewers(await engine())
     case "calibrate": try await abundance.calibrate(await engine())
     case "compare": try await abundance.compare()
+    case "pack": try abundance.pack()
+    case "skills": abundance.skills()
+    case "handoff":
+        let r = await run(words.first)
+        guard let git = ToolDiscovery.locate("git", in: searchPath) else { fail("Git isn’t installed.") }
+        let c = await AgentCheckpoint(r, events: await store.events(r.id), git: git, environment: environment)
+        try await CheckpointFiles(directory: home).save(c); print(c.brief)
+    case "study": try await abundance.study()
     default: print(usage + "\n" + abundanceUsage)
     }
 } catch { fail(error.localizedDescription) }

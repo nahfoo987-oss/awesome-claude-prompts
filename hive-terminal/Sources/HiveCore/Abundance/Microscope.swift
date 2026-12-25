@@ -47,6 +47,7 @@ public struct ContextMicroscope: Sendable {
         switch agent {
         case .claude: nil
         case .codex: "Codex has no report of its starting context. Its input tokens are known only after a turn, which uses quota."
+        case .antigravity: "Antigravity has no report of its starting context that Hive can read."
         case .gemini: "Gemini has no report of its starting context that Hive can read."
         case .ollama: "A local model starts with nothing but your prompt."
         case .shell: "A shell has no context."

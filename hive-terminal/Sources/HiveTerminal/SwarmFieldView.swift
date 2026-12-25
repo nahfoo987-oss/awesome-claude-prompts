@@ -273,7 +273,7 @@ final class FieldSurface: NSView {
                         SIMD4(live ? 1 : 0, Float(p.id) * 0.37, age.map { $0 < 2 ? Float($0 / 2) : -1 } ?? -1, 0)]
         }
         for n in field.nodes {
-            let p = field.place(n.seat), kind: Float = switch n.who.family { case .claude: 0; case .codex: 1; case .gemini: 2; case .local: 3; case nil: n.seat == .hive ? 4 : 5 }
+            let p = field.place(n.seat), kind: Float = switch n.who.family { case .claude: 0; case .codex: 1; case .gemini, .antigravity: 2; case .local: 3; case nil: n.seat == .hive ? 4 : 5 }
             bodies += [SIMD4(p.x, p.y, Float(Self.radius(n.seat, field, bounds.size)), kind), SIMD4(colors[n.seat]!, n.state == .working ? 1 : n.turns > 0 || kind > 3 ? 0.25 : 0)]
         }
         let pass = MTLRenderPassDescriptor()

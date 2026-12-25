@@ -60,7 +60,7 @@ public struct ProfilePlan: Equatable, Sendable {
         switch agent {
         case .claude: plan = claude(p, inventory)
         case .codex: plan = codex(p, inventory)
-        case .gemini, .ollama, .shell: return ProfilePlan(profile: .full, arguments: [], notes: ["\(agent.title) has no documented per-launch options for this, so it starts as usual."])
+        case .gemini, .antigravity, .ollama, .shell: return ProfilePlan(profile: .full, arguments: [], notes: ["\(agent.title) has no documented per-launch options for this, so it starts as usual."])
         }
         precondition(!plan.arguments.contains { a in forbidden.contains { a == $0 || a.hasPrefix($0 + "=") } }, "A profile must not change approvals or the sandbox")
         return plan

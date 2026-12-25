@@ -17,6 +17,19 @@ hive record RUN [--from FOLDER] [--hardware FILE]
                                  --hardware takes the output of scripts/window-frames.swift
 hive compare --task TEXT --score COMMAND [--project DIR] [--profile P] [--model M] [--repeats N] [--budget-usd N] [--allow RULE] [--yes]
                                  The same task with your normal setup and with a profile. Uses quota
+hive pack --task TEXT [--project DIR] [--budget N] [--list]
+                                 The parts of a project that match a task, for a prompt. Uses no tokens
+hive skills --task TEXT [--project DIR]
+                                 Installed skills whose full text matches a task. Suggests, changes nothing
+hive handoff RUN                 Save where a run stands, for another agent to continue
+hive study locate [--project DIR] [--commits N] [--budget N]
+                                 How often `pack` finds the files that real commits changed. Uses no tokens
+hive study check SET             Do a task set's tests tell right from wrong, and does the harness notice? Uses no tokens
+hive study run SET --arms A,B [--name TEXT] [--question TEXT] [--tasks T,T] [--repeats N] [--seed N] [--model M] [--local MODEL]
+               [--budget-usd N] [--max-tokens N] [--minutes N] [--context N] [--copy PROJECT=DIR] [--resume ID] [--yes]
+                                 Paired attempts in random order, scored by hidden tests
+                                 Arms: full, claude (engineering), claude-context, local, local-loop, cascade
+hive study list | show ID        Every attempt is kept, bad ones too
 """
 
 @MainActor struct Abundance {

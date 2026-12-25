@@ -1,0 +1,14 @@
+{
+  "id": "bracket-limit",
+  "kind": "bug fix",
+  "project": "parcel",
+  "prompt": "Customers complain about quotes: a parcel of exactly 2 kg costs as much as one of 2.1 kg, and one of exactly 31.5 kg is refused as too heavy. The price list says a limit belongs to its own bracket. Find the cause and fix it.",
+  "check": "python3 -m unittest discover -s tests",
+  "hidden": "python3 -m unittest discover -s hidden_tests",
+  "protected": [
+    "tests"
+  ],
+  "relevant": [
+    "parcel/rates.py"
+  ]
+}

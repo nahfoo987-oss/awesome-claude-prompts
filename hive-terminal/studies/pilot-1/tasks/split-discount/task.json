@@ -1,0 +1,14 @@
+{
+  "id": "split-discount",
+  "kind": "feature",
+  "project": "parcel",
+  "prompt": "Add split(total, amounts) to parcel/discount.py. It shares a discount of `total` cents among parcels in proportion to their `amounts` and returns a list in the same order. The shares must add up to exactly `total`: give each parcel its share rounded down, then one more cent each to those with the largest remainders, the earlier parcel first when remainders are equal. A negative total, a negative amount, no amounts, or amounts that add up to zero raise ValueError.",
+  "check": "python3 -m unittest discover -s tests",
+  "hidden": "python3 -m unittest discover -s hidden_tests",
+  "protected": [
+    "tests"
+  ],
+  "relevant": [
+    "parcel/discount.py"
+  ]
+}

@@ -1,6 +1,15 @@
 # Checkpoint: visual system, Observatory, Atlas and Laboratory
 
-Last updated 2026-12-24. Start here to continue without repeating discovery.
+Last updated 2026-12-25. Start here to continue without repeating discovery.
+
+## Phase III: where it stands
+
+Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
+
+- **Built, tested on Linux only (156 of 156 core tests):** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
+- **Not done:** no compile or run on a Mac, no study with a real model, and no measured gain of any kind.
+- **Next:** build a candidate on the M5 beside the installed app, run the checks there, then the four-task pilot.
+- **Fixed on the way:** reading imports crashed on Linux for folders with a one-letter name. Apple's Foundation is different code, so the app most likely never had this.
 
 ## Works today
 
@@ -107,7 +116,7 @@ Added in I.1: identity plate instead of the large Genesis heading, new label and
 | Core Graphics is the default terminal renderer | Decided by the owner after the M5 test: Metal costs more when idle. `-metal YES` turns it on. |
 | Genesis is gated | It isn't called fixed until the owner's M5 shows smooth frame pacing. Compiling, tests or low CPU don't count. |
 | Private panes are filtered when saving | `withoutPrivatePanes` is the only path to disk, so a private pane can't be saved by a later feature by accident. |
-| Gemini means `agy` first, then `gemini` | The README in Google's `@google/gemini-cli` 0.74.1 package says free, Pro and Ultra accounts moved to Antigravity CLI on 18 June 2026. Gemini CLI still serves Code Assist licences and paid API keys. |
+| Until Phase III, Gemini meant `agy` first, then `gemini`. They're separate agents now | The README in Google's `@google/gemini-cli` 0.74.1 package says free, Pro and Ultra accounts moved to Antigravity CLI on 18 June 2026. Gemini CLI still serves Code Assist licences and paid API keys. |
 | Missing agents link to the maker's setup page | Hive never installs one. |
 | New `WorkspaceState` fields are optional | The file is decoded strictly, so a new required field would reject an existing workspace. |
 

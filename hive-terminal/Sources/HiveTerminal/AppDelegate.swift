@@ -150,7 +150,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item("New Codex Session", #selector(newCodex), "2", [.command, .control]),
             item("New Claude Code Session: Engineering", #selector(leanClaude), "1", [.command, .control, .option]),
             item("New Codex Session: Engineering", #selector(leanCodex), "2", [.command, .control, .option]),
-            item("New Gemini Session", #selector(newGemini), "3", [.command, .control]), sep(),
+            item("New Gemini Session", #selector(newGemini), "3", [.command, .control]),
+            item("New Antigravity Session", #selector(newAntigravity), "4", [.command, .control]), sep(),
             item("Split Right", #selector(splitRight), "d"), item("Split Down", #selector(splitDown), "D"), sep(),
             item("Open Folder…", #selector(openFolder), "o"), item("Switch Project…", #selector(projects), "p"),
             item("Session History…", #selector(history), "y"), sep(),
@@ -207,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case #selector(newClaude), #selector(leanClaude): return model.agentState(.claude).isReady
         case #selector(newCodex), #selector(leanCodex): return model.agentState(.codex).isReady
         case #selector(newGemini): return model.agentState(.gemini).isReady
+        case #selector(newAntigravity): return model.agentState(.antigravity).isReady
         case #selector(selectTab(_:)): return model.state.tabs.indices.contains(i.tag - 1)
         case #selector(toggleScrollback): i.state = model.privacy.saveScrollback ? .on : .off
         case #selector(toggleHistory): i.state = model.privacy.saveHistory ? .on : .off
@@ -228,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func about() {
-        let text = "Claude, Codex, Gemini and Ollama are names of Anthropic, OpenAI, Google and Ollama. They only say which program an agent is, and the symbols are Hive’s own. Hive Terminal isn’t made or endorsed by these companies.\n\nTypeface: Iosevka Charon, SIL Open Font Licence. Terminal: SwiftTerm, MIT licence."
+        let text = "Claude, Codex, Gemini, Antigravity and Ollama are names of Anthropic, OpenAI, Google and Ollama. They only say which program an agent is, and the symbols are Hive’s own. Hive Terminal isn’t made or endorsed by these companies.\n\nTypeface: Iosevka Charon, SIL Open Font Licence. Terminal: SwiftTerm, MIT licence."
         NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])])
     }
     @objc private func pickSeason(_ i: NSMenuItem) { if let id = i.representedObject as? String { model.changeSeason { $0.choice = id } } }
@@ -249,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func leanClaude() { model.open(.claude, profile: LaunchProfile(.suggested)) }
     @objc private func leanCodex() { model.open(.codex, profile: LaunchProfile(.suggested)) }
     @objc private func newGemini() { model.open(.gemini) }
+    @objc private func newAntigravity() { model.open(.antigravity) }
     @objc private func splitRight() { model.split(.horizontal) }
     @objc private func splitDown() { model.split(.vertical) }
     @objc private func openFolder() { model.chooseProject() }

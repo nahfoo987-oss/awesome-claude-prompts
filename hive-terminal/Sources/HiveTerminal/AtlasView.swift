@@ -109,7 +109,7 @@ struct AtlasView: View {
                 }.buttonStyle(.plain).help("Show this session").padding(.top, 5)
             }
             GoTo("Open Shell here", .shell) { model.open(.shell, in: folder) }.padding(.top, 8)
-            ForEach([LauncherID.claude, .codex, .gemini], id: \.self) { l in
+            ForEach([LauncherID.claude, .codex, .gemini, .antigravity], id: \.self) { l in
                 if let f = l.family, model.agentState(f).isReady {
                     Button { model.open(l, in: folder) } label: {
                         HStack(spacing: 8) { if Atmosphere.shared.marks { AgentSymbol(family: f) }; Text("Start \(l.title) here").font(.system(size: 13)).foregroundStyle(Theme.accent(f)) }.frame(height: 24).contentShape(Rectangle())

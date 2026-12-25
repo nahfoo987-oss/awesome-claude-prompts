@@ -117,7 +117,7 @@ final class AppModel {
         boot.append(BootLine(ok: true, text: "Found \(projects.count) project\(projects.count == 1 ? "" : "s")"))
         tools = await foundTools
         discovered = true
-        for f in [AgentFamily.claude, .codex, .gemini] {
+        for f in [AgentFamily.claude, .codex, .gemini, .antigravity] {
             if let t = tool(f) { boot.append(BootLine(ok: true, text: "\(f.title) \(t.version ?? "found")")) }
             else { boot.append(BootLine(ok: false, text: "\(f.title) not found")) }
         }
@@ -448,12 +448,13 @@ final class AppModel {
         default: break
         }
         var items = [PaletteItem(id: "shell", title: "New Shell", detail: "⌘T") { self.open(.shell) }]
-        for l in [LauncherID.claude, .codex, .gemini] where agentState(l.family!).isReady {
-            if l != .gemini {
+        for l in [LauncherID.claude, .codex, .gemini, .antigravity] where agentState(l.family!).isReady {
+            let hasProfiles = l == .claude || l == .codex
+            if hasProfiles {
                 items.append(PaletteItem(id: "p\(ProfileID.suggested.rawValue)" + l.rawValue, title: "New \(l.title) Session: \(ProfileID.suggested.title)", detail: "suggested") { self.open(l, profile: LaunchProfile(.suggested)) })
             }
-            items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: l == .gemini ? projectName ?? "" : ProfileID.full.title) { self.open(l) })
-            if l != .gemini {
+            items.append(PaletteItem(id: "n" + l.rawValue, title: "New \(l.title) Session", detail: !hasProfiles ? projectName ?? "" : ProfileID.full.title) { self.open(l) })
+            if hasProfiles {
                 for p in [ProfileID.research, .minimal] {
                     items.append(PaletteItem(id: "p\(p.rawValue)" + l.rawValue, title: "New \(l.title) Session: \(p.title)", detail: "lean start") { self.open(l, profile: LaunchProfile(p)) })
                 }

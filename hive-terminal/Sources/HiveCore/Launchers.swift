@@ -2,7 +2,7 @@ import Foundation
 
 /// What a pane runs. Local models carry the model name.
 public enum LauncherID: Hashable, Codable, Sendable {
-    case shell, claude, codex, gemini
+    case shell, claude, codex, gemini, antigravity
     case ollama(model: String)
 
     public init?(rawValue: String) {
@@ -11,6 +11,7 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case "claude": self = .claude
         case "codex": self = .codex
         case "gemini": self = .gemini
+        case "antigravity": self = .antigravity
         default:
             guard rawValue.hasPrefix("ollama:") else { return nil }
             let model = String(rawValue.dropFirst(7))
@@ -24,6 +25,7 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case .claude: "claude"
         case .codex: "codex"
         case .gemini: "gemini"
+        case .antigravity: "antigravity"
         case .ollama(let m): "ollama:" + m
         }
     }
@@ -45,6 +47,7 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case .claude: "Claude Code"
         case .codex: "Codex"
         case .gemini: "Gemini"
+        case .antigravity: "Antigravity"
         case .ollama(let m): m
         }
     }
@@ -55,6 +58,7 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case .claude: "claude"
         case .codex: "codex"
         case .gemini: "gemini"
+        case .antigravity: "agy"
         case .ollama: "ollama"
         }
     }
@@ -65,21 +69,23 @@ public enum LauncherID: Hashable, Codable, Sendable {
         case .claude: .claude
         case .codex: .codex
         case .gemini: .gemini
+        case .antigravity: .antigravity
         case .ollama: .local
         }
     }
 }
 
 public enum AgentFamily: String, CaseIterable, Sendable, Codable {
-    case claude, codex, gemini, local
+    case claude, codex, gemini, local, antigravity  // new ones go last: places and random shapes follow this order
     public var title: String { rawValue.capitalized }
-    /// Programs that provide this agent, best first. Google moved free, Pro and Ultra accounts from Gemini CLI
-    /// to Antigravity CLI (`agy`) on 18 June 2026. Gemini CLI still serves Code Assist licences and API keys.
+    /// Programs that provide this agent. Gemini CLI and Antigravity CLI are separate agents: since 18 June 2026 a personal Google account
+    /// works only with Antigravity (`agy`), and Gemini CLI needs an API key or a Code Assist licence.
     public var programs: [String] {
         switch self {
         case .claude: ["claude"]
         case .codex: ["codex"]
-        case .gemini: ["agy", "gemini"]
+        case .gemini: ["gemini"]
+        case .antigravity: ["agy"]
         case .local: ["ollama"]
         }
     }
@@ -134,7 +140,7 @@ public enum LaunchBuilder {
                                environment: environment(base: base, pane: pane, version: version))
         switch launcher {
         case .shell: return spec
-        case .claude, .codex, .gemini: spec.arguments = ["-i", "-c", (["exec", quote(tool ?? launcher.tool!)] + plan.arguments.map(quote)).joined(separator: " ")]
+        case .claude, .codex, .gemini, .antigravity: spec.arguments = ["-i", "-c", (["exec", quote(tool ?? launcher.tool!)] + plan.arguments.map(quote)).joined(separator: " ")]
         case .ollama(let model): spec.arguments = ["-i", "-c", "exec " + quote(tool ?? "ollama") + " run " + quote(model)]
         }
         return spec

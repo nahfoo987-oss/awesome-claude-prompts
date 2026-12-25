@@ -5,6 +5,7 @@ A native macOS terminal for working with coding agents. Seven workspaces exist t
 - **Genesis**: pick a project, see which agents and local models are installed, launch one, or run a command.
 - **Shell**: real terminal sessions in tabs and split panes, with project files, Git state and live instruments.
 - **Abundance**: see what fills an agent's context before it starts, open a session with only what the task needs, and see which reviewers have earned trust. See [docs/CONTEXT-OVERHEAD.md](docs/CONTEXT-OVERHEAD.md).
+- **Studies** (command line only): run the same tasks with different agents or settings, scored by hidden tests. See [docs/LABORATORY.md](docs/LABORATORY.md) and the plan in [docs/PHASE3.md](docs/PHASE3.md).
 - **Swarm**: give one agent a task, have it checked by tests another agent wrote and by an optional reviewer, and read their conversation, the diff and the test result. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 - **Observatory**: one day as a clock, with the output tokens each agent reported. It covers what Hive started: review runs, reviewer tests and profile trials. It has no estimates.
 - **Atlas**: the open project as a map. One point is one file, and lines show which folders import from which. Open a session in a folder, or take the folder to Abundance as a task.
@@ -12,7 +13,7 @@ A native macOS terminal for working with coding agents. Seven workspaces exist t
 
 Canvas, Compute and Inspector appear in the rail but are switched off until they're built.
 
-The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white. The small symbols on the agents are Hive's own, not company logos: [docs/NOTICES.md](docs/NOTICES.md) says why.
+The **Season** menu follows the calendar (winter runs from 1 December to 6 January), or you pick a season or switch it off. A season changes the ambient light, what particles look like, the terminal's cursor and selection, and the picture behind Genesis. Each has its own switch. Text, status and agent colours stay the same: Claude orange, Codex blue, Gemini purple, Ollama white, Antigravity green. The small symbols on the agents are Hive's own, not company logos: [docs/NOTICES.md](docs/NOTICES.md) says why.
 
 ## Build and run
 
@@ -40,7 +41,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 | ⌘D, ⇧⌘D | Split right, split down |
 | ⌥⌘ arrows | Move between panes |
 | ⌘1 to ⌘9 | Go to a tab |
-| ⌃⌘1, ⌃⌘2, ⌃⌘3 | New Claude Code, Codex, Gemini session |
+| ⌃⌘1, ⌃⌘2, ⌃⌘3, ⌃⌘4 | New Claude Code, Codex, Gemini, Antigravity session |
 | ⌃⌥⌘1, ⌃⌥⌘2 | The same with the lean Engineering profile, suggested for coding |
 | ⌥⌘1 to ⌥⌘7 | Genesis, Shell, Swarm, Abundance, Observatory, Atlas, Laboratory |
 | ⌘B, ⌘I | Show files, show instruments |
@@ -48,7 +49,7 @@ The app is signed for the Mac that built it, so build it on the Mac where you'll
 
 ## How it behaves
 
-- Agents run as plain commands (`claude`, `codex`, `agy` or `gemini`, `ollama run <model>`) through your login shell. Gemini uses Antigravity CLI (`agy`) when it's present: Google moved free, Pro and Ultra accounts there on 18 June 2026. Hive adds no approval, sandbox or model flags. A lean profile, if you pick one, adds options that leave out tools, servers and skills for that session only.
+- Agents run as plain commands (`claude`, `codex`, `gemini`, `agy`, `ollama run <model>`) through your login shell. Gemini CLI and Antigravity CLI (`agy`) are separate agents: personal Google accounts have only worked with `agy` since 18 June 2026, and Gemini CLI needs an API key or a company licence. Hive adds no approval, sandbox or model flags. A lean profile, if you pick one, adds options that leave out tools, servers and skills for that session only.
 - After a restart, shells resume in their old folders with their old text. Agents wait for you to press Return, because starting one can use your quota.
 - Closing a pane sends a hang-up, then a terminate, then a kill signal. Programs you detached on purpose are left alone.
 - Every number on screen is measured. A value the system won't give is shown as `n/a`. GPU load comes from a driver figure Apple doesn't document.

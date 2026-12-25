@@ -1,0 +1,14 @@
+{
+  "id": "latest-event",
+  "kind": "feature",
+  "project": "parcel",
+  "prompt": "Depots abroad now send tracking events too. Change parcel/tracking.py:\n1. In a line, \\| stands for a | inside a part, and \\\\ for a backslash. A backslash before anything else, or at the end of the line, raises ValueError.\n2. Add latest(text). It returns the newest event of all lines, as parse_event gives it, or None without events. Times may have an offset such as +09:00. A time without one is UTC. When two events are at the same moment, the later line wins.",
+  "check": "python3 -m unittest discover -s tests",
+  "hidden": "python3 -m unittest discover -s hidden_tests",
+  "protected": [
+    "tests"
+  ],
+  "relevant": [
+    "parcel/tracking.py"
+  ]
+}

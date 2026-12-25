@@ -1,0 +1,14 @@
+{
+  "id": "holiday-after-weekend",
+  "kind": "bug fix",
+  "project": "parcel",
+  "prompt": "The estimated arrival is sometimes a public holiday. It happened for a parcel sent on Friday 3 April 2026 with Monday 6 April as a holiday. An estimate must always be a working day, however holidays and weekends follow each other. Fix it.",
+  "check": "python3 -m unittest discover -s tests",
+  "hidden": "python3 -m unittest discover -s hidden_tests",
+  "protected": [
+    "tests"
+  ],
+  "relevant": [
+    "parcel/calendar_days.py"
+  ]
+}

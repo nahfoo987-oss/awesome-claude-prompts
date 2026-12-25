@@ -7,10 +7,10 @@ public enum RoutingError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Picks an installed local model first. Claude, Codex and Gemini send the task off this Mac and
+/// Picks an installed local model first. Claude, Codex, Gemini and Antigravity send the task off this Mac and
 /// may cost money, so they need both permissions. The task text isn't analysed.
 public struct LocalFirstRouter: ModelRouting {
-    static let remote: [(family: AgentFamily, launcher: LauncherID)] = [(.claude, .claude), (.codex, .codex), (.gemini, .gemini)]
+    static let remote: [(family: AgentFamily, launcher: LauncherID)] = [(.claude, .claude), (.codex, .codex), (.gemini, .gemini), (.antigravity, .antigravity)]
     let monitor: any ProviderMonitoring
     let models: @Sendable () async -> [OllamaModel]?
     let preferred: [String]

@@ -70,7 +70,7 @@ public struct LocalProviderMonitor: ProviderMonitoring {
         switch family {
         case .local: return await models() == nil ? .notRunning : .ready
         case .claude: return await report()?.availability(at: now()) ?? .unknown
-        case .codex, .gemini: return .unknown
+        case .codex, .gemini, .antigravity: return .unknown
         }
     }
 }

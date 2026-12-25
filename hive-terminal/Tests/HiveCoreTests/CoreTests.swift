@@ -213,11 +213,11 @@ func temporaryDirectory() -> URL {
         let s = GitStatus.parse("? a/new/x.txt\0? a/top.txt\01 .D N... 1 1 1 a b a/deep/er/gone.txt\0? b/\0")
         #expect(s.folders == ["a": .deleted, "a/new": .untracked, "a/deep": .deleted, "a/deep/er": .deleted, "b": .untracked])
     }
-    @Test func antigravityIsPreferredOverGeminiCLI() {
+    @Test func geminiAndAntigravityAreSeparateAgents() {
         let agy = DiscoveredTool(name: "agy", path: "/a", version: nil), old = DiscoveredTool(name: "gemini", path: "/g", version: nil)
-        #expect(AgentFamily.gemini.tool(in: [old, agy]) == agy)
-        #expect(AgentFamily.gemini.tool(in: [old]) == old)
-        #expect(AgentFamily.gemini.tool(in: []) == nil)
+        #expect(AgentFamily.gemini.tool(in: [old, agy]) == old && AgentFamily.antigravity.tool(in: [old, agy]) == agy)
+        #expect(AgentFamily.gemini.tool(in: [agy]) == nil && AgentFamily.antigravity.tool(in: [old]) == nil)
+        #expect(LauncherID(rawValue: "antigravity") == .antigravity && LauncherID.antigravity.family == .antigravity && LauncherID.antigravity.tool == "agy")
     }
 }
 

@@ -69,6 +69,11 @@ public protocol ModelRouting: Sendable {
 public struct AgentCheckpoint: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID, created: Date, project: String, launcher: LauncherID
     public var objective: String, completed: [String], remaining: [String]
+    /// Everything below can be missing: older files don't have it, and what nobody observed isn't made up.
+    public var state: ProjectState?, issues: [String]?, tests: [TestOutcome]?
+    /// Why the work stopped, when it did.
+    public var stopped: String?
+    public struct TestOutcome: Codable, Equatable, Sendable { public var command: String, passed: Bool, summary: String, tree: String? }
     public init(id: UUID = UUID(), created: Date = Date(), project: String, launcher: LauncherID,
                 objective: String, completed: [String], remaining: [String]) {
         self.id = id; self.created = created; self.project = project; self.launcher = launcher

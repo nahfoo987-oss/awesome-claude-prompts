@@ -235,7 +235,8 @@ struct Imports {
     /// The folder itself, then each one above it, up to the project's.
     static func above(_ dir: String) -> [String] {
         var out = [dir], d = dir
-        while !d.isEmpty { d = (d as NSString).deletingLastPathComponent; out.append(d) }
+        // Foundation on Linux traps on a one-letter path here.
+        while !d.isEmpty { d = d.lastIndex(of: "/").map { String(d[..<$0]) } ?? ""; out.append(d) }
         return out
     }
     /// Nil when it would leave the project.

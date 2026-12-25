@@ -71,6 +71,7 @@ import Testing
         #expect(claude.r > claude.g + 60 && claude.g > claude.b + 30, "orange")
         #expect(codex.b > codex.g + 60 && codex.g > codex.r + 30, "blue")
         #expect(gemini.b > gemini.r + 40 && gemini.r > gemini.g + 30, "purple")
+        let agy = rgb(.antigravity); #expect(agy.g > agy.r + 60 && agy.g > agy.b + 30, "green, unlike the other four")
         #expect(min(ollama.r, ollama.g, ollama.b) > 235, "white")
     }
 }

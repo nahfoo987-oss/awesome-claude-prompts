@@ -225,7 +225,7 @@ final class Verifier {
 
         // Agents: whichever are installed, launched as a user would launch them.
         await learnShellNoise(in: sample)
-        for l in [LauncherID.claude, .codex, .gemini] {
+        for l in [LauncherID.claude, .codex, .gemini, .antigravity] {
             guard model.agentState(l.family!).isReady else { print("SKIP \(l.title) launches — not installed on this machine"); continue }
             await key("k", code: 40, .command); await until(2) { model.palette != nil }; await pause(0.3)
             await type("new \(l.title.lowercased())")

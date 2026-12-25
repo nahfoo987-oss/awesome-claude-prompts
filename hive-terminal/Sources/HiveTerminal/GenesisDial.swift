@@ -23,7 +23,7 @@ struct LiveDial: View {
             "HIVE GENESIS", "WINDOW: \(Int(DialMotion.window)) S", "CPU: " + pad(Format.percent(h.cpu), 6),
             "MEM: \(pad(Format.gigabytes(h.memoryUsed), 7)) OF \(Format.gigabytes(h.memoryTotal))",
             "PRESSURE: " + pad(h.pressure?.name ?? "n/a", 8), "THERMAL: " + pad(h.thermal.isEmpty ? "n/a" : h.thermal, 8),
-            "AGENTS READY: \(ready) OF 4", "PROJECTS: " + pad("\(model.projects.count)", 2), "SESSIONS RUNNING: " + pad("\(model.runningCount)", 2),
+            "AGENTS READY: \(ready) OF \(AgentFamily.allCases.count)", "PROJECTS: " + pad("\(model.projects.count)", 2), "SESSIONS RUNNING: " + pad("\(model.runningCount)", 2),
         ].map { ($0 + " // ").uppercased() }
         return ZStack {
             DialGrid().equatable()

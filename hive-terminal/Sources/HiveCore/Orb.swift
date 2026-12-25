@@ -193,7 +193,8 @@ public enum Orb {
         switch node.subject {
         case .agent(let f):
             let i = Float(AgentFamily.allCases.firstIndex(of: f)!)
-            let p = onShell(angle: i * .pi / 2 + 0.5, height: [0.42, -0.36, 0.12, -0.08][Int(i) % 4])
+            // The fifth goes between the first two, so the four that were there stay where they are.
+            let p = i < 4 ? onShell(angle: i * .pi / 2 + 0.5, height: [0.42, -0.36, 0.12, -0.08][Int(i)]) : onShell(angle: .pi / 4 + 0.5, height: 0.05)
             return rotate(p * (0.65 + 0.32 * open), Part.middle.axis, Part.middle.speed * phase)
         case .project:
             let p = onShell(angle: Float(index) * 2.399, height: 0.8 - 1.6 * (Float(index % 9) + 0.5) / 9)

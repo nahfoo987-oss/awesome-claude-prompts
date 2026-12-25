@@ -25,6 +25,7 @@ public enum AgentBody {
                 if abs(p.x) < 0.57, abs(p.y) < 0.57, abs(p.z) < 0.57 { p[(i + 1) % 3] = u() < 0.5 ? -0.58 : 0.58 }
             case .gemini:  // rays
                 let k = i % 72; p = sphere((Float(k) + 0.5) / 72, Float(k) * 0.618) * (0.56 + (k % 9 == 0 ? 0.44 : k % 3 == 0 ? 0.32 : 0.2) * u())
+            case .antigravity: let k = Float(i % 9), h = (k + 0.5) / 9 * 2 - 1, r = max(1 - h * h, 0).squareRoot(), a = 2 * .pi * u(); p = .init(r * cos(a), h, r * sin(a)) * 0.98  // nine level circles
             case .local:  // an icosahedron and the sphere round it
                 if i % 5 == 0 { p = sphere(u(), u()) * 0.99; light = 0.3 } else { let e = edges[i % 30]; p = e.0 + (e.1 - e.0) * u() }
             }
@@ -40,13 +41,14 @@ public enum AgentBody {
 }
 
 extension AgentFamily {
-    /// The agent's colour, the same in every workspace and season: Claude orange, Codex blue, Gemini purple, Ollama white.
+    /// The agent's colour, the same in every workspace and season: Claude orange, Codex blue, Gemini purple, Ollama white, Antigravity green.
     /// It's for Hive's bodies, names and selection corners. The symbols stay plain white.
     public var tint: UInt32 {
         switch self {
         case .claude: 0xEE8A55
         case .codex: 0x6CA6F5
         case .gemini: 0xB08AF0
+        case .antigravity: 0x5FCB9C
         case .local: 0xF0F1F4
         }
     }
