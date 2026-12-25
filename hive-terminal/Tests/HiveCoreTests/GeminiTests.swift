@@ -108,8 +108,8 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
         let dir = place(); try PrivateFile.ensureDirectory(dir); defer { try? FileManager.default.removeItem(at: dir) }
         let script = dir.appendingPathComponent("server.py"), port = dir.appendingPathComponent("port")
         try #"""
-        import http.server, sys, time, os, json, threading
-        threading.Timer(20, lambda: os._exit(0)).start()
+        import http.server, socketserver, sys, time, os, json, threading
+        threading.Timer(60, lambda: os._exit(0)).start()
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self): self.reply()
@@ -123,15 +123,15 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
                     c = {'content': {'parts': [{'text': t}]}}
                     if end: c['finishReason'] = end
                     self.wfile.write(('data: ' + json.dumps({'candidates': [c], 'usageMetadata': {'promptTokenCount': 3, 'candidatesTokenCount': 2}}) + '\r\n\r\n').encode()); self.wfile.flush(); time.sleep(0.6)
-        s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
-        open(sys.argv[1] + '.new', 'w').write(str(s.server_port)); os.rename(sys.argv[1] + '.new', sys.argv[1])
+        s = socketserver.ThreadingTCPServer(('127.0.0.1', 0), H)  # HTTPServer would look up this computer's name first, which can take long
+        open(sys.argv[1] + '.new', 'w').write(str(s.server_address[1])); os.rename(sys.argv[1] + '.new', sys.argv[1])
         s.serve_forever()
         """#.write(to: script, atomically: true, encoding: .utf8)
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.arguments = ["python3", script.path, port.path]
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         // Not terminate(): a child started from a test inherits blocked signals, and a server left over keeps `swift test` waiting.
         try p.run(); defer { kill(p.processIdentifier, SIGKILL) }
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: port.path) { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<600 where !FileManager.default.fileExists(atPath: port.path) { try await Task.sleep(for: .milliseconds(50)) }
         let n = try String(contentsOf: port, encoding: .utf8)
         var at: [Date] = [], text = ""
         for await e in try make(WebStream(), base: URL(string: "http://127.0.0.1:\(n)/")!).converse(ConversationRequest(turns: [ChatTurn(.person, [.text("x")])])) { if case .text(let t) = e { text += t; at.append(Date()) } }
@@ -142,6 +142,14 @@ private func failure(_ e: [AgentEvent]) -> AgentFailure? { if case .failed(let f
 }
 
 @Suite struct ProviderAccountTests {
+    #if os(macOS)
+    /// Only on a build machine: it writes a made-up key to the login Keychain and takes it out again.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil)) func theRealKeychainKeepsChangesAndForgets() throws {
+        let k = Keychain(service: "Hive test " + UUID().uuidString); defer { try? k.delete("x") }
+        #expect(try !k.has("x") && k.read("x") == nil); try k.write("first", for: "x"); try k.write("second", for: "x")
+        #expect(try k.has("x") && k.read("x") == "second"); try k.delete("x"); try k.delete("x"); #expect(try !k.has("x") && k.read("x") == nil)
+    }
+    #endif
     /// An agent that starts while the settings are being written used to inherit the lock and keep it until it ended.
     @Test func anAgentStartedMeanwhileDoesntKeepTheLock() async throws {
         let home = place(), a = GeminiAdapter.account(home: home, environment: [:], secrets: Vault([:])); defer { try? FileManager.default.removeItem(at: home) }
