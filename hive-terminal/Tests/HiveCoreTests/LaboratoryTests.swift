@@ -69,7 +69,9 @@ private func edit(_ old: String, _ new: String, _ file: String = "answer") -> St
     }
     @Test func paidExtraUsageStopsTheStudy() async throws {
         let (set, root) = try await small(), home = scratch(), d = scratch(); defer { for u in [root, home, d] { try? FileManager.default.removeItem(at: u) } }
-        try write(["claude": "#!/bin/sh\ncat > /dev/null\nprintf '42\\n' > answer\necho '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"isUsingOverage\":true}}'\necho '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done\"}'\n"], to: d)
+        try write(["claude.txt": "#!/bin/sh\ncat > /dev/null\nprintf '42\\n' > answer\necho '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"isUsingOverage\":true}}'\necho '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done\"}'\n"], to: d)
+        // Copied by another program. On Linux a file this process wrote itself can't be started while any child that began meanwhile still holds the writer's handle.
+        #expect(await Subprocess.run("/bin/cp", [d.path + "/claude.txt", d.path + "/claude"])?.status == 0)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path + "/claude")
         let arm = ClaudeArm(name: "a", path: d.path + "/claude", model: "m", plan: .full, allow: [], context: nil, environment: environment)
         let r = StudyRunner(set: set, arms: [arm], home: home, environment: environment, measure: false), s = try r.plan(name: "", question: "", repeats: 3, seed: 1, limits: .init(hostedTokens: 1000), hive: "", command: "")

@@ -4,7 +4,7 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 
 ## Phase III: where it stands
 
-Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
+**Current plan, owners and study design: [PHASE3B.md](PHASE3B.md).** Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
 
 - **M5, commit `66bad52`:** compiles, 159 of 159 core tests, all 19 known versions judged correctly, eight pilot runs correct. The driven checks haven't run, because the Mac was in use.
 - **Built:** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
