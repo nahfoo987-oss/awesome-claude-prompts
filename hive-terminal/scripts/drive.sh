@@ -32,6 +32,7 @@ if len(checks) < 60: print(f"FAILED only {len(checks)} checks ran"); bad = bad o
 sys.exit(bool(bad) or not all(map(os.path.exists, files)))
 P
 checks=$?
+cat "$OUT"/run-*.log | grep "^MEASURED" || true
 echo "$(cat "$OUT"/run-*.log | grep -c "^SKIP") skipped:"; cat "$OUT"/run-*.log | grep "^SKIP"
 [ $quit -eq 0 ] || echo "FAILED the app did not quit cleanly"
 [ $checks -eq 0 ] && [ $quit -eq 0 ]

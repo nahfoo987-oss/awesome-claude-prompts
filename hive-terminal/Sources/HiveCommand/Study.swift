@@ -42,16 +42,47 @@ extension Abundance {
         case "check": try await checkSet()
         case "locate": try await locate()
         case "run": try await runStudy()
-        case "select": try select()
+        case "select": try await select()
         default: fail("hive study check, locate, select, run, list or show. See `hive help`.")
         }
     }
-    private func select() throws {
-        guard let f = words.first, let d = FileManager.default.contents(atPath: f) else { fail("Which file of labelled tasks?") }
-        let r = try JSONDecoder().decode(SelectionCheck.self, from: d).run()
-        for m in r.misses { print("  \(m)") }
+    private func select() async throws {
+        let models = options("--local"), out = options("--out").last, seeds = options("--repeats").last.flatMap(Int.init) ?? 1
+        guard let f = words.first, words.count == 1, let d = FileManager.default.contents(atPath: f) else { fail("Which file of labelled tasks? hive study select FILE [--local MODEL] [--repeats N] [--out FILE]") }
+        guard (1...10).contains(seeds) else { fail("--repeats is 1 to 10.") }
+        let set = try JSONDecoder().decode(SelectionCheck.self, from: d).checked()
         func p(_ x: LabStatistics.Range?) -> String { x.map { "\(Int(($0.value * 100).rounded()))% (\(Int(($0.low * 100).rounded())) to \(Int(($0.high * 100).rounded())))" } ?? "n/a" }
-        print("\n\(r.cases) tasks. Everything needed was picked: \(p(r.complete)). Needed but missed: \(r.missed) of \(r.needed). Picked for nothing: \(r.extra) of \(r.picked).")
+        func row(_ name: String, _ r: SelectionCheck.Result, _ more: String = "") {
+            print(pad(name, 34) + right(p(r.complete), 18) + right("\(r.missed) of \(r.needed)", 12) + right("\(r.extra) of \(r.picked)", 13) + right("\(r.noAnswer)", 11) + "  " + (r.isReliable ? "reliable" : "not reliable") + more)
+        }
+        var file: FileHandle?
+        if let out {
+            // Added to, never overwritten, so no attempt gets lost.
+            if !FileManager.default.fileExists(atPath: out) { guard FileManager.default.createFile(atPath: out, contents: nil, attributes: [.posixPermissions: 0o600]) else { fail("\(out) can’t be written.") } }
+            file = FileHandle(forWritingAtPath: out); try file?.seekToEnd()
+        }
+        let names = try set.run()
+        if models.isEmpty { for m in names.misses { print("  \(m)") } }
+        print("\(set.cases.count) tasks\n" + pad("", 34) + right("all needed picked", 18) + right("missed", 12) + right("for nothing", 13) + right("no answer", 11))
+        row("by name", names)
+        for name in models {
+            let m = try await OllamaChat(name, context: 4096)
+            if let why = await m.refusal() { print("\(name): not run. \(why)"); continue }
+            var all: [SelectionCheck.Answer] = []
+            for seed in 0..<seeds { for c in set.cases {
+                let a = await set.ask(m, c, seed: seed); all.append(a)
+                if let file { let e = JSONEncoder(); e.outputFormatting = .sortedKeys; try file.write(contentsOf: try e.encode(a) + Data("\n".utf8)) }
+            } }
+            await m.unload()
+            let n = Double(all.count), tokens = all.compactMap(\.input).reduce(0, +) + all.compactMap(\.output).reduce(0, +)
+            for seed in 0..<seeds {
+                let part = all.filter { $0.seed == seed }, tag = seeds > 1 ? " #\(seed + 1)" : ""
+                row(name + tag, SelectionCheck.score(part.map { ($0.task, $0.needs, $0.picked) }), seed == 0 ? String(format: ", %.1f s and %.0f local tokens a task", all.map(\.seconds).reduce(0, +) / n, Double(tokens) / n) : "")
+                row(name + " + by name" + tag, SelectionCheck.score(part.map { ($0.task, $0.needs, $0.both) }))
+            }
+        }
+        try file?.close()
+        print("\nReliable means that the low end of the range is at least \(Int(SelectionCheck.Result.reliable * 100))%. Nothing is switched off because of this test.")
     }
     private func find(_ text: String?) -> Study {
         let all = StudyStore(home: home).studies().filter { text != nil && $0.id.uuidString.lowercased().hasPrefix(text!.lowercased()) }

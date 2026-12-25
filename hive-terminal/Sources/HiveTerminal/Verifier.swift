@@ -297,6 +297,7 @@ final class Verifier {
         check("directory changes are followed", await until(8) { session?.directory == "/private/tmp" }, session?.directory ?? "")
         if let id = session?.id, case .split(let split, _, _, _, _)? = model.currentTab?.layout { _ = id; model.setFraction(0.62, split: split) }
         await shot("shell-final")
+        await leaveAChat()
         let children = model.sessions.values.map { "\($0.pid)" }
         try? children.joined(separator: "\n").write(toFile: output + "/pids.txt", atomically: true, encoding: .utf8)
         try? model.state.tabs.map { "\($0.panes.count)" }.joined(separator: ",").write(toFile: output + "/layout.txt", atomically: true, encoding: .utf8)
@@ -491,47 +492,29 @@ final class Verifier {
 
     /// The real adapter, engine and store. Only the network and the Keychain are replaced, so no key is read and nothing is sent.
     func chatChecks() async {
-        final class Vault: SecretStore, @unchecked Sendable {
-            let lock = NSLock(); var kept: [String: String] = [:]
-            func has(_ n: String) -> Bool { lock.withLock { kept[n] != nil } }
-            func read(_ n: String) -> String? { lock.withLock { kept[n] } }
-            func write(_ v: String, for n: String) { lock.withLock { kept[n] = v } }
-            func delete(_ n: String) { lock.withLock { kept[n] = nil } }
-        }
-        struct Wire: HTTPStreaming {
-            func open(_ r: URLRequest, total: TimeInterval) -> AsyncThrowingStream<HTTPPart, any Error> {
-                let list = r.httpMethod != "POST"
-                let slow = r.httpBody.map { String(decoding: $0, as: UTF8.self).contains("never ends") } ?? false
-                return AsyncThrowingStream { c in
-                    let t = Task {
-                        c.yield(.head(status: 200))
-                        if list { c.yield(.body(Data(#"{"models":[{"name":"models/stand-in","displayName":"Stand-in","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1000,"outputTokenLimit":100}]}"#.utf8))) }
-                        else {
-                            for (i, p) in [#"This is a **simulated** answer.\n\n```swift\n"#, #"let bees = 6\n```\n"#, "No model was asked."].enumerated() {
-                                let end = i == 2 ? #","finishReason":"STOP""# : ""
-                                let piece = #"data: {"candidates":[{"content":{"parts":[{"text":""# + p + #""}]}"# + end + #"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":20}}"#
-                                c.yield(.body(Data((piece + "\n\n").utf8)))
-                                try? await Task.sleep(for: .seconds(slow ? 30 : 0.3))
-                                if Task.isCancelled { break }
-                            }
-                        }
-                        c.finish()
-                    }
-                    c.onTermination = { _ in t.cancel() }
-                }
-            }
-        }
         let c = model.chat
-        c.use(GeminiAdapter(account: GeminiAdapter.account(home: HivePaths.home(), environment: [:], secrets: Vault()), http: Wire()))
+        let vault = Vault(), wire = Wire()
+        c.use(GeminiAdapter(account: GeminiAdapter.account(home: HivePaths.home(), environment: [:], secrets: vault), http: wire))
         await key("8", code: 28, [.command, .option])
         check("Option-Command-8 shows Chat, not ready without a key", await until(3) { model.state.workspace == .chat } && !c.isReady)
+        // An older Hive sets the whole layout aside when it meets a workspace it doesn't know, so the file must name one it does.
+        func layoutFile() -> [String: Any]? { FileManager.default.contents(atPath: HivePaths.home().path + "/workspace.json").flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } }
+        check("chat: the saved layout stays readable for older versions", await until(6) { layoutFile()?["workspace"] as? String == "genesis" && layoutFile()?["chatOpen"] as? Bool == true }, "\(layoutFile()?["workspace"] ?? "no file")")
+        // Phase 1 left one chat behind. Quitting and starting again must keep it whole.
+        _ = await until(3) { !c.talks.isEmpty }
+        let old = c.talks.first { $0.title == Self.keptChat }
+        if let old { c.select(old.id) }
+        check("chat: a chat from before the restart is still there", await until(3) { old != nil && c.talk?.id == old?.id && c.lines.map(\.from) == [.you, .gemini] && c.lines[0].files == ["kept.txt"] && c.lines[1].text.contains("let bees = 6") }, "\(c.talks.count) chats, \(c.lines.count) lines")
+        if let old { c.delete(old.id) }; _ = await until(3) { c.talks.isEmpty }
         await pause(0.4); await shot("chat-empty")
         let saved = await c.check(key: "stand-in-key-0123456789abcdef")
         check("chat: a key is checked, then saved", saved && c.source == .keychain && c.models.map(\.id) == ["stand-in"], c.problem ?? "")
         c.setDefault(model: "stand-in"); c.connecting = true; await pause(0.3); await shot("chat-connection"); c.connecting = false
         c.draft = "Hello"; c.send()
         check("chat: nothing is sent without approval", await until(4) { c.lines.last?.problem?.contains("approved") == true && !c.isWorking }, c.lines.last?.problem ?? "no line")
-        c.approve(100_000); c.select(nil); _ = await until(2) { c.talk == nil }; await pause(0.5)
+        c.approve(500); c.draft = "Hello again"; c.send()
+        check("chat: too small an approval stops a message before it's sent", await until(4) { c.lines.count == 2 && c.lines.last?.problem?.contains("approved") == true && !c.isWorking } && wire.sent.isEmpty && c.settings.allowance == 500, "\(wire.sent.count) sent, \(c.settings.allowance) left")
+        c.revoke(); c.approve(100_000); c.select(nil); _ = await until(2) { c.talk == nil }; await pause(0.5)
         await type("How many bees?")
         check("chat: Return sends what was typed", await until(4) { c.lines.first?.text == "How many bees?" }, "draft \(c.draft.debugDescription), \(c.lines.count) lines")
         check("chat: the answer arrives with its tokens", await until(8) { c.lines.last?.from == .gemini && c.lines.last?.input == 40 && !c.isWorking }, "\(c.lines.count) lines")
@@ -541,11 +524,70 @@ final class Verifier {
         _ = await until(4) { c.talk.flatMap { c.arriving[$0.id] }?.isEmpty == false }
         c.stop()
         check("chat: Stop ends an answer and says so", await until(4) { !c.isWorking && c.lines.last?.problem != nil }, c.lines.last?.problem ?? "none")
+        await attachmentAndTerminalChecks(c, wire)
         let two = c.talks.count, id = c.talk?.id
         await c.reload()
         check("chat: chats are kept", two == 2 && c.talks.count == 2 && c.talk?.id == id)
         if let id { c.delete(id) }
         check("chat: a deleted chat is gone", await until(3) { c.talks.count == 1 })
+        c.disconnect()
+        check("chat: disconnecting removes key and approval", !vault.has("gemini") && c.source == .missing && c.settings.allowance == 0)
+        let files = (FileManager.default.enumerator(atPath: HivePaths.home().path)?.compactMap { $0 as? String } ?? []).filter { f in
+            FileManager.default.contents(atPath: HivePaths.home().path + "/" + f).map { String(decoding: $0, as: UTF8.self).contains("stand-in-key-0123456789abcdef") } ?? false
+        }
+        check("chat: the key is in no file", files.isEmpty, files.joined(separator: ", "))
+    }
+
+    static let keptChat = "Will this be kept?"
+    /// Phase 1: one finished chat with a file, for phase 2 to find.
+    func leaveAChat() async {
+        let c = model.chat, vault = Vault(), file = URL(fileURLWithPath: output + "/kept.txt")
+        try? "six bees".write(to: file, atomically: true, encoding: .utf8)
+        c.use(GeminiAdapter(account: GeminiAdapter.account(home: HivePaths.home(), environment: [:], secrets: vault), http: Wire()))
+        _ = await c.check(key: "stand-in-key-0123456789abcdef"); c.setDefault(model: "stand-in"); c.approve(100_000)
+        c.attach([file]); c.draft = Self.keptChat; c.send()
+        check("chat: a chat is finished before quitting", await until(6) { c.lines.last?.from == .gemini && !c.isWorking }, c.problem ?? "\(c.lines.count) lines")
+        c.disconnect(); c.close()
+    }
+
+    private func cpuSeconds() -> Double {
+        var u = rusage(); getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+    }
+    /// Files of each kind, and terminals that go on while an answer arrives.
+    private func attachmentAndTerminalChecks(_ c: ChatModel, _ wire: Wire) async {
+        let text = URL(fileURLWithPath: output + "/note.txt"), picture = URL(fileURLWithPath: output + "/dot.png"), other = URL(fileURLWithPath: output + "/other.bin")
+        try? "attached words".write(to: text, atomically: true, encoding: .utf8)
+        try? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")?.write(to: picture)
+        try? Data([0, 1, 2, 3]).write(to: other)
+        await pause(1); let rest = cpuSeconds(); await pause(3)
+        print(String(format: "MEASURED chat shown and idle: %.1f%% of one core", (cpuSeconds() - rest) / 3 * 100))
+        c.attach([other]); check("chat: a file it can't read is refused", c.files.isEmpty && c.problem?.contains("other.bin") == true, c.problem ?? "accepted")
+        c.attach([text, picture]); await pause(0.3); await shot("chat-files")
+        let before = wire.sent.count
+        c.draft = "What is in these?"; c.send()
+        let answered = await until(8) { c.lines.last?.from == .gemini && !c.isWorking }, body = wire.sent.last ?? ""
+        check("chat: text and picture are sent once and shown", answered && wire.sent.count == before + 1 && body.contains("attached words") && body.contains("image") && c.lines.dropLast().last?.files == ["note.txt", "dot.png"], "\(wire.sent.count - before) sent")
+
+        // Every open terminal prints while a long answer streams, and the window still has to react.
+        let panes = Array(model.sessions.values.filter { $0.status == .running && $0.launcher == .shell })
+        for s in panes { s.view.send(txt: "for i in $(seq 1 60); do echo tick-$i; sleep 0.1; done; echo ticks-$((1+1))\r") }
+        let allowance = c.settings.allowance, busy = cpuSeconds(), began = Date()
+        c.draft = "A long one, please"; c.send()
+        var length: [Int] = []
+        let gap = await longestGap {
+            for _ in 0..<12 { await self.pause(0.5); length.append(c.talk.flatMap { c.arriving[$0.id]?.count } ?? -1) }
+        }
+        let grew = zip(length, length.dropFirst()).filter { $1 > $0 }.count
+        check("chat: an answer keeps arriving while terminals print", grew >= 8, "\(grew) of 11 half seconds")
+        let share = (cpuSeconds() - busy) / Date().timeIntervalSince(began) * 100
+        // A debug build, so this is more than the app you'd install would use.
+        print(String(format: "MEASURED chat streaming with %d terminals printing: %.0f%% of one core, %d characters", panes.count, share, length.last ?? 0))
+        check("chat: the window keeps responding meanwhile", gap < 250, String(format: "longest pause %.0f ms, %d terminals", gap, panes.count))
+        await shot("chat-streaming")
+        check("chat: a long answer is stored whole", await until(12) { !c.isWorking && c.lines.last?.text.contains("Piece 200 of") == true }, "\(c.lines.last?.text.count ?? 0) characters")
+        check("chat: it's paid for once", c.settings.allowance == allowance - 60, "\(allowance - c.settings.allowance)")
+        check("terminals ran on in the background", await until(8) { !panes.isEmpty && panes.allSatisfy { self.text($0).contains("ticks-2") } }, "\(panes.count) terminals")
     }
 
     /// Observatory, Laboratory and Atlas against invented records in this test's own data folder, and the sample project's real files.
@@ -656,6 +698,46 @@ final class Verifier {
         await until(3) { window.firstResponder === stopped.view }
         await key("\r", code: 36)
         check("Return starts a stopped agent again", await until(4) { stopped.startedAt > first })
+    }
+}
+/// What the Chat checks put in place of the Keychain and Google. No key is read and nothing is sent.
+private final class Vault: SecretStore, @unchecked Sendable {
+    let lock = NSLock(); var kept: [String: String] = [:]
+    func has(_ n: String) -> Bool { lock.withLock { kept[n] != nil } }
+    func read(_ n: String) -> String? { lock.withLock { kept[n] } }
+    func write(_ v: String, for n: String) { lock.withLock { kept[n] = v } }
+    func delete(_ n: String) { lock.withLock { kept[n] = nil } }
+}
+private final class Wire: HTTPStreaming, @unchecked Sendable {
+    let lock = NSLock(); private var bodies: [String] = []
+    /// Every request that would have cost tokens.
+    var sent: [String] { lock.withLock { bodies } }
+    static let short = [#"This is a **simulated** answer.\n\n```swift\n"#, #"let bees = 6\n```\n"#, "No model was asked."]
+    static let long = (1...200).map { #"Piece \#($0) of a **long** simulated answer, with `code` and enough words to wrap over lines.\n\n"# }
+    func open(_ r: URLRequest, total: TimeInterval) -> AsyncThrowingStream<HTTPPart, any Error> {
+        let list = r.httpMethod != "POST", body = r.httpBody ?? Data()
+        if !list { lock.withLock { bodies.append(String(decoding: body, as: UTF8.self)) } }
+        // Only the newest message decides: earlier ones are sent along each time.
+        let turns = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["contents"] as? [[String: Any]]
+        let newest = (turns?.last?["parts"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
+        let slow = newest.contains("never ends"), pieces = newest.contains("long one") ? Self.long : Self.short, wait = slow ? 30 : pieces.count > 3 ? 0.03 : 0.3
+        return AsyncThrowingStream { c in
+            let t = Task {
+                c.yield(.head(status: 200))
+                if list { c.yield(.body(Data(#"{"models":[{"name":"models/stand-in","displayName":"Stand-in","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1000,"outputTokenLimit":100}]}"#.utf8))) }
+                else {
+                    for (i, p) in pieces.enumerated() {
+                        let end = i == pieces.count - 1 ? #","finishReason":"STOP""# : ""
+                        let piece = #"data: {"candidates":[{"content":{"parts":[{"text":""# + p + #""}]}"# + end + #"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":20}}"#
+                        c.yield(.body(Data((piece + "\n\n").utf8)))
+                        try? await Task.sleep(for: .seconds(wait))
+                        if Task.isCancelled { break }
+                    }
+                }
+                c.finish()
+            }
+            c.onTermination = { _ in t.cancel() }
+        }
     }
 }
 #endif

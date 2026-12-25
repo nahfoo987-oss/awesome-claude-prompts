@@ -235,6 +235,25 @@ private struct PartArm: StudyArm {
         let r = try c.run(); #expect(r.cases == 3 && r.needed == 2 && r.missed == 1 && r.picked == 2 && r.extra == 1 && r.misses.count == 1)
         #expect(throws: LabError.self) { try SelectionCheck(servers: [], skills: [], cases: [.init(task: "x", needs: ["gone"])]).run() }
     }
+    @Test func aModelsAnswersAreScoredAloneAndWithNames() async throws {
+        struct Says: LocalModel {
+            let name = "says", configuration = "says", answers: [String: String]
+            func refusal() async -> String? { nil }
+            func unload() async {}
+            func ask(_ p: String, schema: String?, maxTokens: Int, seed: Int, timeout: Double) async throws -> LocalReply {
+                guard let a = answers.first(where: { p.contains("Task: " + $0.key) })?.value else { throw AgentFailure(.timedOut, "slow") }
+                return LocalReply(text: a, tokens: StudyTokens(input: 9, output: 1), seconds: 1, cutShort: false)
+            }
+        }
+        let s = SelectionCheck(servers: ["notion", "github"], skills: ["pdf"], cases: [.init(task: "Put this in Notion", needs: ["notion"]), .init(task: "Open a pull request", needs: ["github"]), .init(task: "Silence", needs: []), .init(task: "Odd", needs: [])])
+        let m = Says(answers: ["Put this": #"{"needs":[]}"#, "Open": #"{"needs":["github","github"]}"#, "Odd": #"{"needs":["made-up"]}"#])
+        var a: [SelectionCheck.Answer] = []; for c in s.cases { a.append(await s.ask(m, c, seed: 0)) }
+        #expect(a.map(\.picked) == [[], ["github"], nil, nil] && a[2].failure == "slow" && a[3].failure?.contains("known") == true)
+        #expect(a[0].both == ["notion"] && a[2].both == nil, "without an answer nothing is known to be unneeded")
+        let alone = SelectionCheck.score(a.map { ($0.task, $0.needs, $0.picked) }), both = SelectionCheck.score(a.map { ($0.task, $0.needs, $0.both) })
+        #expect(alone.missed == 1 && both.missed == 0 && alone.noAnswer == 2 && both.complete?.value == 0.5 && !both.isReliable)
+        #expect(!s.question("x").prompt.contains("pull request"), "no labelled task is given away")
+    }
     @Test func aSingleChangeChangesOneThing() {
         let have = AgentInventory(servers: ["a"], skills: [.init(name: "s")], plugins: ["p"])
         #expect(ProfilePlan.single(.noServers, inventory: have).arguments == ["--strict-mcp-config"])
