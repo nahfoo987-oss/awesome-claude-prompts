@@ -101,7 +101,7 @@ public struct TrialRunner: Sendable {
                 let models = o["modelUsage"] as? [String: [String: Any]] ?? [:]
                 a.models = models.keys.sorted()
                 func n(_ k: String) -> Int { models.values.reduce(0) { $0 + ($1[k] as? Int ?? 0) } }
-                a.spend.cachedInput = n("cacheReadInputTokens")
+                a.spend.cachedInput = n("cacheReadInputTokens"); a.spend.cacheWrite = n("cacheCreationInputTokens")
                 a.spend.input = n("inputTokens") + n("cacheCreationInputTokens") + n("cacheReadInputTokens"); a.spend.output = n("outputTokens")
                 a.spend.listPriceUSD = o["total_cost_usd"] as? Double
             }

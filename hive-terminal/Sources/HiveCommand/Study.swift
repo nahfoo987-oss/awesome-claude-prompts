@@ -42,8 +42,16 @@ extension Abundance {
         case "check": try await checkSet()
         case "locate": try await locate()
         case "run": try await runStudy()
-        default: fail("hive study check, locate, run, list or show. See `hive help`.")
+        case "select": try select()
+        default: fail("hive study check, locate, select, run, list or show. See `hive help`.")
         }
+    }
+    private func select() throws {
+        guard let f = words.first, let d = FileManager.default.contents(atPath: f) else { fail("Which file of labelled tasks?") }
+        let r = try JSONDecoder().decode(SelectionCheck.self, from: d).run()
+        for m in r.misses { print("  \(m)") }
+        func p(_ x: LabStatistics.Range?) -> String { x.map { "\(Int(($0.value * 100).rounded()))% (\(Int(($0.low * 100).rounded())) to \(Int(($0.high * 100).rounded())))" } ?? "n/a" }
+        print("\n\(r.cases) tasks. Everything needed was picked: \(p(r.complete)). Needed but missed: \(r.missed) of \(r.needed). Picked for nothing: \(r.extra) of \(r.picked).")
     }
     private func find(_ text: String?) -> Study {
         let all = StudyStore(home: home).studies().filter { text != nil && $0.id.uuidString.lowercased().hasPrefix(text!.lowercased()) }
@@ -81,7 +89,7 @@ extension Abundance {
         let set = try await set(copies)
         guard words.isEmpty, !names.isEmpty, repeats > 0, repeats <= 10, usd > 0, minutes > 0, tokens ?? 1 > 0, room > 0 else { fail("Unknown or missing option. --arms is needed. \(words.joined(separator: " "))") }
 
-        let hosted = names.contains { ["full", "claude", "claude-context", "cascade"].contains($0) }
+        let hosted = names.contains { ["full", "claude", "full-context", "claude-context", "claude-renewed", "cascade"].contains($0) || ProfilePlan.Single(rawValue: $0) != nil }
         let have = hosted ? try await inventory(.claude, in: project) : nil, claude = hosted ? program("claude") : ""
         // The tests' own commands and nothing else. Edits stay in the attempt's folder.
         let allow = Array(Set(set.tasks.map { "Bash(\($0.check))" })).sorted()
@@ -96,6 +104,9 @@ extension Abundance {
             case "full": hostedArm(a, .full, nil)
             case "claude": hostedArm(a, engineering(), nil)
             case "claude-context": hostedArm(a, engineering(), room)
+            case "full-context": hostedArm(a, .full, room)
+            case "claude-renewed": RenewedArm(name: a, inner: hostedArm("claude", engineering(), nil), git: program("git"), environment: environment)
+            case _ where ProfilePlan.Single(rawValue: a) != nil: hostedArm(a, .single(.init(rawValue: a)!, inventory: have!), nil)
             case "local": FixedWorkflowArm(name: a, model: here!, contextTokens: min(room, 4000))
             case "local-loop": OpenLoopArm(name: a, model: here!)
             case "gemini": FixedWorkflowArm(name: a, model: gemini!, contextTokens: room)
@@ -131,6 +142,9 @@ extension Abundance {
                 + right(a.listPriceUSD.map { String(format: "$%.3f", $0) } ?? "unknown", 12) + right(String(format: "%.0f", a.seconds), 9) + right(a.hostedPerSolved.map(number) ?? "n/a", 15))
             var more: [String] = a.failures.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
             if a.escalated > 0 { more.append("\(a.escalated) moved up") }; if a.retries > 0 { more.append("\(a.retries) retries") }; if a.leftOut > 0 { more.append("\(a.leftOut) left out") }
+            if let h = a.hosted, let c = h.cached, let w = h.cacheWrite { more.append("cache: \(number(c)) read, \(number(w)) written, \(number(h.input - c - w)) neither") }
+            if let f = a.firstRequest, let l = a.lastRequest { more.append("request: \(number(f)) first, \(number(l)) last") }
+            if let s = a.nestedShare, s > 0 { more.append("\(Int((s * 100).rounded()))% of input by subagents") }; if let s = a.repeatedShare { more.append("\(Int((s * 100).rounded()))% of tool text repeated") }
             if !more.isEmpty { print("  " + more.joined(separator: ", ")) }
         }
         for (i, a) in names.enumerated() { for b in names.dropFirst(i + 1) {

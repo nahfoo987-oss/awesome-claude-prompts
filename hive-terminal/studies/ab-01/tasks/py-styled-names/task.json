@@ -1,0 +1,14 @@
+{
+  "id": "py-styled-names",
+  "kind": "failing test",
+  "project": "click",
+  "prompt": "The test in task-tests fails. Help pages with colored option names aren’t lined up: what counts is how wide a name looks, not how many characters its color codes take. Fix the library, not the test. Colors must stay in the output.",
+  "check": "python3 -m unittest discover -s task-tests -p \"*.py\"",
+  "hidden": "python3 -m unittest discover -s hidden-tests -p \"*.py\"",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "src/click/formatting.py"
+  ]
+}

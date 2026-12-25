@@ -227,19 +227,34 @@ public struct ClaudeArm: StudyArm {
 
     private final class Box: @unchecked Sendable {
         private let lock = NSLock(); private var reader = ClaudeReader(), result: [String: Any]?, version: String?, tools = 0, paid: Bool?
+        private var order: [String] = [], sent: [String: StudyRequest] = [:], text = ToolText(), seen: Set<String> = []
         func read(_ line: String) { lock.withLock {
             for e in reader.read(line) { if case .started(_, _, let v) = e { version = v } }
             guard line.first == "{", let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { return }
             if o["type"] as? String == "result" { result = o }
             if o["type"] as? String == "rate_limit_event", let p = (o["rate_limit_info"] as? [String: Any])?["isUsingOverage"] as? Bool { paid = paid == true || p }
+            if o["type"] as? String == "assistant", let m = o["message"] as? [String: Any], let id = m["id"] as? String, let u = m["usage"] as? [String: Any] {
+                func n(_ k: String) -> Int { u[k] as? Int ?? 0 }
+                // One answer comes as several lines, each with the same id and the same counts.
+                if sent[id] == nil { order.append(id) }
+                sent[id] = StudyRequest(input: n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens"), cached: n("cache_read_input_tokens"), cacheWrite: n("cache_creation_input_tokens"), isNested: o["parent_tool_use_id"] is String)
+            }
+            if o["type"] as? String == "user", let parts = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] {
+                for p in parts where p["type"] as? String == "tool_result" {
+                    let t = p["content"] as? String ?? (p["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
+                    text.bytes += t.utf8.count
+                    // Short ones, such as "ok", repeat by nature.
+                    if t.utf8.count >= 200, !seen.insert(t).inserted { text.repeated += t.utf8.count }
+                }
+            }
             if o["type"] as? String == "assistant" { tools += ((o["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "tool_use" }.count }
         } }
         func finish(_ r: inout ArmResult, _ o: LineProcess.Outcome) { lock.withLock {
-            r.version = version; r.toolCalls = tools; r.usedPaidExtra = paid
+            r.version = version; r.toolCalls = tools; r.usedPaidExtra = paid; r.requests = order.isEmpty ? nil : order.compactMap { sent[$0] }; r.toolText = text
             if let x = result {
                 let models = x["modelUsage"] as? [String: [String: Any]] ?? [:]
                 func n(_ k: String) -> Int { models.values.reduce(0) { $0 + ($1[k] as? Int ?? 0) } }
-                if !models.isEmpty { r.hosted = StudyTokens(input: n("inputTokens") + n("cacheCreationInputTokens") + n("cacheReadInputTokens"), cached: n("cacheReadInputTokens"), output: n("outputTokens")); r.local = StudyTokens() }
+                if !models.isEmpty { r.hosted = StudyTokens(input: n("inputTokens") + n("cacheCreationInputTokens") + n("cacheReadInputTokens"), cached: n("cacheReadInputTokens"), cacheWrite: n("cacheCreationInputTokens"), output: n("outputTokens")); r.local = StudyTokens() }
                 r.models = models.keys.sorted(); r.turns = x["num_turns"] as? Int; r.listPriceUSD = x["total_cost_usd"] as? Double; r.modelSeconds = (x["duration_api_ms"] as? Double).map { $0 / 1000 }
                 r.detail = String((x["result"] as? String ?? "").prefix(300))
             }
@@ -270,12 +285,46 @@ public struct CascadeArm: StudyArm {
         if a.failure?.isOutside == true { return a }
         guard (try? await job.reset()) != nil else { a.failure = .notStarted; a.detail = "The folder couldn’t be put back."; return a }
         var b = await second.work(with(max(job.seconds - Date().timeIntervalSince(began), 30)))
-        func sum(_ x: StudyTokens?, _ y: StudyTokens?) -> StudyTokens? { x.flatMap { x in y.map { x + $0 } } }
         b.detail = "Moved up: \(a.detail.prefix(200)) Then: \(b.detail)"; b.escalated = true
-        b.hosted = sum(a.hosted, b.hosted); b.local = sum(a.local, b.local); b.models = a.models + b.models; b.retries += a.retries
-        b.modelSeconds = a.modelSeconds.flatMap { x in b.modelSeconds.map { x + $0 } }; b.toolCalls = a.toolCalls.flatMap { x in b.toolCalls.map { x + $0 } }; b.turns = a.turns.flatMap { x in b.turns.map { x + $0 } }
-        b.usedPaidExtra = a.usedPaidExtra ?? b.usedPaidExtra
-        b.listPriceUSD = a.listPriceUSD.flatMap { x in b.listPriceUSD.map { x + $0 } }
+        return b.including(a)
+    }
+}
+
+extension ArmResult {
+    /// This result with everything an earlier part used. What either part didn't report stays unknown.
+    func including(_ a: ArmResult) -> ArmResult {
+        var b = self
+        func sum<T>(_ x: T?, _ y: T?, _ add: (T, T) -> T) -> T? { x.flatMap { x in y.map { add(x, $0) } } }
+        b.hosted = sum(a.hosted, hosted, +); b.local = sum(a.local, local, +); b.models = a.models + models.filter { !a.models.contains($0) }; b.retries += a.retries
+        b.modelSeconds = sum(a.modelSeconds, modelSeconds, +); b.toolCalls = sum(a.toolCalls, toolCalls, +); b.turns = sum(a.turns, turns, +); b.listPriceUSD = sum(a.listPriceUSD, listPriceUSD, +)
+        b.usedPaidExtra = a.usedPaidExtra == true || usedPaidExtra == true ? true : a.usedPaidExtra ?? usedPaidExtra
+        // A local part has no hosted requests, so the hosted part's list is complete as it is.
+        b.requests = a.hosted == StudyTokens() ? requests : sum(a.requests, requests, +)
+        b.toolText = a.hosted == StudyTokens() ? toolText : sum(a.toolText, toolText) { var t = $0; t.bytes += $1.bytes; t.repeated += $1.repeated; return t }
         return b
+    }
+}
+
+/// One long session against two shorter ones. The first part gets a share of the budget. If that runs out, a new session starts from a handover that Hive writes from the
+/// files and the test, without asking the model for a summary. The files stay as they are.
+public struct RenewedArm: StudyArm {
+    public let name: String
+    let inner: any StudyArm, share: Double, git: String, environment: [String: String]
+    public init(name: String, inner: any StudyArm, share: Double = 0.4, git: String, environment: [String: String]) { self.name = name; self.inner = inner; self.share = share; self.git = git; self.environment = environment }
+    public var isSimulated: Bool { inner.isSimulated }
+    public var configuration: [String] { ["a new session once \(Int(share * 100))% of the budget is used, from a handover"] + inner.configuration }
+    public func work(_ job: StudyJob) async -> ArmResult {
+        let began = Date()
+        func part(_ prompt: String, _ seconds: Double, _ usd: Double) -> StudyJob { StudyJob(folder: job.folder, prompt: prompt, checkCommand: job.checkCommand, protected: job.protected, seconds: seconds, usd: usd, check: job.check, reset: job.reset) }
+        let a = await inner.work(part(job.prompt, job.seconds, job.usd * share))
+        guard a.failure == .budgetSpent, a.usedPaidExtra != true else { return a }
+        let t = await job.check()
+        var c = AgentCheckpoint(project: job.folder.path, launcher: .claude, objective: job.prompt, completed: [], remaining: [])
+        c.stopped = "The session was renewed to keep it short. The work may be half done."
+        c.tests = [AgentCheckpoint.TestOutcome(command: job.checkCommand, passed: t.passed, summary: t.summary, tree: nil)]
+        c.state = await ProjectState.read(job.folder.path, git: git, environment: environment)
+        var b = await inner.work(part(c.brief, max(job.seconds - Date().timeIntervalSince(began), 30), job.usd - (a.listPriceUSD ?? job.usd * share)))
+        b.detail = "Renewed once. " + b.detail
+        return b.including(a)
     }
 }

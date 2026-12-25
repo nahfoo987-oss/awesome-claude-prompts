@@ -1,0 +1,15 @@
+{
+  "id": "py-byte-sizes",
+  "kind": "feature",
+  "project": "click",
+  "prompt": "Add a parameter type for sizes, click.ByteSize(), that gives the number of bytes as an int.\n\n1. Text is a number, like 10 or 1.5, and an optional unit. Spaces before, between and after are fine, and capital or small letters don’t matter. A number has digits before and after its point: \".5\", \"5.\", \"1e3\", \"+1\", \"-1\" and \"1_000\" aren’t valid.\n2. B, kB, MB, GB and TB count in steps of 1000. KiB, MiB, GiB and TiB count in steps of 1024. K, M, G and T alone are the same as kB, MB, GB and TB. No unit means bytes.\n3. The result is exact. A size that isn’t a whole number of bytes isn’t valid.\n4. An int that is 0 or more, for example a default, stays as it is. Other values that aren’t text aren’t valid, and neither are True and False.\n5. A value that isn’t valid fails like in the other types, with the message: '10 miles' is not a valid size.\n6. Its name is \"size\".",
+  "check": "python3 -m unittest discover -s task-tests -p \"*.py\"",
+  "hidden": "python3 -m unittest discover -s hidden-tests -p \"*.py\"",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "src/click/types.py",
+    "src/click/__init__.py"
+  ]
+}

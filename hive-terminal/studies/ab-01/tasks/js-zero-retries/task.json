@@ -1,0 +1,14 @@
+{
+  "id": "js-zero-retries",
+  "kind": "bug fix",
+  "project": "commander",
+  "prompt": "A program has the options --retries <n>, which is turned into a number and implies {verbose: true}, and --no-retries, which implies {quick: true}. `--retries 3` switches on verbose, as it should. `--retries 0` doesn’t: it switches on quick instead, as if --no-retries had been given. The value of retries itself is right, 0. Find the cause and fix it for every value that a program can produce, except false itself: that is how a switched off option is stored.",
+  "check": "node --test task-tests/visible.test.js",
+  "hidden": "node --test hidden-tests/hidden.test.js",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "lib/option.js"
+  ]
+}

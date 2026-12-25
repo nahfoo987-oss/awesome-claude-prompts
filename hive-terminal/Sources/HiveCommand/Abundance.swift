@@ -24,11 +24,13 @@ hive skills --task TEXT [--project DIR]
 hive handoff RUN                 Save where a run stands, for another agent to continue
 hive study locate [--project DIR] [--commits N] [--budget N]
                                  How often `pack` finds the files that real commits changed. Uses no tokens
+hive study select FILE           How often matching by name picks the servers and skills a task needs. Uses no tokens
 hive study check SET             Do a task set's tests tell right from wrong, and does the harness notice? Uses no tokens
 hive study run SET --arms A,B [--name TEXT] [--question TEXT] [--tasks T,T] [--repeats N] [--seed N] [--model M] [--local MODEL]
                [--budget-usd N] [--max-tokens N] [--minutes N] [--context N] [--copy PROJECT=DIR] [--resume ID] [--yes]
                                  Paired attempts in random order, scored by hidden tests
                                  Arms: full, claude (engineering), claude-context, local, local-loop, cascade, gemini
+                                 One change each: no-servers, no-skills, full-context, claude-agents (may use subagents), claude-renewed
 hive study list | show ID        Every attempt is kept, bad ones too
 """
 

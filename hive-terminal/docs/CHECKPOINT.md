@@ -6,12 +6,14 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 
 **Current plan, owners and study design: [PHASE3B.md](PHASE3B.md).** Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
 
+- **Which version is which.** Latest pushed: the tip of `claude/admiring-brown-b1bdhy`. Latest run on the M5: `66bad52`, which has none of the Gemini or Phase III-B work. Installed on the M5: `40c6300`.
 - **M5, commit `66bad52`:** compiles, 159 of 159 core tests, all 19 known versions judged correctly, eight pilot runs correct. The driven checks haven't run, because the Mac was in use.
 - **Built:** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
-- **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments and doesn't prove a gain. See LABORATORY.md.
+- **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments. No part of it is credited to the compiler.
+- **Phase III-B, free batch: done.** Cache writes and single requests are recorded, six new study arms exist, six draft tasks wait for review, and three ideas were tested without a model. Results in PHASE3B.md. To take over: [HANDOFF.md](HANDOFF.md).
 - **Not installed.** Installing needs the owner's approval.
 - **Gemini API adapter:** built on its own branch, tested on Linux with a stand-in server only. No request with a real key yet, and no chat tab or settings sheet. See [GEMINI.md](GEMINI.md).
-- **Next:** driven checks on the M5, then the free local study on the pilot's four tasks. After that, AB-01 with three arms, with approval.
+- **Next:** Codex reviews `studies/ab-01`. Then the driven checks and the free local study on the M5, on power. AB-01 stage 1 needs approval.
 - **Fixed on the way:** reading imports crashed on Linux for folders with a one-letter name. Apple's Foundation is different code, so the app most likely never had this.
 
 ## Works today

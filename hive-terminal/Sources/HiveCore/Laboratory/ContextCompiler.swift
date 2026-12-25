@@ -48,6 +48,9 @@ public struct ContextCompiler: Sendable {
         let python = pattern(#"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+(\w+)"#), script = pattern(#"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?(?:function\*?|class|interface|type|enum|const|let)[ \t]+(\w+)"#)
         let swift = pattern(#"^[ \t]*(?:@\w+[ \t]+)*(?:(?:public|private|fileprivate|internal|static|final|mutating|override|nonisolated|indirect)(?:\(set\))?[ \t]+)*(?:func|struct|class|enum|actor|protocol|extension|typealias)[ \t]+(\w+)"#)
         var d = ["py": python, "swift": swift, "go": pattern(#"^(?:func[ \t]+(?:\([^)]*\)[ \t]*)?|type[ \t]+)(\w+)"#), "rs": pattern(#"^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:async[ \t]+)?(?:fn|struct|enum|trait|impl|mod)[ \t]+(\w+)"#)]
+        // A function starts at the edge of its line. `MACRO(type) name(` is common in C headers, so the last name before the arguments counts.
+        let c = pattern(#"^(?:(?:typedef[ \t]+)?(?:struct|union|enum|class)[ \t]+(?=\w+[ \t]*\{?$)|[A-Za-z_][^;={}#\n]*?\b(?=\w+[ \t]*\([^;()\n]*\)?[ \t]*[{;]?$))(\w+)"#)
+        for e in ["c", "h", "cc", "cpp", "hpp", "m"] { d[e] = c }
         for e in ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts"] { d[e] = script }
         return d
     }()

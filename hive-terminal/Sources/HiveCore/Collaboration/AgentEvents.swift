@@ -6,10 +6,13 @@ public struct TurnUsage: Codable, Equatable, Sendable {
     public var input: Int
     /// The part of `input` read from the provider's cache. Nil when it isn't reported.
     public var cachedInput: Int?
+    /// The part of `input` that was stored in the cache. Nil when it isn't reported.
+    public var cacheWrite: Int?
     public var output: Int
     /// Claude Code's own estimate at list price for the whole session so far. It isn't a bill, least of all on a subscription.
     public var sessionListPriceUSD: Double?
-    public init(input: Int, cachedInput: Int? = nil, output: Int, sessionListPriceUSD: Double? = nil) {
+    public init(input: Int, cachedInput: Int? = nil, cacheWrite: Int? = nil, output: Int, sessionListPriceUSD: Double? = nil) {
+        self.cacheWrite = cacheWrite
         self.input = input; self.cachedInput = cachedInput; self.output = output; self.sessionListPriceUSD = sessionListPriceUSD
     }
 }
@@ -114,7 +117,7 @@ struct ClaudeReader: EventReader {
             if let u = o["usage"] as? [String: Any] {
                 func n(_ k: String) -> Int { u[k] as? Int ?? 0 }
                 events.append(.usage(TurnUsage(input: n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens"),
-                                               cachedInput: u["cache_read_input_tokens"] as? Int, output: n("output_tokens"),
+                                               cachedInput: u["cache_read_input_tokens"] as? Int, cacheWrite: u["cache_creation_input_tokens"] as? Int, output: n("output_tokens"),
                                                sessionListPriceUSD: o["total_cost_usd"] as? Double)))
             }
             let text = o["result"] as? String ?? (o["errors"] as? [String])?.joined(separator: " ") ?? ""

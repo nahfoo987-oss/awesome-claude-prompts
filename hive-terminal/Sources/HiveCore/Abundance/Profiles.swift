@@ -137,6 +137,24 @@ public struct ProfilePlan: Equatable, Sendable {
     }
 }
 
+extension ProfilePlan {
+    /// Launches that change one thing, for studies that ask which part of a profile matters. Claude Code only. They aren't offered for daily work.
+    public enum Single: String, CaseIterable, Sendable {
+        case noServers = "no-servers", noSkills = "no-skills", subagents = "claude-agents"
+    }
+    public static func single(_ s: Single, inventory: AgentInventory) -> ProfilePlan {
+        switch s {
+        case .noServers: ProfilePlan(profile: .full, arguments: ["--strict-mcp-config"], notes: ["Everything but servers."])
+        case .noSkills: ProfilePlan(profile: .full, arguments: ["--disable-slash-commands"], notes: ["Everything but skills. Claude Code can’t show its starting context with this option, so the first request has to tell."])
+        case .subagents:
+            // The Engineering profile and one more tool.
+            { var p = make(LaunchProfile(.engineering), for: .claude, inventory: inventory)
+              if let i = p.arguments.firstIndex(of: "--tools") { p.arguments[i + 1] += ",Agent" }
+              return p }()
+        }
+    }
+}
+
 /// Suggests servers and skills whose names appear in the task. It matches words and understands nothing, and it says so.
 public enum TaskSelector {
     public struct Match: Equatable, Sendable { public var name: String, word: String }

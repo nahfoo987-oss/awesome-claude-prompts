@@ -1,0 +1,17 @@
+{
+  "id": "js-any-case-choices",
+  "kind": "feature",
+  "project": "commander",
+  "prompt": "Let choices() accept any mix of capital and small letters, for options and for command arguments: `.choices([\"Debug\", \"Release\"], { ignoreCase: true })`.\n\n1. The program always gets the spelling from the list: `--mode RELEASE` gives \"Release\". The same goes for variadic options and arguments, and for values from an environment variable.\n2. An exact match wins. If a value has no exact match and fits more than one choice, it’s refused with the same message as an unknown value.\n3. The help says so after the list: `(choices: \"Debug\", \"Release\", any case)`.\n4. Update the type definitions.\n\nWithout the setting nothing changes.",
+  "check": "node --test task-tests/visible.test.js",
+  "hidden": "node --test hidden-tests/hidden.test.js",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "lib/option.js",
+    "lib/argument.js",
+    "lib/help.js",
+    "typings/index.d.ts"
+  ]
+}

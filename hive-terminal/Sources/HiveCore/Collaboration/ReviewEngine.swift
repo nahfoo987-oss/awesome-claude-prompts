@@ -389,6 +389,7 @@ public actor ReviewEngine {
             case .usage(let u):
                 var facts = ["input": "\(u.input)", "output": "\(u.output)", "role": role.rawValue, "round": "\(run.round)"]
                 if let c = u.cachedInput { facts["cachedInput"] = "\(c)" }
+                if let c = u.cacheWrite { facts["cacheWrite"] = "\(c)" }
                 if let total = u.sessionListPriceUSD {
                     // A resumed session reports its whole total, so earlier turns are taken off.
                     let earlier = request.session == nil ? 0 : log.filter { $0.kind == .usage && $0.from == who && $0.facts["role"] == role.rawValue }.compactMap { $0.facts["listPriceUSD"].flatMap(Double.init) }.reduce(0, +)

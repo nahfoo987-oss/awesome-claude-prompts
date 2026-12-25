@@ -1,0 +1,14 @@
+{
+  "id": "c-list-index",
+  "kind": "bug fix",
+  "project": "cjson",
+  "prompt": "Two JSON pointers return an element that they don’t name. For {\"list\": [\"a\", \"b\"]}, cJSONUtils_GetPointer finds \"a\" for \"/list/\", which has no index at all, and also for \"/list/18446744073709551616\", an index far past the end. Both should find nothing. Fix it so that no part of cJSON_Utils takes such a pointer for an element of an array. Everything that is valid today must stay valid.",
+  "check": "t=$(mktemp -d) && cc -I. -o \"$t/t\" task-tests/visible.c cJSON.c cJSON_Utils.c -lm && \"$t/t\"; s=$?; rm -rf \"$t\"; exit $s",
+  "hidden": "t=$(mktemp -d) && cc -I. -o \"$t/t\" hidden-tests/hidden.c cJSON.c cJSON_Utils.c -lm && \"$t/t\"; s=$?; rm -rf \"$t\"; exit $s",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "cJSON_Utils.c"
+  ]
+}

@@ -172,9 +172,74 @@ private func edit(_ old: String, _ new: String, _ file: String = "answer") -> St
         for n in ["good", "silent", "over"] { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path + "/" + n) }
         func arm(_ n: String) -> ClaudeArm { ClaudeArm(name: n, path: d.path + "/" + n, model: "m", plan: .full, allow: [], context: 2000, environment: environment) }
         let a = try await run(arm("good"))
-        #expect(a.isSolved && a.hosted == StudyTokens(input: 45, cached: 30, output: 7) && a.toolCalls == 1 && a.modelSeconds == 1.5 && a.models == ["m"] && a.contextBytes! > 0)
+        #expect(a.isSolved && a.hosted == StudyTokens(input: 45, cached: 30, cacheWrite: 5, output: 7) && a.toolCalls == 1 && a.modelSeconds == 1.5 && a.models == ["m"] && a.contextBytes! > 0)
+        #expect(a.requests == nil, "no request was reported, so none is made up")
         let b = try await run(arm("silent")); #expect(b.failure == .notStarted && b.hosted == nil && !b.isFair, "exit code 0 without a result isn't an attempt")
         #expect(try await run(arm("over")).failure == .budgetSpent)
+    }
+}
+
+@Suite struct RequestUsageTests {
+    /// Shaped like Claude Code's own lines: one answer in two lines with the same counts, a subagent's request, and a tool result that comes twice.
+    @Test func requestsAreCountedOnceAndRepeatsAreSeen() async throws {
+        let d = scratch(); defer { try? FileManager.default.removeItem(at: d) }
+        let long = String(repeating: "x", count: 300)
+        func said(_ id: String, _ new: Int, _ read: Int, _ write: Int, _ parent: String = "null") -> String { #"{"type":"assistant","parent_tool_use_id":\#(parent),"message":{"id":"\#(id)","content":[],"usage":{"input_tokens":\#(new),"cache_read_input_tokens":\#(read),"cache_creation_input_tokens":\#(write),"output_tokens":1}}}"# }
+        func gave(_ t: String) -> String { #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"\#(t)"}]}}"# }
+        let result = #"{"type":"result","subtype":"success","is_error":false,"result":"Done","num_turns":3,"modelUsage":{"m":{"inputTokens":4,"cacheReadInputTokens":150,"cacheCreationInputTokens":60,"outputTokens":3}}}"#
+        let lines = [said("a", 1, 0, 50), said("a", 1, 0, 50), gave(long), said("s", 2, 0, 0, #""toolu_1""#), gave("ok"), gave("ok"), gave(long), said("b", 1, 150, 10), result]
+        try write(["said": lines.joined(separator: "\n") + "\n", "agent.txt": "#!/bin/sh\ncat > /dev/null\ncat '\(d.path)/said'\n"], to: d)
+        _ = await Subprocess.run("/bin/cp", [d.path + "/agent.txt", d.path + "/agent"], environment: environment, timeout: 10); try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path + "/agent")
+        let r = await ClaudeArm(name: "x", path: d.path + "/agent", model: "m", plan: .full, allow: [], context: nil, environment: environment)
+            .work(StudyJob(folder: d, prompt: "p", checkCommand: "true", protected: [], seconds: 30, usd: 1, check: { CheckRunner.Result(passed: true, summary: "", output: "", seconds: 0, exit: 0, sandboxed: false) }, reset: {}))
+        let wanted = [StudyRequest(input: 51, cached: 0, cacheWrite: 50, isNested: false), StudyRequest(input: 2, cached: 0, cacheWrite: 0, isNested: true), StudyRequest(input: 161, cached: 150, cacheWrite: 10, isNested: false)]
+        #expect(r.requests == wanted)
+        #expect(r.toolText?.bytes == 604 && r.toolText?.repeated == 300, "a short “ok” isn't waste")
+        let sum = wanted.map(\.input).reduce(0, +); #expect(sum == r.hosted?.input, "the single requests add up to the total")
+    }
+    @Test func olderRecordsStillOpen() throws {
+        let t = try JSONDecoder().decode(StudyTokens.self, from: Data(#"{"input":5,"cached":3,"output":1}"#.utf8))
+        #expect(t == StudyTokens(input: 5, cached: 3, output: 1) && t.cacheWrite == nil)
+        #expect((t + StudyTokens(input: 1, cacheWrite: 2)).cacheWrite == 2)
+        let s = try JSONDecoder().decode(Spend.self, from: JSONEncoder().encode(Spend())); #expect(s.cacheWrite == nil)
+    }
+}
+
+private struct PartArm: StudyArm {
+    let name = "part", isSimulated = true, configuration = ["part"]; let box = Box(), results: [ArmResult]
+    final class Box: @unchecked Sendable { let lock = NSLock(); var jobs: [StudyJob] = [] }
+    func work(_ job: StudyJob) async -> ArmResult { box.lock.withLock { box.jobs.append(job); return results[min(box.jobs.count, results.count) - 1] } }
+}
+@Suite struct RenewedTests {
+    private func result(_ usd: Double, _ failure: StudyFailure?) -> ArmResult { var r = ArmResult(); r.hosted = StudyTokens(input: 100, cached: 10, output: 5); r.listPriceUSD = usd; r.turns = 2; r.failure = failure; r.finished = failure == nil; r.models = ["m"]; return r }
+    private func work(_ arm: PartArm, paid: Bool? = nil) async -> ArmResult {
+        let d = scratch(); try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: d) }
+        return await RenewedArm(name: "r", inner: arm, git: git, environment: environment).work(StudyJob(folder: d, prompt: "Write 42", checkCommand: "run-it", protected: [], seconds: 60, usd: 1,
+            check: { CheckRunner.Result(passed: false, summary: "expected 42", output: "", seconds: 0, exit: 1, sandboxed: false) }, reset: { Issue.record("the work so far must stay") }))
+    }
+    @Test func aSecondSessionGetsAHandoverAndBothCount() async {
+        let arm = PartArm(results: [result(0.4, .budgetSpent), result(0.2, nil)]), r = await work(arm), jobs = arm.box.jobs
+        #expect(jobs.count == 2 && jobs[0].prompt == "Write 42" && abs(jobs[0].usd - 0.4) < 1e-9 && abs(jobs[1].usd - 0.6) < 1e-9)
+        #expect(jobs.last?.prompt.contains("Write 42") == true && jobs.last?.prompt.contains("expected 42") == true)
+        #expect(r.finished && r.hosted == StudyTokens(input: 200, cached: 20, output: 10) && r.turns == 4 && r.models == ["m"] && abs((r.listPriceUSD ?? 0) - 0.6) < 1e-9)
+    }
+    @Test func finishedWorkAndPaidUsageStartNothing() async {
+        let done = PartArm(results: [result(0.1, nil)]); _ = await work(done); #expect(done.box.jobs.count == 1)
+        var p = result(0.4, .budgetSpent); p.usedPaidExtra = true
+        let paid = PartArm(results: [p]); #expect(await work(paid).usedPaidExtra == true); #expect(paid.box.jobs.count == 1)
+    }
+}
+@Suite struct SelectionCheckTests {
+    @Test func missedAndExtraAreCountedApart() throws {
+        let c = SelectionCheck(servers: ["notion", "github"], skills: ["pdf"], cases: [.init(task: "Put this in Notion", needs: ["notion"]), .init(task: "Open a pull request", needs: ["github"]), .init(task: "Explain what a pdf is", needs: [])])
+        let r = try c.run(); #expect(r.cases == 3 && r.needed == 2 && r.missed == 1 && r.picked == 2 && r.extra == 1 && r.misses.count == 1)
+        #expect(throws: LabError.self) { try SelectionCheck(servers: [], skills: [], cases: [.init(task: "x", needs: ["gone"])]).run() }
+    }
+    @Test func aSingleChangeChangesOneThing() {
+        let have = AgentInventory(servers: ["a"], skills: [.init(name: "s")], plugins: ["p"])
+        #expect(ProfilePlan.single(.noServers, inventory: have).arguments == ["--strict-mcp-config"])
+        let lean = ProfilePlan.make(LaunchProfile(.engineering), for: .claude, inventory: have).arguments, more = ProfilePlan.single(.subagents, inventory: have).arguments
+        #expect(zip(lean, more).filter { $0 != $1 }.count == 1 && lean.count == more.count && more.contains { $0.hasSuffix(",Agent") })
     }
 }
 
@@ -182,6 +247,11 @@ private func edit(_ old: String, _ new: String, _ file: String = "answer") -> St
     private let files = ["AGENTS.md": "Never use floats.\n", "other/AGENTS.md": "Only for other.\n", "a/rates.py": "import os\n\ndef price_for(weight):\n    return weight\n", "a/zone.py": "def zone(code):\n    return code\n",
                          "a/quote.py": "from a import rates\n\ndef quote(w):\n    return rates.price_for(w)\n", "b/unrelated.py": "def nothing():\n    pass\n"]
     @Test func namesAreSplitIntoWords() { #expect(ContextCompiler.words("parseHTTPHeader_v2 loading") == ["parsehttpheader_v2", "parse", "http", "header", "v2", "load"]) }
+    @Test func functionsInCAreFound() {
+        let text = "#include <stdio.h>\nstruct item\n{\n    int a;\n};\nstatic int first(int a)\n{\n    return second(a);\n}\nAPI(char *) third(const item * const a, int b)\n{\n    if (b) { first(b); }\n}\nint x = f(3);\nAPI(int) fourth(void);\nstatic const char *fifth(int a,\n    int b)\n{\n}\n"
+        let s = ContextCompiler.symbols("a.c", text)
+        #expect(s.map(\.name) == ["item", "first", "third", "fourth", "fifth"] && s.map(\.line) == [2, 6, 10, 15, 16])
+    }
     @Test func theRightFileComesFirstAndNeighboursFollow() throws {
         let c = try ContextCompiler(budget: 2000, instructions: .include).compile("The price for a weight is wrong", files)
         #expect(c.items.map(\.path).prefix(2) == ["AGENTS.md", "a/rates.py"] && c.items.contains { $0.path == "a/quote.py" } && !c.items.contains { $0.path == "b/unrelated.py" || $0.path == "other/AGENTS.md" })

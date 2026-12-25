@@ -99,7 +99,7 @@ public struct EvidenceRouter: ModelRouting {
 /// Three different kinds of number that must never be added together or passed off as one another.
 public struct Spend: Codable, Equatable, Sendable {
     /// Actual tokens, as the provider reported them.
-    public var input = 0, cachedInput: Int?, output = 0
+    public var input = 0, cachedInput: Int?, cacheWrite: Int?, output = 0
     /// An estimate at list price. Not a bill, least of all on a subscription.
     public var listPriceUSD: Double?
     /// How full a subscription window was, if the provider said. Other work counts towards it too, so a difference can't be put down to one task.
@@ -108,6 +108,7 @@ public struct Spend: Codable, Equatable, Sendable {
     public mutating func add(_ u: TurnUsage) {
         input += u.input; output += u.output
         if let c = u.cachedInput { cachedInput = (cachedInput ?? 0) + c }
+        if let c = u.cacheWrite { cacheWrite = (cacheWrite ?? 0) + c }
         if let p = u.sessionListPriceUSD { listPriceUSD = (listPriceUSD ?? 0) + p }
     }
     public var subscription: String {

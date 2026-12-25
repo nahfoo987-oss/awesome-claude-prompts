@@ -74,7 +74,7 @@ public struct StudyRunner: Sendable {
         let hardware = measure ? await probe.stop() : nil
         let after = Self.contents(work), changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
         var a = StudyAttempt(task: task.id, arm: arm.name, block: slot.block, order: slot.order, seconds: seconds, modelSeconds: r.modelSeconds, hosted: r.hosted, local: r.local, listPriceUSD: r.listPriceUSD, models: r.models,
-                             version: r.version, arguments: r.arguments, turns: r.turns, toolCalls: r.toolCalls, retries: r.retries, escalated: r.escalated, finished: r.finished, failure: r.failure, detail: String(r.detail.prefix(600)),
+                             version: r.version, arguments: r.arguments, turns: r.turns, toolCalls: r.toolCalls, retries: r.retries, escalated: r.escalated, requests: r.requests, toolText: r.toolText, finished: r.finished, failure: r.failure, detail: String(r.detail.prefix(600)),
                              filesChanged: changed.count, contextFiles: r.contextFiles, contextBytes: r.contextBytes, hardware: hardware, simulated: arm.isSimulated, usedPaidExtra: r.usedPaidExtra)
         if let f = r.contextFiles, !task.relevant.isEmpty { a.contextRecall = Double(Set(f).intersection(task.relevant).count) / Double(task.relevant.count) }
         if r.failure?.isOutside == true { return a }

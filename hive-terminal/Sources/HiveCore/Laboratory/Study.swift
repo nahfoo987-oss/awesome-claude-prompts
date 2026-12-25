@@ -11,10 +11,23 @@ public enum StudyFailure: String, Codable, Sendable, CaseIterable {
 }
 
 public struct StudyTokens: Codable, Equatable, Sendable {
-    public var input = 0, cached: Int?, output = 0
-    public init(input: Int = 0, cached: Int? = nil, output: Int = 0) { self.input = input; self.cached = cached; self.output = output }
-    static func + (a: Self, b: Self) -> Self { Self(input: a.input + b.input, cached: a.cached == nil && b.cached == nil ? nil : (a.cached ?? 0) + (b.cached ?? 0), output: a.output + b.output) }
+    /// `input` is everything sent. `cached` of it was read from the provider's cache and `cacheWrite` of it was stored there, which costs more than plain input.
+    public var input = 0, cached: Int?, cacheWrite: Int?, output = 0
+    public init(input: Int = 0, cached: Int? = nil, cacheWrite: Int? = nil, output: Int = 0) { self.input = input; self.cached = cached; self.cacheWrite = cacheWrite; self.output = output }
+    static func + (a: Self, b: Self) -> Self {
+        func sum(_ x: Int?, _ y: Int?) -> Int? { x == nil && y == nil ? nil : (x ?? 0) + (y ?? 0) }
+        return Self(input: a.input + b.input, cached: sum(a.cached, b.cached), cacheWrite: sum(a.cacheWrite, b.cacheWrite), output: a.output + b.output)
+    }
 }
+
+/// What one request to the model sent. The first one shows how big the start really was, the later ones how the conversation grew.
+public struct StudyRequest: Codable, Equatable, Sendable {
+    public var input: Int, cached: Int, cacheWrite: Int
+    /// Sent by a subagent and not by the agent itself.
+    public var isNested: Bool
+}
+/// Text that tools gave back, and how much of it was word for word what they had given back before.
+public struct ToolText: Codable, Equatable, Sendable { public var bytes = 0, repeated = 0; public init() {} }
 
 /// What a way of working reports about one attempt. Nil means it wasn't reported, never zero.
 public struct ArmResult: Sendable, Equatable {
@@ -26,6 +39,8 @@ public struct ArmResult: Sendable, Equatable {
     public var listPriceUSD: Double?
     public var models: [String] = [], version: String?, arguments: [String] = []
     public var turns: Int?, toolCalls: Int?, retries = 0, escalated = false
+    /// In order. Nil when the method doesn't report single requests.
+    public var requests: [StudyRequest]?, toolText: ToolText?
     /// Waiting for a model to answer. The rest of the time went to tools, tests and starting up.
     public var modelSeconds: Double?
     public var contextFiles: [String]?, contextBytes: Int?
@@ -40,6 +55,7 @@ public struct StudyAttempt: Codable, Equatable, Sendable, Identifiable {
     public var hosted: StudyTokens? = nil, local: StudyTokens? = nil, listPriceUSD: Double? = nil
     public var models: [String], version: String? = nil, arguments: [String]
     public var turns: Int? = nil, toolCalls: Int? = nil, retries: Int, escalated: Bool
+    public var requests: [StudyRequest]? = nil, toolText: ToolText? = nil
     /// Runs are unattended, so any time a person had to step in is counted by hand and starts at zero.
     public var humanInterventions = 0
     public var finished: Bool, visiblePassed: Bool? = nil, hiddenPassed: Bool? = nil, failure: StudyFailure?, detail: String
@@ -107,6 +123,10 @@ public struct ArmSummary: Equatable, Sendable {
     public let solvedShare: LabStatistics.Range?
     /// Averages over fair attempts, solved or not. Nil if any of them didn't report the figure.
     public let hosted: StudyTokens?, local: StudyTokens?, listPriceUSD: Double?, seconds: Double, modelSeconds: Double?, toolCalls: Double?
+    /// Tokens in the first request and in the last one of the agent itself, averaged. Nil unless every fair attempt reported them.
+    public let firstRequest: Int?, lastRequest: Int?
+    /// Share of all hosted input that subagents sent, and share of tool text that was a repeat.
+    public let nestedShare: Double?, repeatedShare: Double?
     /// All hosted tokens, in and out, for each solved task. Failed attempts are part of the cost.
     public let hostedPerSolved: Int?
     public let failures: [StudyFailure: Int]
@@ -121,10 +141,15 @@ public struct ArmSummary: Equatable, Sendable {
         func tokens(_ f: (StudyAttempt) -> StudyTokens?) -> StudyTokens? {
             guard !a.isEmpty, a.allSatisfy({ f($0) != nil }) else { return nil }
             let s = a.compactMap(f).reduce(StudyTokens(), +)
-            return StudyTokens(input: s.input / n, cached: s.cached.map { $0 / n }, output: s.output / n)
+            return StudyTokens(input: s.input / n, cached: s.cached.map { $0 / n }, cacheWrite: s.cacheWrite.map { $0 / n }, output: s.output / n)
         }
         hosted = tokens(\.hosted); local = tokens(\.local); listPriceUSD = mean(\.listPriceUSD) { $0 }
         seconds = mean({ $0.seconds }) { $0 } ?? 0; modelSeconds = mean(\.modelSeconds) { $0 }; toolCalls = mean(\.toolCalls) { Double($0) }
+        func own(_ x: StudyAttempt) -> [StudyRequest] { (x.requests ?? []).filter { !$0.isNested } }
+        firstRequest = mean({ own($0).first }) { Double($0.input) }.map { Int($0) }; lastRequest = mean({ own($0).last }) { Double($0.input) }.map { Int($0) }
+        let sent = a.compactMap(\.requests), all = sent.joined().reduce(0) { $0 + $1.input }, read = a.compactMap(\.toolText), bytes = read.reduce(0) { $0 + $1.bytes }
+        nestedShare = sent.count == a.count && all > 0 ? Double(sent.joined().filter(\.isNested).reduce(0) { $0 + $1.input }) / Double(all) : nil
+        repeatedShare = read.count == a.count && bytes > 0 ? Double(read.reduce(0) { $0 + $1.repeated }) / Double(bytes) : nil
         let h = a.compactMap(\.hosted)
         hostedPerSolved = solved > 0 && h.count == a.count ? h.reduce(0) { $0 + $1.input + $1.output } / solved : nil
         failures = Dictionary(mine.compactMap(\.failure).map { ($0, 1) }, uniquingKeysWith: +)

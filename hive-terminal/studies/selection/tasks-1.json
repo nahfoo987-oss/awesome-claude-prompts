@@ -1,0 +1,266 @@
+{
+ "servers": [
+  "github",
+  "notion",
+  "figma",
+  "canva",
+  "supabase",
+  "vercel",
+  "shopify",
+  "gmail",
+  "google-calendar",
+  "google-drive",
+  "slack",
+  "linear",
+  "pubmed",
+  "firecrawl",
+  "spotify"
+ ],
+ "skills": [
+  "pdf",
+  "docx",
+  "xlsx",
+  "pptx",
+  "frontend-design",
+  "security-review",
+  "code-review",
+  "systematic-debugging",
+  "test-driven-development",
+  "deep-research"
+ ],
+ "cases": [
+  {
+   "task": "Fix the failing date parser in the billing module",
+   "needs": []
+  },
+  {
+   "task": "Rename the function loadUser to fetchUser everywhere",
+   "needs": []
+  },
+  {
+   "task": "Why does the build take four minutes?",
+   "needs": []
+  },
+  {
+   "task": "Open a pull request on GitHub with these changes",
+   "needs": [
+    "github"
+   ]
+  },
+  {
+   "task": "Look at issue 412 and tell me whether it's still a bug",
+   "needs": [
+    "github"
+   ]
+  },
+  {
+   "task": "Which checks failed on my last PR?",
+   "needs": [
+    "github"
+   ]
+  },
+  {
+   "task": "Write our release notes into the Notion page for version 2",
+   "needs": [
+    "notion"
+   ]
+  },
+  {
+   "task": "Copy the roadmap table from Notion into README.md",
+   "needs": [
+    "notion"
+   ]
+  },
+  {
+   "task": "Build the settings screen from this Figma file",
+   "needs": [
+    "figma",
+    "frontend-design"
+   ]
+  },
+  {
+   "task": "Match the button to the design file the team shared",
+   "needs": [
+    "figma"
+   ]
+  },
+  {
+   "task": "Make a Canva poster for the bake sale",
+   "needs": [
+    "canva"
+   ]
+  },
+  {
+   "task": "Add a column for the tax number to the customers table in Supabase",
+   "needs": [
+    "supabase"
+   ]
+  },
+  {
+   "task": "Our production database is slow, find the query",
+   "needs": [
+    "supabase"
+   ]
+  },
+  {
+   "task": "Deploy this branch to Vercel and send me the preview link",
+   "needs": [
+    "vercel"
+   ]
+  },
+  {
+   "task": "The site shows a 500 since the last deployment, what do the logs say?",
+   "needs": [
+    "vercel"
+   ]
+  },
+  {
+   "task": "Set all winter coats in the Shopify store to 20% off",
+   "needs": [
+    "shopify"
+   ]
+  },
+  {
+   "task": "Which products are nearly out of stock?",
+   "needs": [
+    "shopify"
+   ]
+  },
+  {
+   "task": "Draft an answer to the last mail from the landlord",
+   "needs": [
+    "gmail"
+   ]
+  },
+  {
+   "task": "Search Gmail for the invoice from March",
+   "needs": [
+    "gmail"
+   ]
+  },
+  {
+   "task": "Am I free on Thursday afternoon?",
+   "needs": [
+    "google-calendar"
+   ]
+  },
+  {
+   "task": "Put the dentist into my Google Calendar for Monday at nine",
+   "needs": [
+    "google-calendar"
+   ]
+  },
+  {
+   "task": "Find the contract in Google Drive and list its deadlines",
+   "needs": [
+    "google-drive"
+   ]
+  },
+  {
+   "task": "Tell the team in Slack that the release is out",
+   "needs": [
+    "slack"
+   ]
+  },
+  {
+   "task": "Post the summary in our release channel",
+   "needs": [
+    "slack"
+   ]
+  },
+  {
+   "task": "Move the finished tickets in Linear to Done",
+   "needs": [
+    "linear"
+   ]
+  },
+  {
+   "task": "What is left in this sprint?",
+   "needs": [
+    "linear"
+   ]
+  },
+  {
+   "task": "Find trials about creatine and sleep on PubMed",
+   "needs": [
+    "pubmed"
+   ]
+  },
+  {
+   "task": "What does the medical literature say about caffeine and migraine?",
+   "needs": [
+    "pubmed"
+   ]
+  },
+  {
+   "task": "Read these three web pages and compare their prices",
+   "needs": [
+    "firecrawl"
+   ]
+  },
+  {
+   "task": "Make a playlist with the songs from this list",
+   "needs": [
+    "spotify"
+   ]
+  },
+  {
+   "task": "Merge these two PDF files",
+   "needs": [
+    "pdf"
+   ]
+  },
+  {
+   "task": "Pull the tables out of report.pdf",
+   "needs": [
+    "pdf"
+   ]
+  },
+  {
+   "task": "Turn this text into a Word document with headings",
+   "needs": [
+    "docx"
+   ]
+  },
+  {
+   "task": "Make a spreadsheet of our monthly costs",
+   "needs": [
+    "xlsx"
+   ]
+  },
+  {
+   "task": "Clean up budget.xlsx",
+   "needs": [
+    "xlsx"
+   ]
+  },
+  {
+   "task": "Make slides for Friday's talk",
+   "needs": [
+    "pptx"
+   ]
+  },
+  {
+   "task": "Do a security review of the login code",
+   "needs": [
+    "security-review"
+   ]
+  },
+  {
+   "task": "Review my changes before I commit",
+   "needs": [
+    "code-review"
+   ]
+  },
+  {
+   "task": "Write the tests first, then the parser",
+   "needs": [
+    "test-driven-development"
+   ]
+  },
+  {
+   "task": "Explain how linear regression works",
+   "needs": []
+  }
+ ]
+}

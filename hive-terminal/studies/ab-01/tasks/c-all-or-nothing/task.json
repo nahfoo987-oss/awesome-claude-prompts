@@ -1,0 +1,15 @@
+{
+  "id": "c-all-or-nothing",
+  "kind": "feature",
+  "project": "cjson",
+  "prompt": "When a JSON patch fails halfway, the patches before it stay applied. Add this to cJSON_Utils, in the header too:\n\nCJSON_PUBLIC(int) cJSONUtils_ApplyPatchesAtomic(cJSON * const object, const cJSON * const patches);\n\nIt works like cJSONUtils_ApplyPatchesCaseSensitive and returns 0 when every patch was applied. If any patch fails, it returns something other than 0 and `object` has the same content as before. `object` may be an item inside a larger tree: its address, its key and its place in that tree must stay the same in both cases. Nothing may leak, and `patches` isn’t changed.",
+  "check": "t=$(mktemp -d) && cc -I. -o \"$t/t\" task-tests/visible.c cJSON.c cJSON_Utils.c -lm && \"$t/t\"; s=$?; rm -rf \"$t\"; exit $s",
+  "hidden": "t=$(mktemp -d) && cc -I. -o \"$t/t\" hidden-tests/hidden.c cJSON.c cJSON_Utils.c -lm && \"$t/t\"; s=$?; rm -rf \"$t\"; exit $s",
+  "protected": [
+    "task-tests"
+  ],
+  "relevant": [
+    "cJSON_Utils.c",
+    "cJSON_Utils.h"
+  ]
+}

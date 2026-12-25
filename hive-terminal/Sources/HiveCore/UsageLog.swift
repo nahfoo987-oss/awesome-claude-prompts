@@ -18,7 +18,7 @@ public enum UsageLog {
         for (id, source) in places {
             for e in await collab.events(id) where e.kind == .usage {
                 var s = Spend(); s.input = Int(e.facts["input"] ?? "") ?? 0; s.output = Int(e.facts["output"] ?? "") ?? 0
-                s.cachedInput = e.facts["cachedInput"].flatMap(Int.init); s.listPriceUSD = e.facts["listPriceUSD"].flatMap(Double.init)
+                s.cachedInput = e.facts["cachedInput"].flatMap(Int.init); s.cacheWrite = e.facts["cacheWrite"].flatMap(Int.init); s.listPriceUSD = e.facts["listPriceUSD"].flatMap(Double.init)
                 out.append(UsageEntry(at: e.at, who: e.from, source: source, spend: s))
             }
         }
@@ -80,6 +80,7 @@ extension Spend {
     mutating func add(_ s: Spend) {
         input += s.input; output += s.output
         if let c = s.cachedInput { cachedInput = (cachedInput ?? 0) + c }
+        if let c = s.cacheWrite { cacheWrite = (cacheWrite ?? 0) + c }
         if let p = s.listPriceUSD { listPriceUSD = (listPriceUSD ?? 0) + p }
     }
 }
