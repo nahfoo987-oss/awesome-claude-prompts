@@ -7,7 +7,7 @@ Goal: the most verified useful work per token, dollar and hour. Written on 25 De
 | Area | State | What it means |
 | --- | --- | --- |
 | Hive on the M5 | `cae4f8a` was validated: 124 core tests, 84 driven checks. Changes after it haven't run there | Validate the next candidate first |
-| Mac CI | The run for `08a5c71` was cancelled after a day without a result | The app needs a compile on a Mac before anything else |
+| Mac CI | The runs for `08a5c71` and `66bad52` never started. GitHub had no free Mac and gave up after 15 minutes | The app needs a compile on a Mac before anything else |
 | Earlier comparison | One task, 6 of 6 correct on both sides, 54% less input with a lean profile | Promising, but one task proves nothing in general |
 | Collaboration | One real run took two agents, a verifier and a reviewer, 53 seconds and about $0.09 at list price | No single-agent baseline, so no claim about efficiency |
 | Local reviewer | Caught 0 of 6 known bugs | Its approval counts for nothing. Local models get jobs that a test can judge |
