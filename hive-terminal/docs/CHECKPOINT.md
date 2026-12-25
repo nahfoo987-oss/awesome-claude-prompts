@@ -7,6 +7,7 @@ Last updated 2026-12-25. Start here to continue without repeating discovery.
 **Current plan, owners and study design: [PHASE3B.md](PHASE3B.md).** Plan, decisions and audit: [PHASE3.md](PHASE3.md). Studies: [LABORATORY.md](LABORATORY.md). Offers and limits: [RESOURCES.md](RESOURCES.md).
 
 - **Which version is which.** Latest pushed: the tip of `claude/admiring-brown-b1bdhy`. Latest run on the M5: `66bad52`, which has none of the Gemini or Phase III-B work. Installed on the M5: `40c6300`.
+- **Tests of commit `1d6e16d`:** Linux: light suite 158 of 158, five times in a row, and heavy suite 27 of 27. Intel Mac on GitHub: the app compiles and both suites pass. Apple Silicon: a release build of the commit before it succeeded. The driven checks, which include the new Chat checks, hadn't run when this was written. See the latest workflow run.
 - **M5, commit `66bad52`:** compiles, 159 of 159 core tests, all 19 known versions judged correctly, eight pilot runs correct. The driven checks haven't run, because the Mac was in use.
 - **Built:** the study harness, Context Compiler, skill suggestions, local fixed steps, open loop, cascade, handovers, and Gemini and Antigravity as separate agents.
 - **Measured:** the lean profile with compiled context used 93% less input on four small tasks. That tests the instruments. No part of it is credited to the compiler.
